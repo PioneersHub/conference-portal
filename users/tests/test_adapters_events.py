@@ -317,12 +317,12 @@ class TestPublicEventOpenRegistration:
         self,
         adapter: AccountAdapter,
         public_event: Event,
-        respx_mock: respx.MockRouter,
+        httpx2_mock: respx.Router,
     ) -> None:
         """The ticket API is skipped entirely rather than called and ignored."""
         public_event.validation_api_url = "https://tickets.example.com/validate"
         public_event.save(update_fields=["validation_api_url"])
-        route = respx_mock.post("https://tickets.example.com/validate")
+        route = httpx2_mock.post("https://tickets.example.com/validate")
 
         adapter.set_selected_event(public_event)
         assert adapter.is_email_authorized("stranger@example.com") is True
