@@ -21,8 +21,9 @@ if TYPE_CHECKING:
     from pytest_django import Settings
 
 
-# Match the legacy respx_mock default (assert_all_called=False): a couple of tests register a
-# route that an early-return path intentionally never calls.
+# Without this, httpx2_mock fails any test that leaves a route uncalled. Two tests here register the
+# ticket API route only to show that the adapter skips it: for an inactive user, and after the OAuth
+# token fetch fails.
 pytestmark = pytest.mark.httpx2(assert_all_called=False)
 
 
