@@ -56,6 +56,9 @@ if TYPE_CHECKING:
     from talks.management.commands._pretalx.images import TalkImageGenerator
     from talks.management.commands._pretalx.pretalx_models import Submission, SubmissionSpeaker
 
+#: A submission in any other state has no talk here.
+_IMPORTED_STATES = (State.confirmed, State.accepted)
+
 #: Keys used in the stats dict returned by :func:`_new_stats`.
 type _StatKey = Literal[
     "total",
@@ -367,7 +370,9 @@ class ProcessingMixin(LoggingMixin):
     ) -> None:
         """Run a single submission through the pipeline and update *stats* in place."""
         try:
-            if not is_valid_submission(submission, ctx):
+            # Only a submission that is to be imported has to be complete. A withdrawn one often
+            # lost its speakers, and checking it here would keep its talk online.
+            if submission.state in _IMPORTED_STATES and not is_valid_submission(submission, ctx):
                 stats["skipped"] += 1
                 return
             stats[self._process_single_submission(submission, ctx)] += 1
@@ -440,7 +445,7 @@ class ProcessingMixin(LoggingMixin):
         existing_talk = find_talk_for_submission(data, ctx)
 
         # Delete cancelled talks
-        if submission.state not in (State.confirmed, State.accepted):
+        if submission.state not in _IMPORTED_STATES:
             result = self._handle_cancelled(existing_talk, data, ctx)
         # Update existing
         elif existing_talk:
@@ -483,9 +488,18 @@ class ProcessingMixin(LoggingMixin):
         Delete *existing_talk* when its submission is no longer confirmed/accepted.
 
         In ``--detect-only`` mode the delete is recorded as a pending change instead, so an admin
-        can confirm it before the row disappears.
+        can confirm it before the row disappears. With ``--no-update`` the talk stays, since that
+        flag promises to leave existing talks alone.
         """
         if not existing_talk:
+            return "skipped"
+
+        if ctx.no_update:
+            ctx.log(
+                f"Keeping talk {data.title}, no longer confirmed/accepted (--no-update)",
+                VerbosityLevel.NORMAL,
+                "WARNING",
+            )
             return "skipped"
 
         if ctx.detect_only:

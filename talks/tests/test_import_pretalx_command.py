@@ -1846,6 +1846,51 @@ class TestOutdatedCardsAreCleared:
 
 
 @pytest.mark.django_db
+class TestWithdrawnTalks:
+    """A withdrawn submission deletes its talk, but only when the run may change talks."""
+
+    URL = "https://pretalx.com/evt"
+
+    def _process(self, command: Command, **flags: Any) -> dict[Any, int]:
+        """Process a withdrawn submission without speakers, whose talk is still here."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        baker.make(Talk, event=event, pretalx_link=f"{self.URL}/talk/GONE01")
+        ctx = _ctx(
+            log_fn=command._log,
+            skip_images=True,
+            event_obj=event,
+            pretalx_event_url=self.URL,
+            **flags,
+        )
+        submission = make_submission(code="GONE01", state=State.withdrawn, speakers=[])
+        return dict(command._process_submissions([submission], ctx))
+
+    def test_deleted_even_when_it_would_not_pass_the_import_checks(
+        self, command: Command, settings: Settings
+    ) -> None:
+        """A withdrawn talk without speakers used to be skipped as invalid and stayed online."""
+        settings.IMPORT_TALKS_WITHOUT_SPEAKERS = False
+
+        stats = self._process(command)
+
+        assert (stats["deleted"], stats["skipped"]) == (1, 0)
+        assert not Talk.objects.exists()
+
+    @pytest.mark.parametrize("flags", [{}, {"detect_only": True}])
+    def test_no_update_keeps_the_talk(
+        self, command: Command, settings: Settings, flags: dict[str, bool]
+    ) -> None:
+        """--no-update leaves existing talks alone, so it neither deletes nor proposes to."""
+        settings.IMPORT_TALKS_WITHOUT_SPEAKERS = True
+
+        stats = self._process(command, no_update=True, **flags)
+
+        assert (stats["deleted"], stats["skipped"]) == (0, 1)
+        assert Talk.objects.exists()
+        assert not PendingPretalxChange.objects.exists()
+
+
+@pytest.mark.django_db
 class TestCommandFailureStatus:
     """A failed run raises CommandError, so cron sees a non-zero exit and the admin an error."""
 
