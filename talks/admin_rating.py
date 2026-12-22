@@ -66,6 +66,8 @@ class RatingAdmin(admin.ModelAdmin[Rating]):
     list_display = ("talk", "user", "score", "has_comment", "created_at")
     list_filter = (HasCommentFilter, "score", "created_at")
     search_fields = ("talk__title", "user__email", "comment")
+    # A plain dropdown would list every talk and every account.
+    autocomplete_fields = ("talk", "user")
     readonly_fields = ("created_at", "updated_at")
     list_select_related = ("talk", "user")
 

@@ -31,6 +31,7 @@ from utils.test_perf import assert_no_n_plus_one
 
 
 if TYPE_CHECKING:
+    from django.db.models import Model
     from django.test.client import Client
 
 
@@ -748,6 +749,45 @@ class TestChangelistQueryCounts:
             response = client.get(reverse(url_name))
 
         assert response.status_code == HTTPStatus.OK
+
+    @pytest.mark.parametrize(
+        "url_name", ["admin:talks_room_changelist", "admin:talks_speaker_changelist"]
+    )
+    def test_count_columns_do_not_query_per_row(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        url_name: str,
+    ) -> None:
+        """The count columns read the annotation instead of counting again for each row."""
+        event = baker.make(Event, slug="counts", name="Counts", year=2099)
+        for offset in range(6):
+            baker.make(Room, event=event, name=f"Room {offset}")
+            baker.make(Speaker, name=f"Speaker {offset}")
+
+        client.force_login(admin_user)
+        with assert_no_n_plus_one(exempt=("SAVEPOINT", "django_session", "users_customuser")):
+            response = client.get(reverse(url_name))
+
+        assert response.status_code == HTTPStatus.OK
+
+    @pytest.mark.parametrize("model", [Rating, Question, QuestionVote, Answer])
+    def test_forms_do_not_list_every_related_row(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        model: type[Model],
+    ) -> None:
+        """The pickers for talk, question and user load their choices while typing."""
+        baker.make(Talk, title="Unrelated talk")
+        baker.make(Question, content="Unrelated question")
+        baker.make(CustomUser, email="unrelated@example.com")
+
+        client.force_login(admin_user)
+        response = client.get(reverse(f"admin:talks_{model._meta.model_name}_add"))
+
+        assert response.status_code == HTTPStatus.OK
+        assert "unrelated" not in response.content.decode().lower()
 
     def test_question_changelist_filter_does_not_scale_with_talks(
         self,

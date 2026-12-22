@@ -32,6 +32,17 @@ import talks.admin_qa as _admin_qa  # noqa: F401
 import talks.admin_rating as _admin_rating  # noqa: F401
 
 
+def _annotated_count(obj: Room | Speaker, name: str) -> int:
+    """
+    Return the count that the admin's ``get_queryset`` put on *obj* as *name*.
+
+    Without a fallback on purpose. ``getattr`` with a counting query as its default ran that query
+    for every row, because the default is worked out before the lookup.
+    """
+    count: int = getattr(obj, name)
+    return count
+
+
 class TalkHasRatingCommentsFilter(admin.SimpleListFilter):
     """Filter talks by whether any of their ratings carries a comment."""
 
@@ -128,12 +139,12 @@ class RoomAdmin(admin.ModelAdmin[Room]):
     @admin.display(description=_("Talk Count"), ordering="_talk_count")
     def talk_count(self, obj: Room) -> int:
         """Display the number of talks in this room."""
-        return getattr(obj, "_talk_count", obj.talks.count())
+        return _annotated_count(obj, "_talk_count")
 
     @admin.display(description=_("Streaming Count"), ordering="_streaming_count")
     def streaming_count(self, obj: Room) -> int:
         """Display the number of streaming sessions for this room."""
-        return getattr(obj, "_streaming_count", obj.streamings.count())
+        return _annotated_count(obj, "_streaming_count")
 
     @admin.display(boolean=True, description=_("Has Slido"))
     def has_slido_link(self, obj: Room) -> bool:
@@ -274,7 +285,7 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
     @admin.display(description=_("Talk Count"), ordering="_talk_count")
     def talk_count(self, obj: Speaker) -> int:
         """Display the number of talks by this speaker."""
-        return getattr(obj, "_talk_count", obj.talks.count())
+        return _annotated_count(obj, "_talk_count")
 
 
 def _talk_changelist_class() -> type[ChangeList]:

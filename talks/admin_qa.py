@@ -28,6 +28,8 @@ class AnswerInline(admin.TabularInline[Answer, Question]):
 
     model = Answer
     extra = 1
+    # A plain dropdown would list every account, once per answer row.
+    autocomplete_fields = ("user",)
     fields = ("content", "user", "is_official", "created_at")
     readonly_fields = ("created_at",)
 
@@ -71,6 +73,8 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
         "mark_as_answered",
     )
     readonly_fields = ("vote_count", "created_at", "updated_at")
+    # A plain dropdown would list every talk and every account.
+    autocomplete_fields = ("talk", "user")
     inlines = (AnswerInline,)
     list_select_related = ("talk", "user")
 
@@ -223,6 +227,8 @@ class QuestionVoteAdmin(admin.ModelAdmin[QuestionVote]):
     list_display = ("question_preview", "user", "created_at")
     list_filter = ("created_at",)
     search_fields = ("question__content", "user__email")
+    # A plain dropdown would list every question and every account.
+    autocomplete_fields = ("question", "user")
     readonly_fields = ("created_at",)
     # Both columns dereference related rows; without this the changelist runs
     # an extra SELECT per row (one per ``question``, one per ``user``).
@@ -250,6 +256,8 @@ class AnswerAdmin(admin.ModelAdmin[Answer]):
     list_display = ("content_preview", "question_preview", "user", "is_official", "created_at")
     list_filter = ("is_official", "created_at")
     search_fields = ("content", "question__content", "user__email")
+    # A plain dropdown would list every question and every account.
+    autocomplete_fields = ("question", "user")
     readonly_fields = ("created_at", "updated_at")
     list_select_related = ("question", "user")
 
