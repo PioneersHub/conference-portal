@@ -32,8 +32,9 @@ REGISTRY="ghcr.io/pioneershub"
 APP_IMAGE="${REGISTRY}/event-talks"
 STATIC_IMAGE="${REGISTRY}/event-talks-static"
 # Max time to wait for the container to report healthy. Must comfortably exceed a cold start plus
-# the entrypoint migrations; pairs with the compose healthcheck's start_period.
-HEALTH_TIMEOUT=180
+# the entrypoint migrations; pairs with the compose healthcheck's start_period. The environment
+# variable is a convenience for a manual run, like BACKUP_KEEP below.
+HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 # Targets this script may deploy. Must match the GitHub allowlist in .github/workflows/deploy.yml.
 ALLOWED_TARGETS=("talks.pycon.de" "videos.pydata-berlin.org")
 # How many pre-deploy database dumps to keep per target, in <COMPOSE_DIR>/db-backups. The
@@ -52,6 +53,7 @@ die() { printf 'deploy-event: %s\n' "$*" >&2; exit 1; }
 
 # 0 would make the prune below delete every dump, the new one included.
 [[ "$BACKUP_KEEP" =~ ^[1-9][0-9]*$ ]] || die "BACKUP_KEEP must be a whole number of 1 or more"
+[[ "$HEALTH_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "HEALTH_TIMEOUT must be a whole number of 1 or more"
 
 # 1a. The target comes from the authorized_keys forced command, not the client, so it is trusted.
 #     Validate it anyway in case the script is invoked by hand.
@@ -223,14 +225,25 @@ wait_healthy() {
   done
 }
 
+# Start the container at the tag .env names and wait until it is healthy. A failing `up` (a
+# dependency that is not healthy, a daemon error) counts as a failed deploy like any other. Left to
+# `set -e`, it would end the script with .env still naming the broken tag: no rollback now, and the
+# next deploy would take that tag for the one to roll back to.
+roll_container() {
+  if ! docker compose up -d --no-build; then
+    log "  docker compose could not start ${container}"
+    return 1
+  fi
+  log "waiting for ${container} to become healthy (up to ${HEALTH_TIMEOUT}s)"
+  wait_healthy
+}
+
 cd "$COMPOSE_DIR"
-docker compose up -d --no-build
 
 # 5. Health-check, and on failure roll back. Only roll back to a real previous sha (never to an
 #    unpinned 'latest' or an empty tag), and re-verify the rollback so we never report success while
 #    the site is actually down.
-log "waiting for ${container} to become healthy (up to ${HEALTH_TIMEOUT}s)"
-if wait_healthy; then
+if roll_container; then
   log "deploy of ${tag} to ${target} is healthy"
   # Nothing serves the previous manifest any more, so the files it named can go. A rollback skips
   # this, leaving both builds in place until the next successful deploy prunes them.
@@ -243,8 +256,7 @@ fi
 if [[ "$prev_tag" =~ ^[0-9a-f]{7,40}$ && "$prev_tag" != "$tag" ]]; then
   log "deploy of ${tag} FAILED; rolling back ${target} to ${prev_tag}"
   set_env_var IMAGE_TAG "$prev_tag"
-  docker compose up -d --no-build
-  if wait_healthy; then
+  if roll_container; then
     die "deploy of ${tag} failed; rolled back to ${prev_tag}, which is healthy"
   fi
   die "deploy of ${tag} failed AND rollback to ${prev_tag} is not healthy; ${target} may be DOWN"

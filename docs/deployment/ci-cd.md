@@ -68,8 +68,8 @@ and the built-in `GITHUB_TOKEN` (`packages: write`).
 - Vulnerability scan and SBOM (Software Bill of Materials): Trivy scans each image and uploads
     results to the Security tab alongside the deploy so a newly disclosed base-image vulnerability
     never blocks an urgent conference hotfix.
-- Automatic rollback: if the new container fails its health check, `deploy-event` reverts `.env` to
-    the previous SHA and confirms the old container returns healthy.
+- Automatic rollback: if the new container cannot start or fails its health check, `deploy-event`
+    reverts `.env` to the previous SHA and confirms the old container returns healthy.
 
 ______________________________________________________________________
 
