@@ -8,6 +8,8 @@ from typing import Any, cast
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError, CommandParser
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from faker import Faker
 
@@ -32,6 +34,9 @@ from ._fake_talks.constants import (
 )
 from ._fake_talks.context import TalkGenerationContext
 from ._fake_talks.volunteers import create_fake_roles, create_fake_volunteers
+
+
+FAKE_AVATAR_URL = "https://randomuser.me/api/portraits"
 
 
 class Command(BaseCommand):
@@ -167,10 +172,10 @@ class Command(BaseCommand):
         if random.random() >= AVATAR_PROBABILITY:
             return ""
         if gender == Speaker.Gender.MAN:
-            return f"https://randomuser.me/api/portraits/men/{random.randint(1, 99)}.jpg"
+            return f"{FAKE_AVATAR_URL}/men/{random.randint(1, 99)}.jpg"
         if gender == Speaker.Gender.WOMAN:
-            return f"https://randomuser.me/api/portraits/women/{random.randint(1, 99)}.jpg"
-        return f"https://randomuser.me/api/portraits/lego/{random.randint(1, 8)}.jpg"
+            return f"{FAKE_AVATAR_URL}/women/{random.randint(1, 99)}.jpg"
+        return f"{FAKE_AVATAR_URL}/lego/{random.randint(1, 8)}.jpg"
 
     def _create_speaker(self, fake: Faker, gender: Speaker.Gender) -> Speaker:
         """Build a single ``Speaker`` instance (unsaved) for the given gender."""
@@ -683,8 +688,14 @@ class Command(BaseCommand):
     # ------------------------------------------------------------------
     # Main entry point
     # ------------------------------------------------------------------
+    @transaction.atomic
     def handle(self, *args: Any, **options: Any) -> None:  # noqa: ARG002
-        """Generate fake conference talks."""
+        """
+        Generate fake conference talks.
+
+        All or nothing: --clear-existing deletes first, and a failure after that would leave the
+        event empty.
+        """
         fake = Faker()
         seed_value = options.get("seed")
         if seed_value is not None:
@@ -778,6 +789,10 @@ class Command(BaseCommand):
         Speakers have no event of their own. Only a speaker of one of the deleted talks who has no
         talk left is removed: a speaker with no talk at all may belong to another event (for
         example one whose talk was withdrawn on Pretalx), and must not be touched.
+
+        The exception is a speaker this command made up and gave no talk, recognized by the form of
+        the made-up data. The same --seed makes up the same codes again, and a leftover one failed
+        the next run.
         """
         self.stdout.write(f"Clearing existing data for {event.slug}...")
         speaker_ids = list(
@@ -787,6 +802,13 @@ class Command(BaseCommand):
         Streaming.objects.filter(room__event=event).delete()
         Room.objects.filter(event=event).delete()
         Speaker.objects.filter(pk__in=speaker_ids, talks__isnull=True).delete()
+        # A speaker imported from Pretalx has no gender, and none of their photos is on this host.
+        Speaker.objects.filter(
+            Q(avatar="") | Q(avatar__startswith=FAKE_AVATAR_URL),
+            talks__isnull=True,
+            user__isnull=True,
+            pretalx_id__regex=r"^[A-Z]{3}[0-9]{3}$",
+        ).exclude(gender="").delete()
 
     @staticmethod
     def _parse_base_time(date_str: str) -> datetime:

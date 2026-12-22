@@ -7,6 +7,7 @@ import re
 from datetime import datetime, time, timedelta
 from io import StringIO
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 from allauth.account.models import EmailAddress
@@ -928,6 +929,50 @@ class TestHandleCommand:
         # Not this event's to delete: one still speaks elsewhere, the other may be anyone's.
         assert Speaker.objects.filter(name="Shared Speaker").exists()
         assert Speaker.objects.filter(name="Speaker Without Talk").exists()
+
+    def test_the_same_seed_can_run_again(self) -> None:
+        """
+        The pool holds more speakers than talks use, and the same seed makes up the same codes.
+
+        Those without a talk used to survive --clear-existing, and the second run failed on them.
+        """
+
+        def _run() -> int:
+            call_command(
+                "generate_fake_talks",
+                "--count=12",
+                "--seed=42",
+                "--clear-existing",
+                "--days=1",
+                "--volunteers=0",
+                "--event-slug=again",
+                stdout=StringIO(),
+            )
+            return Speaker.objects.count()
+
+        real = baker.make(Speaker, name="Withdrawn", pretalx_id="ABC123", gender="")
+        first = _run()
+        assert Speaker.objects.filter(talks__isnull=True).exclude(pk=real.pk).exists()
+
+        assert _run() == first
+        assert Speaker.objects.filter(pk=real.pk).exists()
+
+    def test_a_failure_keeps_the_old_data(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The deletes are rolled back when generating the new data fails."""
+        event = Event.objects.create(slug="again", name="Again", year=2026)
+        talk = baker.make(Talk, event=event)
+        monkeypatch.setattr(Command, "_create_talk", Mock(side_effect=RuntimeError("boom")))
+
+        with pytest.raises(RuntimeError, match="boom"):
+            call_command(
+                "generate_fake_talks",
+                "--count=1",
+                "--clear-existing",
+                "--event-slug=again",
+                stdout=StringIO(),
+            )
+
+        assert Talk.objects.filter(pk=talk.pk).exists()
 
     def test_handle_invalid_date(self) -> None:
         """Test invalid date format raises ValueError."""
