@@ -369,10 +369,16 @@ def _fill_points(
     still has to be worth its plain ``fill`` share after that charge, for the longest open duty.
     Scaling the points of every slot by the same factor keeps the roles' importance in proportion.
     """
-    weights_in_use = [w for _talk, role_id in open_count if (w := roles[role_id].importance) > 0]
+    # The keys are (talk, role) pairs, so items() would give nothing useful here.
+    weights_in_use = [
+        w
+        for _talk, role_id in open_count  # NOSONAR
+        if (w := roles[role_id].importance) > 0
+    ]
     if not weights_in_use:
         return weights.fill
-    longest = max(talks[talk_id].minutes for talk_id, _role in open_count)
+    # The keys are (talk, role) pairs, so items() would give nothing useful here.
+    longest = max(talks[talk_id].minutes for talk_id, _role in open_count)  # NOSONAR
     charge = (weights.over_share_per_minute + weights.peak_per_minute) * longest
     return weights.fill + -(-charge * 100 // min(weights_in_use))
 
@@ -442,7 +448,8 @@ def _reserve(prepared: _Prepared, placements: list[Placement]) -> None:
         taken[volunteer_id].append(BusyIn(volunteer_id, talk.start, talk.end, talk.room_id))
     for volunteer_id, reserved in taken.items():
         prepared.busy.setdefault(volunteer_id, []).extend(reserved)
-    for volunteer_id, talk_id in list(prepared.choices):
+    # A copy, because the loop deletes from prepared.choices.
+    for volunteer_id, talk_id in list(prepared.choices):  # NOSONAR
         reserved = taken.get(volunteer_id, [])
         if _is_ruled_out(prepared.problem, prepared.talks[talk_id], [], reserved):
             del prepared.choices[volunteer_id, talk_id]
@@ -913,7 +920,8 @@ def solve(
     # Days that have no open slots are already decided (past days, or days outside a partial
     # single-day/single-room re-allocation). Count their fixed load from the start so fairness on
     # the planned day sees each volunteer's full conference commitment, even on later days.
-    planned_days = {by_talk[talk_id].day for talk_id, _role in prepared.open_count}
+    # The keys are (talk, role) pairs, so items() would give nothing useful here.
+    planned_days = {by_talk[talk_id].day for talk_id, _role in prepared.open_count}  # NOSONAR
     solve_days = [day for day in days if day in planned_days]
     work_so_far = sum(minutes for day, minutes in work.items() if day not in planned_days)
     for index, day in enumerate(solve_days):

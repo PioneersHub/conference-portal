@@ -24,7 +24,8 @@ DEFAULT_IGNORE_PATTERNS = (
 )
 
 
-class Command(makemessages.Command):
+# Django's makemessages.Command is itself a BaseCommand, which the analyzer cannot see.
+class Command(makemessages.Command):  # NOSONAR
     """Extract strings with file-only locations and the project's ignore list."""
 
     def handle(self, *args: Any, **options: Any) -> None:

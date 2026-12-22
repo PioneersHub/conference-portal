@@ -93,7 +93,8 @@ class Command(BaseCommand):
             try:
                 allocation.apply_run(run, None)
             except allocation.RunNotApplicableError as error:
-                msg = (
+                # The parentheses are not redundant: they join the two lines of text.
+                msg = (  # NOSONAR
                     f"Run {run.pk} was not applied: the schedule, the assignments or what the "
                     "volunteers declared changed while it was computed. Run the command again."
                 )
