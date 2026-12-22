@@ -16,6 +16,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
+from utils.params import MAX_DB_ID
+
 from .models import SavedTalk, Talk
 from .utils import htmx_target_id, wants_htmx_fragment
 
@@ -88,7 +90,9 @@ def _parse_merge_ids(body: bytes) -> list[int] | None:
     """Return the talk ids from a merge payload, or None when it is not usable."""
     try:
         payload = json.loads(body or b"{}")
-    except json.JSONDecodeError:
+    except ValueError, RecursionError:
+        # ValueError covers bad JSON, bytes that are not UTF-8 and numbers with too many digits.
+        # Lists nested thousands deep raise RecursionError.
         return None
     if not isinstance(payload, dict):
         return None
@@ -96,8 +100,11 @@ def _parse_merge_ids(body: bytes) -> list[int] | None:
     raw_ids = payload.get("ids", [])
     if not isinstance(raw_ids, list) or len(raw_ids) > MAX_MERGE_IDS:
         return None
-    # ``True`` is an int in Python, so exclude bools explicitly rather than by type alone.
-    return [i for i in raw_ids if isinstance(i, int) and not isinstance(i, bool) and i > 0]
+    # ``True`` is an int in Python, so exclude bools explicitly rather than by type alone. An id the
+    # database column cannot hold would raise in the query instead of matching nothing.
+    return [
+        i for i in raw_ids if isinstance(i, int) and not isinstance(i, bool) and 0 < i <= MAX_DB_ID
+    ]
 
 
 @login_required

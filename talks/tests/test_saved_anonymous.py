@@ -21,6 +21,7 @@ from events.models import Event
 from talks.models import Room, SavedTalk, Talk
 from talks.views_saved import MAX_MERGE_IDS
 from users.models import CustomUser
+from utils.params import MAX_DB_ID
 
 
 if TYPE_CHECKING:
@@ -244,12 +245,23 @@ class TestMergeEndpoint:
         response = _merge(client, payload)
         assert response.status_code == HTTPStatus.BAD_REQUEST
 
-    def test_malformed_json_is_refused(self, client: Client, member: CustomUser) -> None:
-        """A body that is not JSON at all is handled the same way."""
+    @pytest.mark.parametrize(
+        "body",
+        [
+            pytest.param(b"{not json", id="not-json"),
+            pytest.param(b'{"ids": ["\xff"]}', id="not-utf-8"),
+            pytest.param(b'{"ids": [' + b"9" * 5000 + b"]}", id="too-many-digits"),
+            pytest.param(b"[" * 200_000, id="nested-too-deep"),
+        ],
+    )
+    def test_malformed_json_is_refused(
+        self, client: Client, member: CustomUser, body: bytes
+    ) -> None:
+        """A body that cannot be read as JSON is handled the same way."""
         client.force_login(member)
         response = client.post(
             reverse("merge_saved_talks"),
-            data="{not json",
+            data=body,
             content_type="application/json",
         )
         assert response.status_code == HTTPStatus.BAD_REQUEST
@@ -260,9 +272,9 @@ class TestMergeEndpoint:
         talks: list[Talk],
         member: CustomUser,
     ) -> None:
-        """Strings, nulls and booleans in the list are dropped rather than crashing a query."""
+        """Anything that cannot be a talk id is dropped rather than crashing a query."""
         client.force_login(member)
-        response = _merge(client, [talks[0].pk, "abc", None, True, -5, 0])
+        response = _merge(client, [talks[0].pk, "abc", None, True, -5, 0, MAX_DB_ID + 1])
 
         assert response.status_code == HTTPStatus.OK
         assert SavedTalk.talk_ids_for(member) == {talks[0].pk}
