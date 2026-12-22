@@ -1,12 +1,16 @@
-# Continuous integration for pull requests.
+# Continuous integration for pull requests, and for commits pushed straight to main.
+# Without the second one, a commit that breaks only on PostgreSQL (which "uv run pytest" on SQLite
+# cannot show) goes unnoticed until its deploy fails.
 # Deploys never run from here; see deploy.yml for the main-branch path.
 name: ci
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
-# Cancel superseded runs on the same PR to save minutes.
+# Cancel superseded runs on the same PR or branch to save minutes.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

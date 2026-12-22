@@ -117,8 +117,8 @@ there is a real change to confirm.
 
 ## CI gate
 
-On every pull request, GitHub Actions runs the same checks you run locally. `ci.yml` is triggered by
-`pull_request` and simply calls the reusable `checks.yml` workflow. `deploy.yml` calls the same
+On every pull request, and on every push to `main`, GitHub Actions runs the same checks you run
+locally. `ci.yml` simply calls the reusable `checks.yml` workflow. `deploy.yml` calls the same
 workflow before it builds or deploys any image, so nothing ships that has not passed the gate.
 
 `checks.yml` runs one `quality` job on `ubuntu-latest`:
