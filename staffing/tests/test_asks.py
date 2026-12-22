@@ -807,6 +807,21 @@ class TestOutsideFreeTime:
         assert [(e.duty.title, e.outside_free_time) for e in day.asks] == [("Afternoon", True)]
         assert "Outside the free time you gave" in page.content.decode()
 
+    def test_no_warning_for_someone_who_gave_no_free_time(
+        self,
+        client: Client,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        chair_role: StaffRole,
+    ) -> None:
+        """They would read about a time they never gave."""
+        client.force_login(moderator)
+
+        response = _ask(client, make_talk(offset=TOMORROW), chair_role)
+
+        assert response.context["staffing_warning"] is None
+        assert "Outside the free time you gave" not in _mine(client).content.decode()
+
     def test_no_warning_inside_free_time(
         self,
         client: Client,

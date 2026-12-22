@@ -799,11 +799,8 @@ def ask(user: CustomUser, duty: Duty, role: StaffRole) -> Outcome:
         return Outcome(error=refusal)
     profile = preferences.get_or_create_profile(user, duty.event)
     notes = [_replaced_warning(preferences.add_ask(profile, duty, role))]
-    if not preferences.covers(
-        preferences.ranges_of([profile.pk]).get(profile.pk, []),
-        duty.start,
-        duty.end,
-    ):
+    given = preferences.ranges_of([profile.pk]).get(profile.pk, [])
+    if given and not preferences.covers(given, duty.start, duty.end):
         notes.append(_("This is outside the free time you gave. Your ask still counts."))
     return Outcome(warning=" ".join(note for note in notes if note) or None)
 

@@ -88,7 +88,8 @@ class MyAsk:
     granted: bool = False
     # The numbers of the other asks of the day that overlap this one.
     overlaps: tuple[int, ...] = ()
-    # Whether the duty falls outside the free time the viewer gave. The ask counts anyway.
+    # Whether the duty falls outside the free time the viewer gave, if they gave any. The ask counts
+    # anyway.
     outside_free_time: bool = False
 
 
@@ -133,6 +134,7 @@ def my_asks(
     free = preferences.ranges_of(by_profile)
     days = []
     for profile_id, asks in by_profile.items():
+        given = free.get(profile_id, [])
         for day_asks in preferences.ask_days(asks):
             items = []
             for index, ask in enumerate(day_asks):
@@ -144,7 +146,7 @@ def my_asks(
                         index + 1,
                         (duty.key, ask.role_id) in held,
                         tuple(preferences.overlapping_places(day_asks, index)),
-                        not preferences.covers(free.get(profile_id, []), duty.start, duty.end),
+                        bool(given) and not preferences.covers(given, duty.start, duty.end),
                     ),
                 )
             if any(item.duty.end > now for item in items):
