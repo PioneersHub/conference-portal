@@ -9,6 +9,7 @@ from django.utils.translation import gettext_lazy as _
 
 from staffing.admin import StaffingSettingsInline, StaffRoleInline, StationInline
 from users.models import CustomUser
+from utils.admin import KeepConcurrentChangesMixin
 
 from .models import Announcement, Event, SocialCardTemplate
 
@@ -20,8 +21,11 @@ if TYPE_CHECKING:
     from django.http import HttpRequest
 
 
-class EventAdminForm(forms.ModelForm[Event]):
+class EventAdminForm(KeepConcurrentChangesMixin, forms.ModelForm[Event]):
     """Admin form for Event that exposes the reverse ``users`` relation."""
+
+    # People log in and get access while an organizer has this page open.
+    guarded_relations = ("users",)
 
     users = forms.ModelMultipleChoiceField(
         queryset=CustomUser.objects.order_by("email"),

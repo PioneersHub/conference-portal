@@ -1,5 +1,6 @@
 """Tests for the Event admin interface."""
 
+import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -8,7 +9,7 @@ from django.contrib.admin import AdminSite
 from django.urls import reverse
 from model_bakery import baker
 
-from events.admin import EventAdmin
+from events.admin import EventAdmin, EventAdminForm
 from events.models import DEFAULT_THEME_COLOR, Event
 from users.models import CustomUser
 
@@ -137,6 +138,45 @@ class TestEventAdmin:
         assert response.status_code == HTTPStatus.OK
         assert 'name="users"' in content
         assert f'value="{with_access.pk}" selected' in content
+
+    def test_saving_keeps_access_granted_while_the_page_was_open(
+        self, client: Client, superuser: CustomUser
+    ) -> None:
+        """
+        People log in during the conference while an organizer edits the event.
+
+        Saving the selection as posted took the access of everyone who had logged in since.
+        """
+        client.force_login(superuser)
+        event = baker.make(Event, slug="busy", year=2026, theme_color=DEFAULT_THEME_COLOR)
+        stays, dropped, left_meanwhile, added, newcomer = (
+            CustomUser.objects.create_user(email=f"{name}@example.com")
+            for name in ("stays", "dropped", "left", "added", "newcomer")
+        )
+        event.users.set([stays, dropped, left_meanwhile])
+        url = reverse("admin:events_event_change", args=[event.pk])
+        page = client.get(url)
+        hidden = re.search(r'name="initial-users" value="([\d,]*)"', page.content.decode())
+        assert hidden is not None
+
+        event.users.add(newcomer)
+        event.users.remove(left_meanwhile)
+        form = EventAdminForm(
+            {
+                **{
+                    name: value
+                    for name, value in page.context["adminform"].form.initial.items()
+                    if value
+                },
+                "users": [stays.pk, left_meanwhile.pk, added.pk],
+                "initial-users": hidden[1],
+            },
+            instance=event,
+        )
+        assert form.is_valid(), form.errors
+        form.save()
+
+        assert set(event.users.all()) == {stays, added, newcomer}
 
     def test_change_view_saves_users(self, client: Client, superuser: CustomUser) -> None:
         """Submitting the change form batch-updates which users have access."""

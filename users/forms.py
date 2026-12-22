@@ -17,6 +17,8 @@ from django import forms
 from django.contrib.auth.forms import ReadOnlyPasswordHashField
 from django.utils.translation import gettext_lazy as _
 
+from utils.admin import KeepConcurrentChangesMixin
+
 from .adapters import public_access_suffices
 from .adapters_social import DISCORD_PROVIDER
 from .display_auth_cache import forget_authorized
@@ -165,13 +167,19 @@ class StaffUserCreationForm(RegularUserCreationForm):
         }
 
 
-class CustomUserChangeForm(_VerifiedEmailIsFreeMixin, forms.ModelForm[CustomUser]):
+class CustomUserChangeForm(
+    KeepConcurrentChangesMixin,
+    _VerifiedEmailIsFreeMixin,
+    forms.ModelForm[CustomUser],
+):
     """
     A form for updating users.
 
     Includes all fields, but replaces the password field with a password hash display field for
     superusers only.
     """
+
+    guarded_relations = ("events", "staff_events")
 
     password = ReadOnlyPasswordHashField(
         label=_("Password"),
