@@ -153,23 +153,24 @@ of an outage is a smaller problem than losing the Q&A.
 The app sends login codes and admin notifications by email. In development, email goes to Mailpit.
 In production, it goes through Mailgun with [django-anymail].
 
-| Variable                | Default                                       | Purpose                                                      |
-| ----------------------- | --------------------------------------------- | ------------------------------------------------------------ |
-| `DJANGO_EMAIL_BACKEND`  | `django.core.mail.backends.smtp.EmailBackend` | Email backend. Set to the Mailgun Anymail backend in prod.   |
-| `EMAIL_HOST`            | `localhost`                                   | SMTP host (Mailpit in dev).                                  |
-| `EMAIL_PORT`            | `1025`                                        | SMTP port. The setup script points dev at Mailpit on `1026`. |
-| `EMAIL_TIMEOUT`         | `10`                                          | SMTP socket timeout in seconds.                              |
-| `DEFAULT_FROM_EMAIL`    | `webmaster@localhost`                         | Default `From` address.                                      |
-| `SERVER_EMAIL`          | `root@localhost`                              | `From` address for error mail to admins.                     |
-| `SITE_URL`              | empty                                         | Address of this site, for links in emails from cron jobs.    |
-| `MAILGUN_API_KEY`       | empty                                         | Mailgun API key. The Anymail backend requires it.            |
-| `MAILGUN_API_URL`       | `https://api.eu.mailgun.net/v3`               | Mailgun API base URL.                                        |
-| `MAILGUN_SENDER_DOMAIN` | empty                                         | Mailgun sending domain. The Anymail backend requires it.     |
+| Variable                 | Default                                       | Purpose                                                                            |
+| ------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `DJANGO_EMAIL_BACKEND`   | `django.core.mail.backends.smtp.EmailBackend` | Email backend. Set to the Mailgun Anymail backend in prod.                         |
+| `EMAIL_HOST`             | `localhost`                                   | SMTP host (Mailpit in dev).                                                        |
+| `EMAIL_PORT`             | `1025`                                        | SMTP port. The setup script points dev at Mailpit on `1026`.                       |
+| `EMAIL_TIMEOUT`          | `10`                                          | SMTP socket timeout in seconds.                                                    |
+| `DEFAULT_FROM_EMAIL`     | `webmaster@localhost`                         | Default `From` address.                                                            |
+| `SERVER_EMAIL`           | `root@localhost`                              | `From` address for error mail to admins.                                           |
+| `SITE_URL`               | empty                                         | Address of this site, for links in emails from cron jobs.                          |
+| `MAILGUN_API_KEY`        | empty                                         | Mailgun API key. The Anymail backend requires it.                                  |
+| `MAILGUN_API_URL`        | `https://api.eu.mailgun.net/v3`               | Mailgun API base URL.                                                              |
+| `MAILGUN_SENDER_DOMAIN`  | empty                                         | Mailgun sending domain. The Anymail backend requires it.                           |
+| `DEFAULT_REPLY_TO_EMAIL` | empty                                         | Where answers go, for example a no-reply address. If empty, they go to the sender. |
 
 !!! note "Only the Anymail backend reads the Mailgun variables"
 
     If `DJANGO_EMAIL_BACKEND` is `anymail.backends.mailgun.EmailBackend`, Django reads the `MAILGUN_*`
-    variables. With the default SMTP backend, Django ignores them.
+    variables and `DEFAULT_REPLY_TO_EMAIL`. With the default SMTP backend, Django ignores them.
 
 ## Authentication and accounts
 

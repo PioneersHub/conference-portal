@@ -65,6 +65,8 @@ both environments.
     - `ANYMAIL_MAILGUN_API_URL` from `MAILGUN_API_URL` (defaults to the EU endpoint,
         `https://api.eu.mailgun.net/v3`).
     - `ANYMAIL_MAILGUN_SENDER_DOMAIN` from `MAILGUN_SENDER_DOMAIN`.
+    - `ANYMAIL_SEND_DEFAULTS` from `DEFAULT_REPLY_TO_EMAIL`: the reply address of every email. If it is
+        empty, answers go to the sender.
 
     Delivery goes through [django-anymail](https://anymail.dev/). `DEFAULT_FROM_EMAIL` and
     `SERVER_EMAIL` set the sender addresses.

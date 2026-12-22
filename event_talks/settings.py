@@ -744,6 +744,11 @@ if email_backend == "anymail.backends.mailgun.EmailBackend":
         default="https://api.eu.mailgun.net/v3",
     )
     ANYMAIL_MAILGUN_SENDER_DOMAIN = env("MAILGUN_SENDER_DOMAIN")
+    # Where an answer to one of our emails goes. Django has no default for this, but Anymail can add
+    # it to every email. When empty, answers go to DEFAULT_FROM_EMAIL.
+    default_reply_to = env("DEFAULT_REPLY_TO_EMAIL", default="")
+    if default_reply_to:
+        ANYMAIL_SEND_DEFAULTS = {"reply_to": [default_reply_to]}
 
 
 # --------------------------------------------------------------------------------------------------

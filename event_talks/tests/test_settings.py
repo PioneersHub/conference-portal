@@ -14,6 +14,7 @@ import pytest
 from allauth.core.internal.ratelimit import parse_rates
 from django.conf import settings
 from django.core import mail
+from django.test import override_settings
 
 
 if TYPE_CHECKING:
@@ -217,6 +218,33 @@ def test_extra_image_hosts_are_trimmed() -> None:
     expression = 's.SECURE_CSP["img-src"][-2:]'
     env = {"CSP_EXTRA_IMG_SRC": "a.example, b.example, ,"}
     assert _settings_in_fresh_process(env, expression) == ["a.example", "b.example"]
+
+
+@pytest.mark.parametrize(
+    ("reply_to", "expected"),
+    [("noreply@example.com", ["noreply@example.com"]), ("", [])],
+)
+def test_every_email_gets_the_configured_reply_address(reply_to: str, expected: list[str]) -> None:
+    """An email that sets no reply address of its own gets the one from the environment, if any."""
+    env = {
+        "DJANGO_EMAIL_BACKEND": "anymail.backends.mailgun.EmailBackend",
+        "MAILGUN_API_KEY": "unused",
+        "MAILGUN_SENDER_DOMAIN": "mg.example.com",
+        "DEFAULT_REPLY_TO_EMAIL": reply_to,
+    }
+    defaults = _settings_in_fresh_process(env, "getattr(s, 'ANYMAIL_SEND_DEFAULTS', {})")
+    message = mail.EmailMessage("Subject", "Body", "video@example.com", ["someone@example.com"])
+
+    # Anymail's own test backend builds the email as the Mailgun one does, but sends nothing.
+    with override_settings(
+        MAILERS={"default": {"BACKEND": "anymail.backends.test.EmailBackend"}},
+        ANYMAIL_SEND_DEFAULTS=defaults,
+    ):
+        message.send()
+
+    sent = message.anymail_test_params  # type: ignore[attr-defined]
+    assert [address.addr_spec for address in sent.get("reply_to", [])] == expected
+    assert sent["from"].addr_spec == "video@example.com"
 
 
 def test_secret_key_fallbacks_default_to_none() -> None:
