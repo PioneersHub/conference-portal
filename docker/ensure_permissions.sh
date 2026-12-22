@@ -42,10 +42,13 @@ id "${DEPLOY_USER}" >/dev/null || { echo "No such user: ${DEPLOY_USER}" >&2; exi
 # mounts them (the manifest it needs is baked into the image). The owner and modes match what
 # deploy-event's rsync (--chmod=D755,F644) sets, so running this script does not break the next
 # deploy. Making nginx the owner, as this script used to, left the deploy account unable to write.
-mkdir -p "${STATIC_DIR}" &&
-    chown -R "${DEPLOY_USER}:${NGINX_GID}" "${STATIC_DIR}" &&
-    find "${STATIC_DIR}" -type d -print0 | xargs -0 chmod 755 &&
-    find "${STATIC_DIR}" -type f -print0 | xargs -0 -r chmod 644
+#
+# One command per line, here and below, rather than a chain of "&&": `set -e` ignores a failure
+# inside such a chain, so a chown that failed went on to the next directory and still exited 0.
+mkdir -p "${STATIC_DIR}"
+chown -R "${DEPLOY_USER}:${NGINX_GID}" "${STATIC_DIR}"
+find "${STATIC_DIR}" -type d -print0 | xargs -0 chmod 755
+find "${STATIC_DIR}" -type f -print0 | xargs -0 -r chmod 644
 
 # Media: Django needs read and write. Nginx needs read only. Directories and files get their modes
 # separately: a recursive chmod 640 first would take the execute bit off every directory until the
@@ -57,13 +60,13 @@ MEDIA_TALK_IMAGES="${MEDIA_DIR}/talk_images"
 if [[ -n "${DEFAULT_EVENT}" ]]; then
     MEDIA_TALK_IMAGES="${MEDIA_TALK_IMAGES}/${DEFAULT_EVENT}"
 fi
-mkdir -p "${MEDIA_TALK_IMAGES}" &&
-    chown -R "${DJANGO_UID}:${NGINX_GID}" "${MEDIA_DIR}" &&
-    find "${MEDIA_DIR}" -type d -print0 | xargs -0 chmod 2750 &&
-    find "${MEDIA_DIR}" -type f -print0 | xargs -0 -r chmod 640
+mkdir -p "${MEDIA_TALK_IMAGES}"
+chown -R "${DJANGO_UID}:${NGINX_GID}" "${MEDIA_DIR}"
+find "${MEDIA_DIR}" -type d -print0 | xargs -0 chmod 2750
+find "${MEDIA_DIR}" -type f -print0 | xargs -0 -r chmod 640
 
 # Logs: Django needs read and write
-mkdir -p "${LOGS_DIR}" &&
-    chown -R "${DJANGO_UID}:${DJANGO_GID}" "${LOGS_DIR}" &&
-    find "${LOGS_DIR}" -type d -print0 | xargs -0 chmod 700 &&
-    find "${LOGS_DIR}" -type f -print0 | xargs -0 -r chmod 600
+mkdir -p "${LOGS_DIR}"
+chown -R "${DJANGO_UID}:${DJANGO_GID}" "${LOGS_DIR}"
+find "${LOGS_DIR}" -type d -print0 | xargs -0 chmod 700
+find "${LOGS_DIR}" -type f -print0 | xargs -0 -r chmod 600
