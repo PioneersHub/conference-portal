@@ -8,3 +8,7 @@ class TalksConfig(AppConfig):
 
     default_auto_field = "django.db.models.BigAutoField"
     name = "talks"
+
+    def ready(self) -> None:
+        """Connect the signal handlers."""
+        from talks import signals  # noqa: F401, PLC0415

@@ -52,8 +52,8 @@
             {% for speaker in speakers %}
               <a href="{% url 'speaker_detail' speaker.pk %}"
                  class="card-compact flex items-start gap-3 hover:shadow-md transition-shadow">
-                {% if speaker.avatar %}
-                  <img src="{{ speaker.avatar }}"
+                {% if speaker.photo_url %}
+                  <img src="{{ speaker.photo_url }}"
                        alt=""
                        loading="lazy"
                        referrerpolicy="no-referrer"

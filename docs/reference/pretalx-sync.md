@@ -138,6 +138,17 @@ If `Talk.image_locked` (Keep this image in Django Admin) is set, the importer ne
 talk image, even with `--force-images`. Uploading a custom talk image in Django Admin sets the lock
 automatically. Clear the lock to resume automatic generation.
 
+## Speaker photos
+
+The pages show our own copy of each speaker photo and use the link to Pretalx only as a fallback.
+Pretalx deletes the old file when it replaces a photo, so without a copy the pages of a past event
+lose their photos over time.
+
+A direct import copies the photos of its speakers, unless `--skip-images` or `--no-avatars` is set.
+Applying a pending change does not: until the next sync, the page shows the new photo from Pretalx.
+To update photos alone, or for a past event, run
+[`sync_speaker_photos`](management-commands.md#sync_speaker_photos).
+
 ## Detect-and-review workflow
 
 Run `import_pretalx_talks --detect-only` on a schedule to inspect Pretalx changes before they touch
@@ -243,6 +254,7 @@ The importer modules live in
 | `images.py`         | Social-card generation and template freshness checks          |
 | `lock.py`           | Advisory lock stopping concurrent syncs for one event         |
 | `avatars.py`        | Bounded avatar downloads and disk cache                       |
+| `photos.py`         | Our own copies of the speaker photos, shown on the pages      |
 | `pending.py`        | Build diffs and upsert `PendingPretalxChange` rows            |
 | `apply.py`          | Apply approved pending rows onto live talks                   |
 | `digest.py`         | Build and send the plain-text digest email                    |

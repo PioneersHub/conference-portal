@@ -27,9 +27,13 @@ from talks.management.commands._pretalx.pending import (
     record_pending_change,
     serialize_field_diffs,
 )
+from talks.management.commands._pretalx.photos import copy_speaker_photos
 from talks.management.commands._pretalx.pretalx_models import State
 from talks.management.commands._pretalx.rooms import batch_create_rooms
-from talks.management.commands._pretalx.speakers import batch_create_or_update_speakers
+from talks.management.commands._pretalx.speakers import (
+    batch_create_or_update_speakers,
+    collect_speakers_from_submissions,
+)
 from talks.management.commands._pretalx.submission import SubmissionData
 from talks.management.commands._pretalx.talks import (
     add_speakers_to_talk,
@@ -44,7 +48,7 @@ from talks.management.commands._pretalx.vanished import (
     find_vanished_talks,
     listed_codes,
 )
-from talks.models import PendingPretalxChange, Talk
+from talks.models import PendingPretalxChange, Speaker, Talk
 
 
 if TYPE_CHECKING:
@@ -225,6 +229,7 @@ class ProcessingMixin(LoggingMixin):
             "SUCCESS",
         )
 
+        self._copy_speaker_photos(submissions, ctx)
         self._flag_vanished_talks(submissions, unparsable_codes, ctx)
 
         # Not limited to detect-only: a direct import records vanished talks too, and an admin
@@ -236,6 +241,25 @@ class ProcessingMixin(LoggingMixin):
                 "SUCCESS",
             )
         return stats
+
+    @staticmethod
+    def _copy_speaker_photos(submissions: Sequence[Submission], ctx: ImportContext) -> None:
+        """
+        Copy the photos of the imported speakers to our server, where that is still to do.
+
+        Skipped in the modes that download no photos (see :meth:`_prefetch_avatars`) and with
+        ``--skip-images``. A photo that cannot be copied is no reason to fail the import: the pages
+        show the one on Pretalx until a later run succeeds.
+        """
+        if ctx.no_avatars or ctx.skip_images or ctx.dry_run or ctx.detect_only:
+            return
+        codes = collect_speakers_from_submissions(submissions)
+        try:
+            counts = copy_speaker_photos(Speaker.objects.filter(pretalx_id__in=codes))
+        except Exception as exc:
+            ctx.log(f"Copying speaker photos failed: {exc!s}", VerbosityLevel.NORMAL, "WARNING")
+            return
+        ctx.log(f"Speaker photos: {counts}", VerbosityLevel.NORMAL)
 
     def _flag_vanished_talks(
         self,

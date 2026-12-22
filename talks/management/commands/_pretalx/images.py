@@ -7,6 +7,7 @@ and speaker names.
 
 # ruff: noqa: BLE001
 
+import contextlib
 import random
 import re
 from io import BytesIO
@@ -529,7 +530,7 @@ class TalkImageGenerator:
 
     @staticmethod
     def _download_speaker_photo(speaker: Speaker) -> Image.Image | None:
-        """Fetch a speaker's avatar from cache or network; return ``None`` on failure."""
+        """Fetch a speaker's avatar from cache, network or our copy; return ``None`` on failure."""
         url = speaker.avatar
         if not url:
             return None
@@ -537,9 +538,14 @@ class TalkImageGenerator:
         data = get_cached_avatar_bytes(cache_dir, url)
         if data is None:
             data = download_avatar_bytes_sync(url)
-            if data is None:
-                return None
-            save_avatar_bytes(cache_dir, url, data)
+            if data is not None:
+                save_avatar_bytes(cache_dir, url, data)
+        if data is None and speaker.has_current_photo:
+            # Pretalx no longer has the file. The copy is smaller, but better than an empty circle.
+            with contextlib.suppress(OSError), speaker.photo.open("rb") as copy:
+                data = copy.read()
+        if data is None:
+            return None
         try:
             photo = Image.open(BytesIO(data))
             # Pillow decodes lazily. Decoded here, a damaged photo cannot fail the card later.

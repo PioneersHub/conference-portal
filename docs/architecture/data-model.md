@@ -160,7 +160,8 @@ one-minute start margin), which is how unrecorded talks fall back to the room's 
 
 A conference speaker.
 
-Key fields: `name`, `biography`, `avatar` (URL), optional `gender` (text choices) with
+Key fields: `name`, `biography`, `avatar` (URL on Pretalx), `photo` (our own copy, shown while
+`photo_source` equals `avatar`; see `Speaker.photo_url`), optional `gender` (text choices) with
 `gender_self_description`, `pronouns`, `pretalx_id` (unique, the match key for imports), and
 optional `user` (`on_delete=SET_NULL`, linking a speaker to a portal account so they can post
 official Q&A answers on their own talks).

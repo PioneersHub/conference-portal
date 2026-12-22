@@ -275,10 +275,10 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
     @admin.display(description=_("Avatar"))
     def display_avatar(self, obj: Speaker) -> str:
         """Display a thumbnail of the speaker's avatar in the admin list view."""
-        if obj.avatar:
+        if obj.photo_url:
             return format_html(
                 '<img src="{}" width="50" height="50" style="border-radius: 50%;" alt="{}" />',
-                obj.avatar,
+                obj.photo_url,
                 _("Avatar of {}").format(obj.name),
             )
         return "-"

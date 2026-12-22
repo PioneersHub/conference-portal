@@ -10,7 +10,9 @@ Dynamicum
 EDITMSG
 Ebene
 Errno
+exif
 Genderqueer
+getexif
 HMAC
 HSTS
 HTTPONLY

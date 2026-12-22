@@ -310,6 +310,26 @@ class Speaker(models.Model):
         help_text=_("URL to the speaker's avatar image"),
     )
 
+    # Our own copy of the picture behind ``avatar``, made by _pretalx/photos.py. Pretalx deletes the
+    # old file when it replaces one, and then the pages of past events would lose their photos.
+    # Both columns also have a default in the database: after a rollback, the older version of the
+    # app still adds speakers to the newer table, and does not know these columns.
+    photo = models.ImageField(
+        upload_to="speaker_photos/",
+        blank=True,
+        default="",
+        db_default="",
+        editable=False,
+    )
+    # The ``avatar`` value the copy was made from. When they differ, the copy is out of date.
+    photo_source: models.URLField[str, str] = models.URLField(
+        max_length=MAX_IMAGE_URL_LENGTH,
+        blank=True,
+        default="",
+        db_default="",
+        editable=False,
+    )
+
     gender = models.CharField(
         max_length=2,
         choices=Gender.choices,
@@ -362,6 +382,16 @@ class Speaker(models.Model):
     def __str__(self) -> str:
         """Return the speaker name."""
         return self.name
+
+    @property
+    def has_current_photo(self) -> bool:
+        """Return True if our copy shows the picture that ``avatar`` points to."""
+        return bool(self.avatar and self.photo and self.photo_source == self.avatar)
+
+    @property
+    def photo_url(self) -> str:
+        """Return the address of our copy, else the one on Pretalx, else an empty string."""
+        return self.photo.url if self.has_current_photo else self.avatar
 
 
 def _talk_image_upload_path(instance: Talk, filename: str) -> str:

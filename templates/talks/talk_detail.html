@@ -227,8 +227,8 @@
             <div class="space-y-4">
               {% for speaker in speakers %}
                 <div class="box-muted flex flex-col sm:flex-row gap-4 items-start">
-                  {% if speaker.avatar %}
-                    <img src="{{ speaker.avatar }}"
+                  {% if speaker.photo_url %}
+                    <img src="{{ speaker.photo_url }}"
                          alt="{{ speaker.name }}"
                          loading="lazy"
                          referrerpolicy="no-referrer"

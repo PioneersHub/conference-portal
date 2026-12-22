@@ -22,7 +22,7 @@ In a deployed container the project is on the path, so the `uv run` prefix is no
 python manage.py <command> [flags]
 ```
 
-Every command that imports from an external source (`import_pretalx_talks`,
+Every command that imports from an external source (`import_pretalx_talks`, `sync_speaker_photos`,
 `import_livestream_urls`, `update_video_links`, `update_youtube_links`) and
 `send_staffing_reminders` support `--dry-run`, which computes and reports without writing or sending
 email. Use it to preview a run before letting it touch live data.
@@ -30,6 +30,7 @@ email. Use it to preview a run before letting it touch live data.
 | Command                                               | Source                     | Writes to                                |
 | ----------------------------------------------------- | -------------------------- | ---------------------------------------- |
 | [`import_pretalx_talks`](#import_pretalx_talks)       | Pretalx REST API           | Talks, Speakers, Rooms, Events           |
+| [`sync_speaker_photos`](#sync_speaker_photos)         | Pretalx REST API           | Speaker photos                           |
 | [`import_livestream_urls`](#import_livestream_urls)   | Google Sheet (xlsx export) | Streamings                               |
 | [`update_video_links`](#update_video_links)           | Vimeo API                  | Talk video links                         |
 | [`update_youtube_links`](#update_youtube_links)       | Local JSON map             | Talk video links                         |
@@ -91,9 +92,9 @@ When `--api-token` is omitted it uses `PRETALX_API_TOKEN`. The event URL falls b
 | `--dry-run`                      | off                              | Simulate the import without saving to the database.                                                    |
 | `--detect-only`                  | off                              | Record diffs as `PendingPretalxChange` rows for admin review without mutating live data.               |
 | `--max-retries`                  | `3`                              | Tries per request (first included) on a network error, a 429, or a 5xx. A 401, 403, or 404 fails.      |
-| `--skip-images`                  | off                              | Skip generating or updating talk social cards. Wins when combined with `--force-images`.               |
+| `--skip-images`                  | off                              | Skip generating or updating talk social cards, and copying speaker photos. Wins over `--force-images`. |
 | `--force-images`                 | off                              | Regenerate every existing talk's social card, even when nothing changed. Ignored with `--skip-images`. |
-| `--no-avatars`                   | off                              | Skip downloading and pasting speaker avatars onto social cards.                                        |
+| `--no-avatars`                   | off                              | Skip downloading speaker avatars, both for the social cards and for our own copies.                    |
 | `--use-cache` / `--no-use-cache` | `PICKLE_PRETALX_TALKS` setting   | Cache fetched submissions on disk for faster repeated local runs (dev only).                           |
 | `--image-format`                 | `webp` (choices: `webp`, `jpeg`) | Output format for generated talk images.                                                               |
 
@@ -141,6 +142,55 @@ the live `Talk` / `Speaker` / `Room` graph untouched.
     ```bash
     uv run python manage.py import_pretalx_talks --force-images
     ```
+
+## `sync_speaker_photos`
+
+Keeps the copies of the speaker photos on this server up to date. The pages show these copies. They
+use the photo on Pretalx only while there is no copy that matches the speaker's current link.
+
+### Purpose
+
+- Ask Pretalx for the current photo link of every speaker, and save the links that changed.
+- Download the photos that are new or changed, and store them as small WebP files without camera
+    data under `media/speaker_photos/`.
+- Remove our copy when a speaker removed the photo from Pretalx.
+- Redraw the social cards that show a changed photo.
+
+`import_pretalx_talks` also copies the photos of the speakers it imports. Use this command to pick
+up a new photo without a full import, and always for a past event: a speaker is one row for all
+events, so the import of an old event replaces the biography with the old one. This command changes
+nothing but photos. For a speaker of several events, only the newest event decides.
+
+A copy stays when a download fails, so the photos of past events survive when Pretalx deletes its
+files.
+
+### Usage
+
+```bash
+uv run python manage.py sync_speaker_photos
+```
+
+### Flags
+
+| Flag           | Default                        | What it does                                                           |
+| -------------- | ------------------------------ | ---------------------------------------------------------------------- |
+| `--event-slug` | every event with a Pretalx URL | Only the speakers of this event.                                       |
+| `--no-refresh` | off                            | Do not ask Pretalx for new links. Copy the photos behind the old ones. |
+| `--force`      | off                            | Download every photo again, for a picture that changed under its link. |
+| `--dry-run`    | off                            | Report how many links would change. Saves and downloads nothing.       |
+
+### Required configuration
+
+`PRETALX_API_TOKEN`, except with `--no-refresh`. The events need a Pretalx URL.
+
+### Dry-run support
+
+Yes. `--dry-run` asks Pretalx for the links and prints how many would change for each event.
+
+### Scheduling
+
+A changed photo is rare, so once a week is enough. The command exits non-zero when an event could
+not be refreshed or a photo could not be copied, and then does the rest all the same.
 
 ## `import_livestream_urls`
 
