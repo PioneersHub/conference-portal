@@ -108,6 +108,7 @@ elts
 emailaddress
 emojicdn
 enablejsapi
+endautoescape
 endblocktrans
 endblocktranslate
 endfor

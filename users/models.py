@@ -14,7 +14,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
 
 from events.models import PUBLICLY_LISTED_VISIBILITIES
@@ -122,13 +122,15 @@ class CustomUserManager(BaseUserManager["CustomUser"]):
         except ValidationError as exc:
             raise InvalidEmailError(email) from exc
         else:
-            user.save(using=self._db)
-            EmailAddress.objects.create(
-                user=user,
-                email=email,
-                primary=True,
-                verified=email_verified,
-            )
+            # Together, or an address that is taken would leave an account without one behind.
+            with transaction.atomic(using=self._db):
+                user.save(using=self._db)
+                EmailAddress.objects.using(self._db).create(
+                    user=user,
+                    email=email,
+                    primary=True,
+                    verified=email_verified,
+                )
             return user
 
     def create_superuser(
@@ -411,14 +413,23 @@ def grant_event_access(
 
     The one place membership is handed out, so the record cannot drift from the membership it
     describes. An existing grant keeps its original source: someone who was ticket-checked last year
-    does not become an open-registration member because they signed in again.
+    does not become an open-registration member because they signed in again. The one exception is
+    the other way round. Organizers use the record to find who is in without a ticket check, so an
+    open registration that is checked later must not stay on that list.
     """
     user.events.add(event)
-    EventAccessGrant.objects.get_or_create(
+    grant, created = EventAccessGrant.objects.get_or_create(
         user=user,
         event=event,
         defaults={"source": source},
     )
+    if (
+        not created
+        and grant.source == EventAccessGrant.Source.OPEN_REGISTRATION
+        and EventAccessGrant(source=source).was_ticket_checked
+    ):
+        grant.source = source
+        grant.save(update_fields=["source"])
 
 
 def access_source_for(event: Event) -> str:

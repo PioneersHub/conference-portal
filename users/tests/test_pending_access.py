@@ -178,7 +178,8 @@ class TestApplyPendingLoginAccess:
         """
         settings.ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 300
         user = CustomUser.objects.create_user(email="ada@example.com")
-        request = _Request()
+        # Proven by the right code, so the expiry is the only thing left to refuse it.
+        request = _Request(code_email="ada@example.com")
         remember_login_access(request, "ada@example.com", _pending(event))  # type: ignore[arg-type]
 
         later = timezone.now() + timedelta(seconds=301)

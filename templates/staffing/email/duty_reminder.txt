@@ -1,4 +1,4 @@
-{% load i18n %}{% blocktranslate with name=user.label %}Hi {{ name }},{% endblocktranslate %}
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=user.label %}Hi {{ name }},{% endblocktranslate %}
 
 {% blocktranslate with role=role.name place=duty.place_name start=local_start|date:"H:i" end=local_end|date:"H:i" %}This is a reminder for your upcoming volunteer duty as {{ role }} at {{ place }} ({{ start }} - {{ end }}).{% endblocktranslate %}
 
@@ -7,4 +7,4 @@
 {% if role.description %}
 {{ role.description }}
 {% endif %}
-{% translate "Thank you for volunteering!" %}
+{% translate "Thank you for volunteering!" %}{% endautoescape %}

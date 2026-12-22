@@ -442,10 +442,46 @@ class TestAccessProvenanceIsRecorded:
         adapter.set_selected_event(event)
 
         assert adapter.is_email_authorized("member@example.com") is True
+        adapter.pending_access().apply(user)
 
         grant = EventAccessGrant.objects.get(user=user, event=event)
         assert grant.source == EventAccessGrant.Source.TICKET
         assert EventAccessGrant.objects.filter(user=user, event=event).count() == 1
+
+    def test_a_member_logging_in_again_is_not_recorded_as_ticket_checked(
+        self, adapter: AccountAdapter
+    ) -> None:
+        """Membership added in the admin has no record, and a login that asks nobody adds none."""
+        event = Event.objects.create(name="Conf", slug="conf", is_active=True)
+        user = baker.make(CustomUser, email="member@example.com")
+        user.events.add(event)
+        adapter.set_selected_event(event)
+
+        assert adapter.is_email_authorized("member@example.com") is True
+        adapter.pending_access().apply(user)
+
+        assert not EventAccessGrant.objects.filter(user=user).exists()
+
+    @pytest.mark.parametrize(
+        ("first", "second", "expected"),
+        [
+            ("open_registration", "ticket", "ticket"),
+            ("open_registration", "discord_role", "discord_role"),
+            ("open_registration", "transfer", "open_registration"),
+            ("discord_role", "ticket", "discord_role"),
+        ],
+    )
+    def test_only_a_real_check_replaces_an_open_registration(
+        self, first: str, second: str, expected: str
+    ) -> None:
+        """Whoever shows a ticket later leaves the list of people nobody checked."""
+        event = Event.objects.create(name="Event", slug="event", is_active=True)
+        user = baker.make(CustomUser, email="someone@example.com")
+
+        grant_event_access(user, event, first)
+        grant_event_access(user, event, second)
+
+        assert EventAccessGrant.objects.get(user=user, event=event).source == expected
 
     def test_granting_twice_makes_one_record(self) -> None:
         """The helper is idempotent, so a retried flow does not duplicate the row."""

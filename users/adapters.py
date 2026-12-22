@@ -30,6 +30,7 @@ from events.models import Event
 from users.models import EventAccessGrant, access_source_for
 from users.pending_access import PendingAccess
 from users.ticket_details import VALIDATION_API_INCLUDE, TicketDetails
+from utils.durations import minutes_for_display
 from utils.email_utils import email_for_log
 
 
@@ -83,7 +84,8 @@ def _fetch_oauth_token(client_id: str, client_secret: str, token_url: str) -> tu
     response.raise_for_status()
     data = response.json()
     access_token: str = data["access_token"]
-    expires_in: int = data.get("expires_in", _TOKEN_DEFAULT_TTL)
+    # Some token endpoints send the number as a string.
+    expires_in = int(data.get("expires_in") or _TOKEN_DEFAULT_TTL)
     ttl = max(expires_in - _TOKEN_EXPIRY_MARGIN, 0)
     return access_token, ttl
 
@@ -162,6 +164,11 @@ def _get_oauth_token() -> str | None:
     if ttl > 0:
         cache.set(OAUTH_BEARER_CACHE_KEY, token, timeout=ttl)
     return token
+
+
+def _bearer(token: str | None) -> dict[str, str]:
+    """Return the header that presents *token*, or no header without one."""
+    return {"Authorization": f"Bearer {token}"} if token else {}
 
 
 def _host(url: str) -> str:
@@ -394,7 +401,9 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
                 email=email_hash,
                 event_slug=event.slug,
             )
-            return AuthorizationResult(authorized=True, pending=self._pending_for(event))
+            # Nothing to earn: they have the access already, and no ticket was checked just now, so
+            # there must be no record saying one was.
+            return AuthorizationResult(authorized=True)
 
         ticket = self._validate_email_for_event(email, email_hash, event)
         if ticket is None:
@@ -518,20 +527,30 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         The token is fetched once, outside the retried request. The token fetch retries on its own,
         so retrying both nested the two: up to nine token attempts of ten seconds each, plus
         backoff, per login during an outage, all while holding a worker.
+
+        A 401 means the API no longer accepts the cached token, for example after its keys were
+        rotated. The token is then fetched again once, or every login would fail until it expired.
         """
         if not api_url:
             return {"valid": False}
 
-        headers: dict[str, str] = {}
         token = _get_oauth_token()
-        if token and _may_receive_token(api_url):
-            headers["Authorization"] = f"Bearer {token}"
-        elif token:
+        if not token:
+            return _post_validation_request(email, api_url, {})
+        if not _may_receive_token(api_url):
             logger.warning(
                 "Validation API host is not trusted with the OAuth2 token; calling without it",
                 host=_host(api_url),
             )
-        return _post_validation_request(email, api_url, headers)
+            return _post_validation_request(email, api_url, {})
+        try:
+            return _post_validation_request(email, api_url, _bearer(token))
+        except httpx2.HTTPStatusError as exc:
+            if exc.response.status_code != HTTPStatus.UNAUTHORIZED:
+                raise
+        logger.warning("Validation API refused the OAuth2 token; fetching a new one")
+        cache.delete(OAUTH_BEARER_CACHE_KEY)
+        return _post_validation_request(email, api_url, _bearer(_get_oauth_token()))
 
     def can_login_by_email(self, email: str, *, allow_public: bool = True) -> bool:
         """
@@ -609,10 +628,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
     def send_mail(self, template_prefix: str, email: str, context: dict[str, Any]) -> None:
         """Add custom variables to the email context, then send in the recipient's language."""
         timeout_seconds = getattr(settings, "ACCOUNT_LOGIN_BY_CODE_TIMEOUT", 180)
-        timeout_minutes = round(timeout_seconds / 60, 1)
-        context["login_code_timeout_minutes"] = (
-            int(timeout_minutes) if timeout_minutes.is_integer() else round(timeout_minutes, 1)
-        )
+        context["login_code_timeout_minutes"] = minutes_for_display(timeout_seconds)
         # Inject branding variables from the selected event
         event = self._event_for_mail()
         event_name = event.name if event else ""

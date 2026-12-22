@@ -1,5 +1,5 @@
-{% load i18n %}{% blocktrans with event_name=brand_event_name %}Your {{ event_name }} verification code is: {{ code }}{% endblocktrans %}
+{% load i18n %}{% autoescape off %}{% blocktrans with event_name=brand_event_name %}Your {{ event_name }} verification code is: {{ code }}{% endblocktrans %}
 
 {% blocktrans with minutes=timeout_minutes %}This code will expire in {{ minutes }} minutes.{% endblocktrans %}
 
-{% trans "If you did not request this, you can safely ignore this email." %}
+{% trans "If you did not request this, you can safely ignore this email." %}{% endautoescape %}

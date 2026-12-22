@@ -5,19 +5,20 @@ from typing import TYPE_CHECKING, Any
 
 import httpx2
 import pytest
+import respx
 from allauth.account.models import EmailAddress
 from django.conf import settings
+from django.core.cache import cache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from events.models import Event
-from users.adapters import AccountAdapter
+from users.adapters import OAUTH_BEARER_CACHE_KEY, AccountAdapter
 from users.models import CustomUser
 from users.ticket_details import VALIDATION_API_INCLUDE
 
 
 if TYPE_CHECKING:
-    import respx
     from pytest_django import Settings
 
 
@@ -384,6 +385,42 @@ def test_oauth2_token_cached_across_calls(
 
     token_calls = [c for c in httpx2_mock.calls if str(c.request.url) == token_url]
     assert len(token_calls) == 1  # Only one token fetch
+
+
+@pytest.mark.django_db
+def test_a_refused_token_is_fetched_again_once(
+    adapter: AccountAdapter,
+    oauth2_settings: dict[str, str],
+    httpx2_mock: respx.Router,
+) -> None:
+    """A token the API stopped accepting must not fail every login until it expires."""
+    cache.set(OAUTH_BEARER_CACHE_KEY, "revoked")
+    # The number as a string, which some token endpoints send.
+    httpx2_mock.post(oauth2_settings["token_url"]).respond(
+        200, json={"access_token": "fresh", "expires_in": "300"}
+    )
+
+    api = httpx2_mock.post(oauth2_settings["api_url"])
+    api.side_effect = [respx.MockResponse(401), respx.MockResponse(200, json={"valid": True})]
+
+    assert adapter.is_email_authorized("user@example.com") is True
+    sent = [call.request.headers["Authorization"] for call in api.calls]
+    assert sent == ["Bearer revoked", "Bearer fresh"]
+    assert cache.get(OAUTH_BEARER_CACHE_KEY) == "fresh"
+
+
+@pytest.mark.django_db
+def test_a_token_that_stays_refused_is_not_retried_forever(
+    adapter: AccountAdapter,
+    oauth2_settings: dict[str, str],
+    httpx2_mock: respx.Router,
+) -> None:
+    """One new token, then no."""
+    httpx2_mock.post(oauth2_settings["token_url"]).respond(200, json={"access_token": "bad"})
+    api = httpx2_mock.post(oauth2_settings["api_url"]).respond(401)
+
+    assert adapter.is_email_authorized("user@example.com") is False
+    assert len(api.calls) == len(["first try", "with a new token"])
 
 
 @pytest.mark.django_db

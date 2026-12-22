@@ -4,6 +4,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 import pytest
+import structlog
 from allauth.account.models import EmailAddress
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.middleware import MessageMiddleware
@@ -13,10 +14,12 @@ from django.http import HttpResponse, HttpResponseRedirect
 from django.test import RequestFactory, override_settings
 from django.urls import reverse
 
+from events.models import Event
 from users.views import CustomRequestLoginCodeView
 
 
 if TYPE_CHECKING:
+    from django.core.mail import EmailMessage
     from django.test.client import Client
     from pytest_mock import MockerFixture
 
@@ -378,3 +381,33 @@ class TestForLoginEmail:
         user = user_model.objects.create_user(email="new@example.com")
         EmailAddress.objects.create(user=user, email="maybe@example.com", verified=False)
         assert user_model.objects.for_login_email("maybe@example.com") is None
+
+
+@pytest.mark.django_db
+def test_an_address_too_long_for_an_account_is_a_form_error(client: Client) -> None:
+    """The form allows 320 characters and the account 254, which used to be logged as a crash."""
+    Event.objects.create(
+        name="Open", slug="open", is_active=True, visibility=Event.Visibility.PUBLIC
+    )
+    host = ".".join(["a" * 60] * 4) + ".example.com"
+
+    with structlog.testing.capture_logs() as logs:
+        response = client.post(
+            reverse("account_login"), {"email": f"someone@{host}", "event": "open"}
+        )
+
+    assert "Unable to create account" in response.content.decode()
+    assert [entry["log_level"] for entry in logs if "user" in entry["event"].lower()][-1] == (
+        "warning"
+    )
+    assert host not in str(logs)
+
+
+@pytest.mark.django_db
+def test_the_text_mail_is_not_html_escaped(client: Client, mailoutbox: list[EmailMessage]) -> None:
+    """A plain-text mail showed "Q&amp;A Days" for an event with an ampersand in its name."""
+    Event.objects.create(
+        name="Q&A Days", slug="open", is_active=True, visibility=Event.Visibility.PUBLIC
+    )
+    client.post(reverse("account_login"), {"email": "ada@example.com", "event": "open"})
+    assert "Q&A Days" in mailoutbox[0].body

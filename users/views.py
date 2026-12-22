@@ -28,8 +28,10 @@ from events.models import Event
 from events.session import set_selected_event_slug
 from talks.views_ical import signed_saved_feed_url
 from users.adapters_social import DISCORD_PROVIDER
+from users.models import InvalidEmailError
 from users.pending_access import remember_login_access
 from users.validators import validate_display_name
+from utils.durations import minutes_for_display
 from utils.email_utils import email_for_log, obfuscate_email
 
 from .forms import DeleteAccountForm, ProfileForm
@@ -149,8 +151,11 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
                 # above does not hold a connection open, while user creation stays atomic.
                 with transaction.atomic():
                     response = self._create_new_user(email, email_hash)
-            except (IntegrityError, ValidationError) as exc:
-                logger.warning("Failed to create user", email=email_hash, error=str(exc))
+            except (IntegrityError, ValidationError, InvalidEmailError) as exc:
+                # The class only: PostgreSQL quotes the address in the text of the error.
+                logger.warning(
+                    "Failed to create user", email=email_hash, error_type=type(exc).__name__
+                )
                 form.add_error(
                     "email",
                     _("Unable to create account. Please ensure your email is valid."),
@@ -188,10 +193,7 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
         """
         context = cast("dict[str, Any]", super().get_context_data(**kwargs))
         timeout_seconds = getattr(settings, "ACCOUNT_LOGIN_BY_CODE_TIMEOUT", 180)
-        timeout_minutes = timeout_seconds / 60
-        context["login_code_timeout_minutes"] = (
-            int(timeout_minutes) if timeout_minutes.is_integer() else timeout_minutes
-        )
+        context["login_code_timeout_minutes"] = minutes_for_display(timeout_seconds)
         # Provide available events and the default selection
         context["events"] = Event.objects.filter(is_active=True).order_by("name")
         context["default_event_slug"] = getattr(settings, "DEFAULT_EVENT", "")
