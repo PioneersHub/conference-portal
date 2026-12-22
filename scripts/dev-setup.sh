@@ -72,7 +72,8 @@ error() {
 run_django_shell() {
     "$VENV_PYTHON" -c "import sys, textwrap; sys.stdout.write(textwrap.dedent(sys.stdin.read()))" \
         | "$VENV_PYTHON" manage.py shell
-    return 0
+    # The shell's own status, so the callers' "|| warn" can fire.
+    return $?
 }
 
 # Detect operating system
@@ -224,11 +225,13 @@ setup_dependencies() {
     fi
 }
 
-# Wait until the dev Postgres container accepts connections
+# Wait until the dev Postgres container accepts connections. Over TCP on purpose: while it creates
+# the database, the image runs a temporary server that listens on the Unix socket only, and a restore
+# started against that one dies when it shuts down.
 wait_for_dev_db() {
     local attempt
     for attempt in $(seq 1 30); do
-        if docker exec "$DEV_DB_CONTAINER" pg_isready -q -U "$DEV_DB_USER" -d "$DEV_DB_USER" 2>/dev/null; then
+        if docker exec "$DEV_DB_CONTAINER" pg_isready -q -h 127.0.0.1 -U "$DEV_DB_USER" -d "$DEV_DB_USER" 2>/dev/null; then
             return 0
         fi
         sleep 1
@@ -548,15 +551,18 @@ PYTHON
 start_services() {
     log "Starting services..."
 
+    # One trap for every background process: a second trap on EXIT replaces the first, which used to
+    # leave the Tailwind watcher running after the script ended.
+    BACKGROUND_JOBS=()
+    trap 'kill "${BACKGROUND_JOBS[@]}" 2>/dev/null' EXIT
+
     # Only build TailwindCSS if not skipped
     if [[ "$SKIP_STEPS" != *"tailwind"* ]]; then
         if [[ "$DEBUG" == "true" ]]; then
             # Start TailwindCSS in background
             log "Starting TailwindCSS watcher..."
             "$VENV_TAILWIND" -i ./assets/css/input.css -o ./static/css/tailwind.min.css --watch &
-            TAILWIND_PID=$!
-            # Clean up tailwind when the script exits
-            trap 'kill $TAILWIND_PID 2>/dev/null' EXIT
+            BACKGROUND_JOBS+=("$!")
         else
             log "Building minified TailwindCSS..."
             "$VENV_TAILWIND" -i ./assets/css/input.css -o ./static/css/tailwind.min.css --minify
@@ -573,15 +579,12 @@ start_services() {
         MAILPIT_SMTP_PORT="${MAILPIT_SMTP_PORT:-1026}"
         MAILPIT_UI_PORT="${MAILPIT_UI_PORT:-8025}"
         "$VENV_MAILPIT" --smtp "127.0.0.1:${MAILPIT_SMTP_PORT}" --listen "0.0.0.0:${MAILPIT_UI_PORT}" &
-        MAILPIT_PID=$!
+        BACKGROUND_JOBS+=("$!")
 
         # Point Django at this Mailpit. OS env wins over django-vars.env, so the committed
         # config (where EMAIL_PORT=1025 is correct for production) is left untouched.
         export EMAIL_HOST="${EMAIL_HOST:-127.0.0.1}"
         export EMAIL_PORT="${EMAIL_PORT:-$MAILPIT_SMTP_PORT}"
-
-        # Clean up mailpit when the script exits
-        trap 'kill $MAILPIT_PID 2>/dev/null' EXIT
     fi
 
     # Start Django server if requested
