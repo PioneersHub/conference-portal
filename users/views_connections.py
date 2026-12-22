@@ -6,7 +6,6 @@ user adds a ticket email" two-step flow live together. The core login, profile, 
 views stay in ``users.views``.
 """
 
-import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
@@ -14,7 +13,10 @@ from typing import TYPE_CHECKING, Any, cast
 import structlog
 from allauth.account.adapter import get_adapter
 from allauth.account.models import EmailAddress
-from allauth.core.internal.cryptokit import generate_user_code  # cspell:words cryptokit
+from allauth.core.internal.cryptokit import (  # cspell:words cryptokit
+    compare_user_code,
+    generate_user_code,
+)
 from allauth.socialaccount.models import SocialAccount
 from allauth.socialaccount.views import ConnectionsView
 from django.conf import settings
@@ -38,7 +40,9 @@ from users.adapters import public_access_suffices
 from users.adapters_social import DISCORD_PROVIDER
 from users.display_auth_cache import remember_authorized, was_authorized
 from users.emails import promote_primary_email
+from users.merge import absorb_unclaimed, is_unclaimed
 from users.pending_access import PendingAccess
+from utils.durations import minutes_for_display
 from utils.email_utils import email_for_log, obfuscate_email
 from utils.ratelimit import RateLimit, claim, seconds_until_reset
 
@@ -246,7 +250,7 @@ def _start_email_verification(
     UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
     # Also an older verified address of another account: it still logs into that account.
     owner = UserModel.objects.for_login_email(email)
-    if owner is not None and owner.pk != user.pk:
+    if owner is not None and owner.pk != user.pk and not is_unclaimed(owner):
         return str(_("This email address is already in use by another account."))
 
     # Validate via the authorization API (same as login)
@@ -263,7 +267,6 @@ def _start_email_verification(
         "code": code,
         "expires": expires_at,
         "attempts": 0,
-        "event_slug": event_slug,
         # What the ticket answer earns, applied once the code proves the address belongs to them.
         "access": adapter.pending_access().to_session(),
     }
@@ -354,8 +357,9 @@ def confirm_add_email_view(request: HttpRequest) -> HttpResponse:
             )
             return redirect("add_email")
 
-        # Verify code (constant-time comparison, case-insensitive)
-        if not secrets.compare_digest(entered_code.upper(), session_data["code"].upper()):
+        # allauth's own comparison, as in the login: constant time, and the dash and the case that
+        # only make the code easier to read may be left out.
+        if not compare_user_code(actual=entered_code, expected=session_data["code"]):
             error = _("The code you entered is incorrect. Please try again.")
             return render(
                 request,
@@ -411,17 +415,12 @@ def _complete_add_email(
 
 def _send_add_email_code(email: str, code: str, event_name: str) -> None:
     """Send the verification code to the given email address."""
-    timeout_seconds = _ADD_EMAIL_CODE_TIMEOUT
-    timeout_minutes = round(timeout_seconds / 60, 1)
-    timeout_display = (
-        int(timeout_minutes) if timeout_minutes == int(timeout_minutes) else timeout_minutes
-    )
     prefix = f"{event_name} " if event_name else ""
     subject = _("%sEmail Verification Code") % prefix
     context = {
         "code": code,
         "brand_event_name": event_name,
-        "timeout_minutes": timeout_display,
+        "timeout_minutes": minutes_for_display(_ADD_EMAIL_CODE_TIMEOUT),
     }
     body = render_to_string("users/email/add_email_code.txt", context)
     html_body = render_to_string("users/email/add_email_code.html", context)
@@ -453,6 +452,13 @@ def _finalize_add_email(
     account claiming this address between step one (which checked it was free) and here would raise
     and leave this account with no primary address at all.
     """
+    UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
+    owner = UserModel.objects.for_login_email(email)
+    # Someone, most likely this person, once typed the address into the login form and never entered
+    # the code. The code confirmed now proves whose it is, so the empty account makes way.
+    if owner is not None and owner.pk != user.pk and is_unclaimed(owner):
+        absorb_unclaimed(owner, user)
+
     promote_primary_email(user, email, sync_user_email=True)
 
     if access is not None:

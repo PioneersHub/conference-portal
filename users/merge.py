@@ -10,8 +10,9 @@ from typing import TYPE_CHECKING
 
 import structlog
 from allauth.account.models import EmailAddress
+from allauth.socialaccount.models import SocialAccount
 from django.contrib.admin.models import LogEntry
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.db.models.functions import Lower
 
@@ -22,7 +23,7 @@ from talks.models_open_spaces import OpenSpaceSession
 from talks.models_pretalx import PendingPretalxChange
 from talks.models_qa import Answer, Question, QuestionVote
 from talks.models_rating import Rating, SavedTalk, TalkNote
-from users.models import Ticket
+from users.models import EventAccessGrant, Ticket, grant_event_access
 
 
 if TYPE_CHECKING:
@@ -95,6 +96,77 @@ HANDLED_ELSEWHERE: frozenset[tuple[str, str]] = frozenset(
         ("talks.OpenSpaceSession", "interested_users"),
     },
 )
+
+
+#: What a person can type on their profile. Copied when the kept account has nothing there.
+_PROFILE_FIELDS = ("display_name", "first_name", "last_name", "preferred_language")
+
+
+def is_unclaimed(user: CustomUser) -> bool:
+    """
+    Return whether nobody has ever proved that *user* is theirs.
+
+    The login form creates the account before the code is entered. When the code never is, what
+    stays is an account without a verified address, a login, a password or a Discord link. Accounts
+    with admin rights, and deactivated ones, never count: an admin has decided about those.
+    """
+    return (
+        user.last_login is None
+        and user.is_active
+        and not user.is_staff
+        and not user.is_superuser
+        and not user.has_usable_password()
+        and not EmailAddress.objects.filter(user=user, verified=True).exists()
+        and not SocialAccount.objects.filter(user=user).exists()
+    )
+
+
+def absorb_account(orphan: CustomUser, target: CustomUser) -> None:
+    """Give *target* everything *orphan* holds; the caller deletes *orphan* afterwards."""
+    with transaction.atomic():
+        # Recorded as a transfer rather than re-deriving a source: the original grant belonged to
+        # the account being merged away, and guessing would misreport a ticket holder as an open
+        # registration or the other way round.
+        for event in orphan.events.all():
+            grant_event_access(target, event, EventAccessGrant.Source.TRANSFER)
+        # Per-event staff roles move too, or merging would silently demote a moderator.
+        target.staff_events.add(*orphan.staff_events.all())
+        _fill_blank_profile(orphan, target)
+        # Tickets, ratings, Q&A, staffing, verified emails, groups and permissions would cascade
+        # away with the orphan.
+        move_owned_rows(orphan, target)
+
+
+def absorb_unclaimed(orphan: CustomUser, target: CustomUser) -> None:
+    """
+    Merge an account nobody claimed into *target* and delete it.
+
+    Asks ``is_unclaimed`` again once the rows are locked and before anything moves: since the caller
+    asked, someone may have logged in to the account, or an admin may have verified or deactivated
+    it. Raises IntegrityError then, as for any other address that was taken in the meantime. When
+    the account is gone, there is nothing left to merge.
+    """
+    with transaction.atomic():
+        _lock_staffing_of(orphan, target)
+        current = type(orphan).objects.filter(pk=orphan.pk).first()
+        if current is None:
+            return
+        if not is_unclaimed(current):
+            msg = "The account was claimed before it could be merged"
+            raise IntegrityError(msg)
+        absorb_account(current, target)
+        current.delete()
+
+
+def _fill_blank_profile(orphan: CustomUser, target: CustomUser) -> None:
+    """Copy the names and the language to *target* where it has none of its own."""
+    filled = [
+        name for name in _PROFILE_FIELDS if not getattr(target, name) and getattr(orphan, name)
+    ]
+    for name in filled:
+        setattr(target, name, getattr(orphan, name))
+    if filled:
+        target.save(update_fields=filled)
 
 
 def move_owned_rows(orphan: CustomUser, target: CustomUser) -> None:

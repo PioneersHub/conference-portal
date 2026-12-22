@@ -23,7 +23,7 @@ from django.shortcuts import redirect
 from django.utils.translation import gettext_lazy as _
 
 from events.models import Event
-from users.merge import move_owned_rows
+from users.merge import absorb_account
 from users.models import EventAccessGrant, grant_event_access
 from users.pending_access import clear_login_access
 
@@ -316,17 +316,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         sociallogin: SocialLogin,
     ) -> int:
         """Move everything *orphan_user* holds to *current_user*, delete it, and return its pk."""
-        # Transfer event associations. Recorded as a transfer rather than re-deriving a source:
-        # the original grant belonged to the account being merged away, and guessing would
-        # misreport a ticket holder as an open registration or the other way round.
-        for event in orphan_user.events.all():
-            grant_event_access(current_user, event, EventAccessGrant.Source.TRANSFER)
-        # Per-event staff roles move too, or merging would silently demote a moderator.
-        current_user.staff_events.add(*orphan_user.staff_events.all())
-
-        # Tickets, ratings, Q&A, staffing, verified emails, groups and permissions would cascade
-        # away with the orphan.
-        move_owned_rows(orphan_user, current_user)
+        absorb_account(orphan_user, current_user)
 
         # Move the SocialAccount to the current user.
         sociallogin.account.user = current_user
@@ -439,7 +429,8 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         return {
             name
             for name, role_id in role_map.items()
-            if role_id in member_role_ids and name in allowed
+            # A role id written as a number in the JSON setting has to match Discord's string.
+            if str(role_id) in member_role_ids and name in allowed
         }
 
     @staticmethod

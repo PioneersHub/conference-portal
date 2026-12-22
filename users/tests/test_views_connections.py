@@ -1,10 +1,11 @@
 """Tests for the add-email and connections views."""
 
-# cspell:words RPQJ NBKC TKLM BVWZ rpqj nbkc
+# cspell:words RPQJ NBKC TKLM BVWZ rpqj nbkc rpqjnbkc inputmode
 
+import re
 from datetime import timedelta
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
@@ -26,6 +27,10 @@ from users.views_connections import _ADD_EMAIL_SESSION_KEY
 from utils.test_perf import assert_no_n_plus_one
 
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+
 pytestmark = pytest.mark.django_db
 
 
@@ -41,6 +46,14 @@ def discord_user() -> CustomUser:
     user.set_unusable_password()
     user.save()
     return user
+
+
+@pytest.fixture
+def ticket_api(settings: Any) -> Iterator[None]:
+    """Answer every ticket check with yes."""
+    settings.EMAIL_VALIDATION_API_URL_FALLBACK = "https://tickets.example.com/validate"
+    with patch.object(AccountAdapter, "_call_validation_api", return_value={"valid": True}):
+        yield
 
 
 @pytest.fixture
@@ -750,6 +763,47 @@ class TestConfirmAddEmailView:
             verified=True,
         ).exists()
 
+    @pytest.mark.parametrize("typed", ["rpqjnbkc", " RPQJ NBKC "])
+    def test_code_works_without_its_dash(
+        self, client: Any, discord_user: CustomUser, typed: str
+    ) -> None:
+        """The dash only helps reading, and the login form accepts a code without it."""
+        client.force_login(discord_user)
+        self._set_session(client, code="RPQJ-NBKC")
+        response = client.post(reverse("confirm_add_email"), {"code": typed})
+        assert response.status_code == HTTPStatus.FOUND
+
+    def test_the_mailed_code_fits_the_form(
+        self, client: Any, discord_user: CustomUser, ticket_api: None
+    ) -> None:
+        """
+        A browser cuts typed text at ``maxlength``.
+
+        The field allowed 6 characters while the mailed code has 9, so no code was ever right.
+        """
+        client.force_login(discord_user)
+        client.post(reverse("add_email"), {"email": "new@example.com"})
+        code = client.session[_ADD_EMAIL_SESSION_KEY]["code"]
+        assert code in django_mail.outbox[0].body
+
+        page = client.get(reverse("confirm_add_email")).content.decode()
+        limit = re.search(r'maxlength="(\d+)"', page)
+        typed = code[: int(limit[1])] if limit else code
+        assert 'inputmode="numeric"' not in page
+        client.post(reverse("confirm_add_email"), {"code": typed})
+
+        assert EmailAddress.objects.filter(email="new@example.com", verified=True).exists()
+
+    def test_a_code_with_an_accent_is_just_wrong(
+        self, client: Any, discord_user: CustomUser
+    ) -> None:
+        """The constant-time comparison refuses non-ASCII text, which used to be a 500."""
+        client.force_login(discord_user)
+        self._set_session(client, code="RPQJ-NBKC")
+        response = client.post(reverse("confirm_add_email"), {"code": "caf\u00e9"})
+        assert response.status_code == HTTPStatus.OK
+        assert b"incorrect" in response.content
+
     def test_incorrect_code_shows_error(
         self,
         client: Any,
@@ -892,8 +946,8 @@ class TestConfirmAddEmailView:
         )
         client.force_login(discord_user)
         self._set_session(client, email="race@example.com", code="555555")
-        # The login form creates this account while the user waits for the code.
-        CustomUser.objects.create_user(email="race@example.com", email_verified=False)
+        # Someone logs in with the address while the user waits for the code.
+        CustomUser.objects.create_user(email="race@example.com")
 
         response = client.post(reverse("confirm_add_email"), {"code": "555555"})
 
@@ -906,6 +960,78 @@ class TestConfirmAddEmailView:
         assert old.primary is True
         messages = [str(m) for m in get_messages(response.wsgi_request)]
         assert any("already in use" in m for m in messages)
+
+    def test_an_account_nobody_ever_claimed_makes_way(
+        self, client: Any, discord_user: CustomUser, ticket_api: None
+    ) -> None:
+        """
+        Trying the login form first, without entering the code, must not block the address.
+
+        The attempt leaves an account behind. What an organizer has put on it moves along.
+        """
+        event = Event.objects.create(name="Conf", slug="conf", is_active=True)
+        abandoned = CustomUser.objects.create_user(email="mine@example.com", email_verified=False)
+        abandoned.events.add(event)
+        client.force_login(discord_user)
+
+        client.post(reverse("add_email"), {"email": "mine@example.com"})
+        code = client.session[_ADD_EMAIL_SESSION_KEY]["code"]
+        assert CustomUser.objects.filter(pk=abandoned.pk).exists(), "nothing is proven yet"
+        client.post(reverse("confirm_add_email"), {"code": code})
+
+        discord_user.refresh_from_db()
+        assert discord_user.email == "mine@example.com"
+        assert event in discord_user.events.all()
+        assert not CustomUser.objects.filter(pk=abandoned.pk).exists()
+
+    @pytest.mark.parametrize("claimed_by", ["login", "verification", "deletion"])
+    def test_an_account_that_changes_just_before_the_merge(
+        self, client: Any, discord_user: CustomUser, claimed_by: str
+    ) -> None:
+        """The check and the lock are not one step, so somebody can get in between them."""
+        event = Event.objects.create(name="Conf", slug="conf", is_active=True)
+        other = CustomUser.objects.create_user(email="mine@example.com", email_verified=False)
+        other.events.add(event)
+        client.force_login(discord_user)
+        self._set_session(client, email="mine@example.com", code="RPQJ-NBKC")
+
+        def _get_in_first(*_accounts: CustomUser) -> None:
+            account = CustomUser.objects.filter(pk=other.pk)
+            if claimed_by == "login":
+                account.update(last_login=timezone.now())
+            elif claimed_by == "verification":
+                EmailAddress.objects.filter(user=other).update(verified=True)
+            else:
+                account.delete()
+
+        with patch("users.merge._lock_staffing_of", side_effect=_get_in_first):
+            response = client.post(reverse("confirm_add_email"), {"code": "RPQJ-NBKC"})
+
+        discord_user.refresh_from_db()
+        if claimed_by == "deletion":
+            assert discord_user.email == "mine@example.com"
+            return
+        assert reverse("add_email") in response.url
+        assert CustomUser.objects.filter(pk=other.pk).exists()
+        assert not discord_user.events.exists()
+
+    @pytest.mark.parametrize(
+        "change",
+        [{"is_active": False}, {"is_staff": True}, {"last_login": timezone.now()}],
+        ids=["deactivated", "staff", "used"],
+    )
+    def test_an_account_somebody_uses_does_not_make_way(
+        self, client: Any, discord_user: CustomUser, ticket_api: None, change: dict[str, Any]
+    ) -> None:
+        """An unverified address alone does not make an account disposable."""
+        other = CustomUser.objects.create_user(email="mine@example.com", email_verified=False)
+        CustomUser.objects.filter(pk=other.pk).update(**change)
+        client.force_login(discord_user)
+
+        response = client.post(reverse("add_email"), {"email": "mine@example.com"})
+
+        assert b"already in use" in response.content
+        assert not django_mail.outbox
 
 
 # ---------------------------------------------------------------------------

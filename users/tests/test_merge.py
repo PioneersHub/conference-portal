@@ -11,6 +11,7 @@ from django.apps import apps
 from django.contrib.admin.models import ADDITION, LogEntry
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
+from django.db import IntegrityError, transaction
 from django.db.models import Model
 from django.utils import timezone
 from model_bakery import baker
@@ -29,7 +30,7 @@ from talks.models import Room, Talk
 from talks.models_pretalx import PendingPretalxChange
 from talks.models_qa import Answer, Question, QuestionVote
 from talks.models_rating import Rating, SavedTalk
-from users.merge import _OWNED_ROWS, HANDLED_ELSEWHERE, move_owned_rows
+from users.merge import _OWNED_ROWS, HANDLED_ELSEWHERE, absorb_account, move_owned_rows
 from users.models import CustomUser, Ticket
 
 
@@ -304,3 +305,28 @@ def test_takes_the_staffing_locks_of_both_accounts_events_in_order(
         mocker.call.event(max(event.pk, other.pk)),
         mocker.call.users((orphan.pk, target.pk)),
     ]
+
+
+def test_names_fill_only_the_blanks(orphan: CustomUser, target: CustomUser) -> None:
+    """What the kept account says about itself wins; the rest would be lost with the orphan."""
+    orphan.first_name, orphan.display_name, orphan.preferred_language = "Ada", "Countess", "de"
+    target.display_name = "Lady A"
+    target.save()
+
+    absorb_account(orphan, target)
+
+    target.refresh_from_db()
+    assert (target.first_name, target.display_name, target.preferred_language) == (
+        "Ada",
+        "Lady A",
+        "de",
+    )
+
+
+def test_creating_an_account_for_a_taken_address_leaves_nothing(target: CustomUser) -> None:
+    """The account and its address are written together or not at all."""
+    EmailAddress.objects.create(user=target, email="second@example.com", verified=True)
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        CustomUser.objects.create_user(email="second@example.com")
+    assert not CustomUser.objects.filter(email="second@example.com").exists()
