@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.db.models.functions import TruncDate
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
@@ -239,7 +239,10 @@ def _official_qa_questions(
         status__in=(Question.Status.APPROVED, Question.Status.ANSWERED),
     )
     if not include_unanswered:
-        published = published.filter(answers__is_official=True).distinct()
+        # A subquery, not a join on the answers: a join repeats the question once per answer.
+        published = published.filter(
+            Exists(Answer.objects.filter(question=OuterRef("pk"), is_official=True)),
+        )
     official_answers = Prefetch(
         "answers",
         queryset=Answer.objects.filter(is_official=True)

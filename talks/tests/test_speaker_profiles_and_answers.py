@@ -14,7 +14,7 @@ from model_bakery import baker
 
 from events.models import Event
 from talks.models import Room, Speaker, Talk
-from talks.models_qa import Answer, Question
+from talks.models_qa import Answer, Question, QuestionVote
 from users.models import CustomUser
 
 
@@ -184,6 +184,27 @@ class TestOfficialAnswersFlow:
         assert "<script>" not in html
         assert "Unofficial reply should not show" not in html
         assert "Post official answer" not in html
+
+    def test_two_official_answers_do_not_double_the_votes(
+        self,
+        client: Client,
+        public_event: Event,
+        attendee: CustomUser,
+        moderator: CustomUser,
+    ) -> None:
+        """The question is listed once, with its real vote count."""
+        talk = baker.make(Talk, event=public_event)
+        question = Question.objects.create(
+            talk=talk, user=attendee, content="Slides?", status=Question.Status.ANSWERED
+        )
+        baker.make(QuestionVote, question=question, _quantity=3)
+        baker.make(Answer, question=question, user=moderator, is_official=True, _quantity=2)
+
+        client.force_login(attendee)
+        response = client.get(reverse("talk_detail", kwargs={"pk": talk.pk}))
+
+        shown = response.context["official_qa_questions"]
+        assert [(q.pk, q.vote_count) for q in shown] == [(question.pk, 3)]
 
     def test_moderator_can_post_official_answer_from_talk_detail(
         self,

@@ -40,8 +40,13 @@ class QuestionQuerySet(models.QuerySet["Question"]):  # type: ignore[call-arg]
     """Custom QuerySet for Question model with additional methods."""
 
     def with_vote_count(self) -> Self:
-        """Annotate queryset with the count of votes."""
-        return self.annotate(votes_count=Count("votes"))
+        """
+        Annotate queryset with the count of votes.
+
+        ``distinct``, because a filter on another relation joins its rows in and would count each
+        vote once per joined row.
+        """
+        return self.annotate(votes_count=Count("votes", distinct=True))
 
     def sorted_by_votes(self) -> Self:
         """Return questions sorted by vote count (descending)."""

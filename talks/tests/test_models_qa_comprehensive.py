@@ -25,6 +25,15 @@ class TestQuestionQuerySet:
         assert first is not None
         assert first.votes_count == 1
 
+    def test_with_vote_count_ignores_joined_answers(self) -> None:
+        """A filter that joins the answers does not multiply the votes."""
+        q = baker.make(Question)
+        baker.make(QuestionVote, question=q, _quantity=3)
+        baker.make(Answer, question=q, is_official=True, _quantity=2)
+        obj = Question.objects.filter(answers__is_official=True).with_vote_count().first()
+        assert obj is not None
+        assert obj.votes_count == 3
+
     def test_sorted_by_votes(self) -> None:
         """Order questions by descending vote count."""
         talk = baker.make(Talk)
