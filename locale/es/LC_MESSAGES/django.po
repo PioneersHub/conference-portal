@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: conference-portal\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 16:18+0100\n"
+"POT-Creation-Date: 2026-12-22 17:53+0100\n"
 "PO-Revision-Date: 2026-06-17 21:03+0200\n"
 "Last-Translator: Julio Batista Silva <python@juliobs.com>\n"
 "Language-Team: Julio Batista Silva <python@juliobs.com>\n"
@@ -59,6 +59,17 @@ msgid ""
 msgstr ""
 "Mueva los usuarios a la derecha para conceder acceso y a la izquierda para "
 "revocarlo. Use el cuadro de filtro para buscar."
+
+#: events/admin.py events/models.py users/models.py
+msgid "Discord role"
+msgstr "Rol de Discord"
+
+#: events/admin.py
+msgid ""
+"Rights of Discord roles (applied each time someone signs in with Discord)"
+msgstr ""
+"Permisos de los roles de Discord (se aplican cada vez que alguien inicia "
+"sesión con Discord)"
 
 #: events/admin.py
 msgid ""
@@ -355,6 +366,42 @@ msgstr "Anuncio"
 #: events/models.py templates/base.html
 msgid "Announcements"
 msgstr "Anuncios"
+
+#: events/models.py
+msgid "volunteer"
+msgstr "voluntariado"
+
+#: events/models.py
+msgid "Can take duties, sees the staffing pages, updates how full a room is."
+msgstr ""
+"Puede tomar turnos, ve las páginas de turnos e indica lo llena que está una "
+"sala."
+
+#: events/models.py
+msgid "moderate the Q&A"
+msgstr "moderar las preguntas y respuestas"
+
+#: events/models.py
+msgid "Approves and rejects questions, sees rating summaries."
+msgstr "Aprueba y rechaza preguntas y ve los resúmenes de las valoraciones."
+
+#: events/models.py
+msgid "edit talks"
+msgstr "editar charlas"
+
+#: events/models.py
+msgid "Edits this event's talks in the admin site, video links included."
+msgstr ""
+"Edita las charlas de este evento en el sitio de administración, incluidos "
+"los enlaces de vídeo."
+
+#: events/models.py
+msgid "Rights of a Discord role"
+msgstr "Permisos de un rol de Discord"
+
+#: events/models.py
+msgid "Rights of Discord roles"
+msgstr "Permisos de los roles de Discord"
 
 #: staffing/admin.py staffing/models.py
 msgid "Staff role"
@@ -2913,23 +2960,23 @@ msgid "Create Regular User"
 msgstr "Crear usuario normal"
 
 #: templates/admin/users/customuser/add_selection.html
-msgid "Staff"
-msgstr "Personal"
+msgid "Team member"
+msgstr "Miembro del equipo"
 
 #: templates/admin/users/customuser/add_selection.html
 msgid ""
-"A Q&A moderator or session chair. Logs in with email login links (no "
-"password). Can moderate questions and chair sessions of their events. Not a "
-"superuser: has no admin permissions unless you grant them through groups."
+"A volunteer, Q&A moderator or talk editor of some events. Signs in with a "
+"code sent by email (no password). You choose the events for each right on "
+"the next page."
 msgstr ""
-"Un moderador de preguntas y respuestas o moderador de sesión. Inicia sesión "
-"con enlaces enviados por correo electrónico (sin contraseña). Puede moderar "
-"preguntas y sesiones de sus eventos. No es superusuario: no tiene permisos "
-"de administración a menos que se los conceda mediante grupos."
+"Persona que colabora como voluntaria, modera las preguntas y respuestas o "
+"edita las charlas de algunos eventos. Inicia sesión con un código enviado "
+"por correo (sin contraseña). En la página siguiente usted elige los eventos "
+"para cada permiso."
 
 #: templates/admin/users/customuser/add_selection.html
-msgid "Create Staff User"
-msgstr "Crear usuario del personal"
+msgid "Create team member"
+msgstr "Crear miembro del equipo"
 
 #: templates/admin/users/customuser/add_selection.html
 msgid "Superuser"
@@ -3278,6 +3325,7 @@ msgstr ""
 "disponibilidad. Solo ellas participan en el plan automático."
 
 #: templates/staffing/allocation.html templates/staffing/allocation_run.html
+#: users/models.py
 msgid "Volunteer"
 msgstr "Persona voluntaria"
 
@@ -4990,6 +5038,10 @@ msgid "Link copied!"
 msgstr "¡Enlace copiado!"
 
 #: templates/talks/talk_detail.html
+msgid "Edit talk"
+msgstr "Editar charla"
+
+#: templates/talks/talk_detail.html
 msgid "QR codes for this talk"
 msgstr "Códigos QR para esta charla"
 
@@ -5299,13 +5351,12 @@ msgstr "Información personal"
 
 #: users/admin.py
 msgid ""
-"Events this user has access to, and the ones where they are staff. To make "
-"someone staff for an event, add it to \"Staff for events\". \"Staff status\""
-" only opens the admin site."
+"Events this user has access to, and what they may do there beyond attending."
+" Discord roles can set the last three too: see the event's own page."
 msgstr ""
-"Eventos a los que este usuario tiene acceso y aquellos en los que forma "
-"parte del personal. Para que alguien sea personal de un evento, añádalo a "
-"«Personal de eventos». «Es staff» solo da acceso al sitio de administración."
+"Eventos a los que esta persona tiene acceso y lo que puede hacer en ellos "
+"además de asistir. Los roles de Discord también pueden asignar los tres "
+"últimos: consulte la página del evento."
 
 #: users/admin.py
 msgid "Permissions"
@@ -5313,12 +5364,26 @@ msgstr "Permisos"
 
 #: users/admin.py
 msgid ""
-"Only superusers and staff members can log in to the admin site. Normal users"
-" login through the passwordless authentication."
+"A superuser may do everything, at every event. Volunteers, moderators and "
+"talk editors do not need it."
 msgstr ""
-"Solo los superusuarios y los miembros del personal pueden iniciar sesión en "
-"el sitio de administración. Los usuarios normales inician sesión mediante la"
-" autenticación sin contraseña."
+"Un superusuario puede hacerlo todo, en todos los eventos. Para el "
+"voluntariado, la moderación y la edición de charlas no hace falta."
+
+#: users/admin.py
+msgid "Other access to the admin site"
+msgstr "Otro acceso al sitio de administración"
+
+#: users/admin.py
+msgid ""
+"Rarely needed. Staff status only opens the admin site, which stays empty "
+"without a group or permissions, and those count for every event. Someone "
+"without a password signs in on the normal site first."
+msgstr ""
+"Rara vez hace falta. El estado de staff solo abre el sitio de "
+"administración, que queda vacío sin un grupo o permisos, y estos valen para "
+"todos los eventos. Quien no tiene contraseña inicia sesión primero en el "
+"sitio normal."
 
 #: users/admin.py
 msgid "Important dates"
@@ -5344,12 +5409,13 @@ msgstr "Creando un usuario normal con autenticación sin contraseña."
 
 #: users/admin.py
 msgid ""
-"Creating event staff (Q&A moderator or volunteer of the chosen events) with "
-"passwordless authentication. Event staff are not superusers."
+"Creating a team member (volunteer, Q&A moderator or talk editor of the "
+"chosen events) with passwordless authentication. Team members are not "
+"superusers."
 msgstr ""
-"Crear personal de eventos (moderación de preguntas o voluntariado en los "
-"eventos elegidos) con autenticación sin contraseña. El personal de eventos "
-"no son superusuarios."
+"Creación de un miembro del equipo (voluntariado, moderación de preguntas y "
+"respuestas o edición de charlas en los eventos elegidos) con autenticación "
+"sin contraseña. Los miembros del equipo no son superusuarios."
 
 #: users/admin.py
 msgid "Select user type"
@@ -5362,6 +5428,10 @@ msgstr "Nombre completo"
 #: users/admin.py users/models.py
 msgid "Tickets"
 msgstr "Entradas"
+
+#: users/admin.py
+msgid "Team"
+msgstr "Equipo"
 
 #: users/admin.py
 msgid "Email Verified"
@@ -5435,9 +5505,9 @@ msgstr "Todos los usuarios seleccionados ya estaban inactivos."
 
 #: users/admin.py
 #, python-format
-msgid "Added to the user's events, because staff need access: %(events)s."
+msgid "Added to the user's events, because the team needs access: %(events)s."
 msgstr ""
-"Se añadió a los eventos del usuario, porque el personal necesita acceso: "
+"Se añadió a los eventos de esta persona, porque el equipo necesita acceso: "
 "%(events)s."
 
 #: users/admin.py
@@ -5484,13 +5554,6 @@ msgstr "Los dos campos de contraseña no coinciden."
 
 #: users/forms.py
 msgid ""
-"The user moderates the Q&A of these events and can take staff roles in them."
-msgstr ""
-"El usuario modera las preguntas de estos eventos y puede asumir funciones "
-"del personal en ellos."
-
-#: users/forms.py
-msgid ""
 "Raw passwords are not stored, so there is no way to see this user's "
 "password, but you can change the password using <a "
 "href=\"../password/\">this form</a>."
@@ -5532,19 +5595,40 @@ msgid "Events the user has access to"
 msgstr "Eventos a los que tiene acceso el usuario"
 
 #: users/models.py
-msgid "staff for events"
-msgstr "personal de eventos"
+msgid "volunteer at"
+msgstr "colabora como voluntaria en"
 
 #: users/models.py
 msgid ""
-"Events where this user moderates the Q&A and can chair sessions, while "
-"staying a regular attendee everywhere else. Staff status alone does not do "
-"this. Only superusers do not need it."
+"Events where this user can take duties, sees the staffing pages and updates "
+"how full a room is."
 msgstr ""
-"Eventos en los que este usuario modera las preguntas y respuestas y puede "
-"moderar sesiones, mientras sigue siendo un asistente normal en todos los "
-"demás. «Es staff» por sí solo no lo hace. Solo los superusuarios no lo "
-"necesitan."
+"Eventos en los que esta persona puede tomar turnos, ve las páginas de turnos"
+" e indica lo llena que está una sala."
+
+#: users/models.py
+msgid "moderates the Q&A of"
+msgstr "modera las preguntas y respuestas de"
+
+#: users/models.py
+msgid ""
+"Events where this user approves and rejects questions and sees rating "
+"summaries."
+msgstr ""
+"Eventos en los que esta persona aprueba y rechaza preguntas y ve los "
+"resúmenes de las valoraciones."
+
+#: users/models.py
+msgid "edits the talks of"
+msgstr "edita las charlas de"
+
+#: users/models.py
+msgid ""
+"Events whose talks this user can edit in the admin site, video links "
+"included. They see nothing else there."
+msgstr ""
+"Eventos cuyas charlas puede editar esta persona en el sitio de "
+"administración, incluidos los enlaces de vídeo. Allí no ve nada más."
 
 #: users/models.py
 msgid "preferred language"
@@ -5563,16 +5647,20 @@ msgid "user"
 msgstr "usuario"
 
 #: users/models.py
+msgid "Moderate the Q&A"
+msgstr "Moderar las preguntas y respuestas"
+
+#: users/models.py
+msgid "Edit talks"
+msgstr "Editar charlas"
+
+#: users/models.py
 msgid "Ticket validated by the event API"
 msgstr "Entrada validada por la API del evento"
 
 #: users/models.py
 msgid "Open registration (public event, no check)"
 msgstr "Registro abierto (evento público, sin comprobación)"
-
-#: users/models.py
-msgid "Discord role"
-msgstr "Rol de Discord"
 
 #: users/models.py
 msgid "Transferred from a merged account"
@@ -5677,6 +5765,55 @@ msgstr "Su dirección de correo electrónico se ha verificado correctamente."
 #, python-format
 msgid "%sEmail Verification Code"
 msgstr "%sCódigo de verificación de correo electrónico"
+
+#~ msgid "Staff"
+#~ msgstr "Personal"
+
+#~ msgid ""
+#~ "A Q&A moderator or session chair. Logs in with email login links (no "
+#~ "password). Can moderate questions and chair sessions of their events. Not a "
+#~ "superuser: has no admin permissions unless you grant them through groups."
+#~ msgstr ""
+#~ "Un moderador de preguntas y respuestas o moderador de sesión. Inicia sesión "
+#~ "con enlaces enviados por correo electrónico (sin contraseña). Puede moderar "
+#~ "preguntas y sesiones de sus eventos. No es superusuario: no tiene permisos "
+#~ "de administración a menos que se los conceda mediante grupos."
+
+#~ msgid ""
+#~ "Events this user has access to, and the ones where they are staff. To make "
+#~ "someone staff for an event, add it to \"Staff for events\". \"Staff status\""
+#~ " only opens the admin site."
+#~ msgstr ""
+#~ "Eventos a los que este usuario tiene acceso y aquellos en los que forma "
+#~ "parte del personal. Para que alguien sea personal de un evento, añádalo a "
+#~ "«Personal de eventos». «Es staff» solo da acceso al sitio de administración."
+
+#~ msgid ""
+#~ "Only superusers and staff members can log in to the admin site. Normal users"
+#~ " login through the passwordless authentication."
+#~ msgstr ""
+#~ "Solo los superusuarios y los miembros del personal pueden iniciar sesión en "
+#~ "el sitio de administración. Los usuarios normales inician sesión mediante la"
+#~ " autenticación sin contraseña."
+
+#~ msgid ""
+#~ "The user moderates the Q&A of these events and can take staff roles in them."
+#~ msgstr ""
+#~ "El usuario modera las preguntas de estos eventos y puede asumir funciones "
+#~ "del personal en ellos."
+
+#~ msgid "staff for events"
+#~ msgstr "personal de eventos"
+
+#~ msgid ""
+#~ "Events where this user moderates the Q&A and can chair sessions, while "
+#~ "staying a regular attendee everywhere else. Staff status alone does not do "
+#~ "this. Only superusers do not need it."
+#~ msgstr ""
+#~ "Eventos en los que este usuario modera las preguntas y respuestas y puede "
+#~ "moderar sesiones, mientras sigue siendo un asistente normal en todos los "
+#~ "demás. «Es staff» por sí solo no lo hace. Solo los superusuarios no lo "
+#~ "necesitan."
 
 #~ msgid "Your asks for this one are taken back."
 #~ msgstr "Sus solicitudes para esto quedan retiradas."
