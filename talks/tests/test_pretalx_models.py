@@ -64,6 +64,30 @@ class TestSubmissionNavigation:
         assert sub.room_name == "Hall"
         assert sub.room_pretalx_id is None
 
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [
+            ({"en": "Hall", "de": "Halle"}, "Hall"),
+            ({"de": "Halle"}, "Halle"),
+            ({"en": "", "fr": "Salon"}, "Salon"),
+            ({"en": None}, None),
+        ],
+    )
+    def test_room_name_falls_back_to_another_language(
+        self, name: dict[str, str | None], expected: str | None
+    ) -> None:
+        """A room without an English name is still a room, so the talk must not lose it."""
+        sub = Submission.model_validate(
+            {
+                "code": "X1",
+                "title": "Talk",
+                "state": "confirmed",
+                "slots": [{"room": {"id": 7, "name": name}}],
+            },
+        )
+
+        assert sub.room_name == expected
+
 
 class TestModelParsing:
     """Validation behaviour of the trimmed models."""

@@ -35,14 +35,19 @@ class MultiLingualStr(BaseModel):
     """
     A translated string such as ``{"en": "...", "de": "..."}``.
 
-    The importer reads the English value via ``.en``; other languages are preserved
-    (``extra="allow"``) but unused.
+    The importer reads the English value via ``.en``, or ``any_language()`` where a missing value
+    would lose data. Languages without a field of their own are kept (``extra="allow"``).
     """
 
     model_config = ConfigDict(extra="allow")
 
     en: str | None = None
     de: str | None = None
+
+    def any_language(self) -> str | None:
+        """Return the English value, else the German one, else the first other one that is set."""
+        extra = (self.model_extra or {}).values()
+        return next((v for v in (self.en, self.de, *extra) if isinstance(v, str) and v), None)
 
 
 class SubmissionType(BaseModel):
@@ -129,11 +134,16 @@ class Submission(BaseModel):
 
     @property
     def room_name(self) -> str | None:
-        """English name of the first slot's room, if a room is assigned."""
+        """
+        Name of the first slot's room, if a room is assigned.
+
+        English when there is one. A room named only in another language must not look like no room
+        at all, which would take the talk out of its room.
+        """
         slot = self.first_slot
         if slot is None or slot.room is None or slot.room.name is None:
             return None
-        return slot.room.name.en
+        return slot.room.name.any_language()
 
     @property
     def room_pretalx_id(self) -> int | None:
