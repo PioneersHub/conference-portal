@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: conference-portal\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 17:53+0100\n"
+"POT-Creation-Date: 2026-12-22 19:30+0100\n"
 "PO-Revision-Date: 2026-06-17 21:03+0200\n"
 "Last-Translator: Julio Batista Silva <python@juliobs.com>\n"
 "Language-Team: Julio Batista Silva <python@juliobs.com>\n"
@@ -1742,15 +1742,6 @@ msgid "Please enter a valid start date and time."
 msgstr "Bitte geben Sie ein gültiges Startdatum mit Uhrzeit ein."
 
 #: talks/forms_qa.py
-msgid "Please complete the anti-spam check and try again."
-msgstr "Bitte führen Sie die Spam-Prüfung durch und versuchen Sie es erneut."
-
-#: talks/forms_qa.py
-msgid "The anti-spam check did not pass. Please try again."
-msgstr ""
-"Die Spam-Prüfung war nicht erfolgreich. Bitte versuchen Sie es erneut."
-
-#: talks/forms_qa.py
 msgid "Please enter an answer."
 msgstr "Bitte geben Sie eine Antwort ein."
 
@@ -2865,6 +2856,22 @@ msgid "Check your inbox (and spam folder) for a login code after submission"
 msgstr ""
 "Prüfen Sie nach dem Absenden Ihren Posteingang (und Spam-Ordner) auf einen "
 "Anmeldecode"
+
+#: templates/account/request_login_code.html
+msgid ""
+"The email sign-in needs JavaScript for its anti-spam check. Turn on "
+"JavaScript, or sign in with Discord below."
+msgstr ""
+"Die Anmeldung per E-Mail benötigt JavaScript für die Spam-Prüfung. "
+"Aktivieren Sie JavaScript oder melden Sie sich unten mit Discord an."
+
+#: templates/account/request_login_code.html
+msgid ""
+"One moment: the anti-spam check is still running. If it asks you to confirm,"
+" please do."
+msgstr ""
+"Einen Moment: Die Spam-Prüfung läuft noch. Falls Sie um eine Bestätigung "
+"gebeten werden, bestätigen Sie bitte."
 
 #: templates/account/request_login_code.html
 msgid "Send Login Code"
@@ -5573,6 +5580,12 @@ msgstr ""
 "anderen Konto gehört."
 
 #: users/forms.py
+msgid "Unable to create account. Please ensure your email is valid."
+msgstr ""
+"Konto konnte nicht erstellt werden. Bitte stellen Sie sicher, dass Ihre "
+"E-Mail-Adresse gültig ist."
+
+#: users/forms.py
 msgid "Another account already has this email address as a verified address."
 msgstr ""
 "Ein anderes Konto hat diese E-Mail-Adresse bereits als bestätigte Adresse."
@@ -5758,21 +5771,9 @@ msgid "This email is not authorized for access."
 msgstr "Diese E-Mail-Adresse ist nicht für den Zugriff autorisiert."
 
 #: users/views.py
-msgid "Unable to create account. Please ensure your email is valid."
+msgid "We could not send the login code. Please try again later."
 msgstr ""
-"Konto konnte nicht erstellt werden. Bitte stellen Sie sicher, dass Ihre "
-"E-Mail-Adresse gültig ist."
-
-#: users/views.py
-msgid "System error while creating account. Please try again later."
-msgstr ""
-"Systemfehler beim Erstellen des Kontos. Bitte versuchen Sie es später "
-"erneut."
-
-#: users/views.py
-msgid "Error creating user. Please try again later."
-msgstr ""
-"Fehler beim Erstellen der/des Benutzer:in. Bitte versuchen Sie es später "
+"Der Anmeldecode konnte nicht gesendet werden. Bitte versuchen Sie es später "
 "erneut."
 
 #: users/views.py
@@ -5823,6 +5824,25 @@ msgstr "Ihre E-Mail-Adresse wurde erfolgreich bestätigt."
 #, python-format
 msgid "%sEmail Verification Code"
 msgstr "%sBestätigungscode für E-Mail"
+
+#: utils/turnstile.py
+msgid "Please complete the anti-spam check and try again."
+msgstr "Bitte führen Sie die Spam-Prüfung durch und versuchen Sie es erneut."
+
+#: utils/turnstile.py
+msgid "The anti-spam check did not pass. Please try again."
+msgstr ""
+"Die Spam-Prüfung war nicht erfolgreich. Bitte versuchen Sie es erneut."
+
+#~ msgid "System error while creating account. Please try again later."
+#~ msgstr ""
+#~ "Systemfehler beim Erstellen des Kontos. Bitte versuchen Sie es später "
+#~ "erneut."
+
+#~ msgid "Error creating user. Please try again later."
+#~ msgstr ""
+#~ "Fehler beim Erstellen der/des Benutzer:in. Bitte versuchen Sie es später "
+#~ "erneut."
 
 #~ msgid "Staff"
 #~ msgstr "Team"
