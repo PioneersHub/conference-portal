@@ -553,6 +553,32 @@ class TestScheduleView:
         # renders schedule_items through their grid-area.
         assert "NoRoomTalk" not in content
 
+    def test_empty_message_names_the_real_reason(
+        self,
+        client: Client,
+        user: CustomUser,
+        rooms: list[Room],
+        event: Event,
+    ) -> None:
+        """Filters are blamed for an empty schedule only when there was something to filter."""
+        talk = baker.make(
+            Talk,
+            event=event,
+            room=None,
+            start_time=timezone.now(),
+            duration=timedelta(minutes=30),
+        )
+        client.force_login(user)
+
+        without_room = client.get(reverse("schedule")).content.decode()
+        assert "No talks scheduled for" in without_room
+        assert "No talks match your filters" not in without_room
+
+        talk.room = rooms[0]
+        talk.save()
+        filtered = client.get(reverse("schedule"), {"q": "no such talk"}).content.decode()
+        assert "No talks match your filters" in filtered
+
     def test_non_digit_event_param_falls_back_to_default(
         self,
         client: pytest.fixture,  # type: ignore[type-arg,valid-type]

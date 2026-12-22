@@ -243,6 +243,10 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
         saved_talk_ids = SavedTalk.talk_ids_for(cast("CustomUser", request.user))
     conflicting_talk_ids = find_conflicting_talk_ids(t for t in talks if t.pk in saved_talk_ids)
 
+    # Asked before filtering, and of the items rather than the talks: a talk without a room has no
+    # place on the schedule, so a day with only such talks is empty whatever the filters say.
+    has_schedule = bool(schedule_items)
+
     # Filters -----------------------------------------------------------------
     search = SearchOptions.from_request(request)
     filter_saved = request.GET.get("saved", "")
@@ -283,7 +287,7 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
         "has_multiple_years": has_multiple_years,
         "now_slot_time": now_slot_time,
         "rooms": rooms,
-        "has_schedule": bool(talks),
+        "has_schedule": has_schedule,
         "schedule_items": schedule_items,
         "grid_template_rows": grid_template_rows,
         "time_labels": time_labels,

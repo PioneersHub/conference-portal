@@ -44,10 +44,12 @@
                   {% svg 'clock' "h-3 w-3 mr-1" %}
                   {{ talk.start_time|date:"g:i A" }}
                 </span>
-                <span class="badge badge-gray">
-                  {% svg 'location-marker' "h-3 w-3 mr-1" %}
-                  {{ talk.room }}
-                </span>
+                {% if talk.room %}
+                  <span class="badge badge-gray">
+                    {% svg 'location-marker' "h-3 w-3 mr-1" %}
+                    {{ talk.room }}
+                  </span>
+                {% endif %}
               </div>
               {# ── Bookmark toggle button ──────── #}
               {% with is_saved=talk.pk|is_in:saved_talk_ids %}
@@ -68,13 +70,15 @@
             </div>
             {# The talk page carries all of these; below sm they would take more room than the card. #}
             <div class="relative mt-3 hidden sm:flex flex-wrap gap-2">
-              <a href="{{ talk.pretalx_link }}"
-                 target="_blank"
-                 rel="noopener noreferrer"
-                 class="btn-outline-primary inline-flex items-center gap-1 px-2 py-1 text-xs rounded">
-                {% svg 'information-circle' "h-3 w-3" %}
-                {% trans "Details" %}
-              </a>
+              {% if talk.pretalx_link %}
+                <a href="{{ talk.pretalx_link }}"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="btn-outline-primary inline-flex items-center gap-1 px-2 py-1 text-xs rounded">
+                  {% svg 'information-circle' "h-3 w-3" %}
+                  {% trans "Details" %}
+                </a>
+              {% endif %}
               {% if talk.get_slido_link %}
                 <a href="{{ talk.get_slido_link }}"
                    target="_blank"

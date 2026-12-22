@@ -469,13 +469,15 @@
           half-wrapped buttons at 360px were both hard to hit and hard to read.
         {% endcomment %}
         <div class="grid gap-3 sm:flex sm:flex-wrap sm:gap-4">
-          <a href="{{ talk.pretalx_link }}"
-             target="_blank"
-             rel="noopener noreferrer"
-             class="btn-primary inline-flex items-center justify-center gap-2 min-h-12 px-4 rounded-lg">
-            {% svg 'information-circle' "h-4 w-4" %}
-            {% trans "View on Pretalx" %}
-          </a>
+          {% if talk.pretalx_link %}
+            <a href="{{ talk.pretalx_link }}"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="btn-primary inline-flex items-center justify-center gap-2 min-h-12 px-4 rounded-lg">
+              {% svg 'information-circle' "h-4 w-4" %}
+              {% trans "View on Pretalx" %}
+            </a>
+          {% endif %}
           {% if talk.get_slido_link %}
             <a href="{{ talk.get_slido_link }}"
                target="_blank"

@@ -898,6 +898,41 @@ class TestUpcomingTalks:
 
 
 @pytest.mark.django_db
+class TestMissingTalkDetails:
+    """A talk without a room or a Pretalx page leaves those parts out."""
+
+    @pytest.mark.parametrize("page", ["upcoming_talks", "talk_list", "talk_detail"])
+    @pytest.mark.parametrize("link", ["", "https://pretalx.com/conf/talk/ABC123/"])
+    def test_pretalx_button_needs_a_link(
+        self, client: Client, user: CustomUser, event: Event, page: str, link: str
+    ) -> None:
+        """An empty link target would open the current page again in a new tab."""
+        start = timezone.now() + timedelta(hours=2)
+        talk = baker.make(Talk, event=event, start_time=start, pretalx_link=link)
+        client.force_login(user)
+
+        args = [talk.pk] if page == "talk_detail" else []
+        content = client.get(reverse(page, args=args)).content.decode()
+
+        assert talk.title in content
+        assert 'href=""' not in content
+        assert (f'href="{link}"' in content) is bool(link)
+
+    def test_upcoming_card_without_a_room_has_no_room_badge(
+        self, client: Client, user: CustomUser, event: Event
+    ) -> None:
+        """The badge used to read "None"."""
+        start = timezone.now() + timedelta(hours=2)
+        baker.make(Talk, event=event, title="No room yet", start_time=start, room=None)
+        client.force_login(user)
+
+        content = client.get(reverse("upcoming_talks")).content.decode()
+
+        assert "No room yet" in content
+        assert "None" not in content
+
+
+@pytest.mark.django_db
 class TestTalkRedirectView:
     """Tests for talk_redirect_view."""
 
