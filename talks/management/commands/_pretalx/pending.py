@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from talks.management.commands._pretalx.rooms import keeps_stand_in_name
 from talks.management.commands._pretalx.speakers import stored_avatar, stored_name
 from talks.management.commands._pretalx.talks import (
     _diff_talk_fields,
@@ -138,13 +139,17 @@ def _room_rename_diff(talk: Talk, data: SubmissionData) -> dict[str, Any] | None
     Return a ``room`` diff when *talk*'s current room was renamed on Pretalx.
 
     A rename is detected when the talk's room carries the same stable Pretalx id as the incoming
-    submission but a different name. Read-only; no DB access beyond the already loaded
-    ``talk.room``.
+    submission but a different name. A room that cannot have its Pretalx name, because another room
+    of that name exists, is not a rename. Read-only.
     """
     current = talk.room
     if current is None or not data.room or data.pretalx_room_id is None:
         return None
-    if current.pretalx_id == data.pretalx_room_id and current.name != data.room:
+    if (
+        current.pretalx_id == data.pretalx_room_id
+        and current.name != data.room
+        and not keeps_stand_in_name(current, data.room)
+    ):
         return {
             "old": current.name,
             "new": data.room,

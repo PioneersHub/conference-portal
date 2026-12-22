@@ -26,12 +26,17 @@ from talks.management.commands._pretalx.events import (
     resolve_pretalx_url,
     split_pretalx_url,
 )
+from talks.management.commands._pretalx.pending import _room_rename_diff
 from talks.management.commands._pretalx.pretalx_models import (
     State,
     Submission,
     SubmissionSpeaker,
 )
-from talks.management.commands._pretalx.rooms import get_or_create_room
+from talks.management.commands._pretalx.rooms import (
+    batch_create_rooms,
+    get_or_create_room,
+    resolve_or_create_room,
+)
 from talks.management.commands._pretalx.speakers import (
     batch_create_or_update_speakers,
     get_or_create_speaker,
@@ -391,6 +396,96 @@ class TestGetOrCreateRoom:
         assert result.pk == room.pk
         room.refresh_from_db()
         assert room.name == "Old Name"
+
+
+@pytest.mark.django_db
+class TestRoomNamesThatMoved:
+    """Rooms follow their Pretalx id when names are swapped, reused or doubled on Pretalx."""
+
+    def _submissions(self, *rooms: tuple[int, str]) -> list[Submission]:
+        return [
+            make_submission(code=f"ROOM{room_id:02}", room=name, room_id=room_id)
+            for room_id, name in rooms
+        ]
+
+    @staticmethod
+    def _names(event: Event) -> dict[int | None, str]:
+        return dict(Room.objects.filter(event=event).values_list("pretalx_id", "name"))
+
+    def _event(self) -> Event:
+        return Event.objects.create(slug="e", name="E", year=2099)
+
+    def test_swapped_names_are_swapped_here_too(self) -> None:
+        """The batch step settles both rooms, and each keeps its own row."""
+        event = self._event()
+        first = Room.objects.create(event=event, name="Hall", pretalx_id=1)
+        second = Room.objects.create(event=event, name="Lounge", pretalx_id=2)
+
+        batch_create_rooms(self._submissions((1, "Lounge"), (2, "Hall")), _ctx(event_obj=event))
+
+        first.refresh_from_db()
+        second.refresh_from_db()
+        assert (first.name, second.name) == ("Lounge", "Hall")
+
+    def test_a_swap_is_applied_one_room_at_a_time(self) -> None:
+        """Approved in the admin, the renames come one by one and still end up right."""
+        event = self._event()
+        first = Room.objects.create(event=event, name="Hall", pretalx_id=1)
+        Room.objects.create(event=event, name="Lounge", pretalx_id=2)
+
+        resolved = resolve_or_create_room("Lounge", event=event, pretalx_id=1)
+        assert resolved == first
+        resolve_or_create_room("Hall", event=event, pretalx_id=2)
+
+        assert self._names(event) == {1: "Lounge", 2: "Hall"}
+
+    def test_a_name_reused_by_a_new_room_makes_a_new_row(self) -> None:
+        """A row with another Pretalx id is never matched by name."""
+        event = self._event()
+        old = Room.objects.create(event=event, name="Hall", pretalx_id=1)
+
+        room = get_or_create_room("Hall", _ctx(event_obj=event), pretalx_id=2)
+
+        assert room is not None
+        assert room != old
+        assert self._names(event) == {1: f"Hall (room {old.pk})", 2: "Hall"}
+
+    def test_detect_only_does_not_match_the_other_room_either(self) -> None:
+        """The reviewer sees a new room, and nothing is written."""
+        event = self._event()
+        Room.objects.create(event=event, name="Hall", pretalx_id=1)
+
+        room = get_or_create_room("Hall", _ctx(detect_only=True, event_obj=event), pretalx_id=2)
+
+        assert room is not None
+        assert room.pk is None
+        assert self._names(event) == {1: "Hall"}
+
+    def test_two_pretalx_rooms_of_one_name_settle(self) -> None:
+        """The second run changes nothing, and detect-only reports no rename for either."""
+        event = self._event()
+        ctx = _ctx(event_obj=event)
+        submissions = self._submissions((1, "Hall"), (2, "Hall"))
+        batch_create_rooms(submissions, ctx)
+        names = self._names(event)
+        assert set(names) == {1, 2}
+
+        batch_create_rooms(submissions, ctx)
+
+        assert self._names(event) == names
+        for submission in submissions:
+            data = SubmissionData(submission, "https://pretalx.com/e")
+            talk = Talk(room=Room.objects.get(event=event, pretalx_id=data.pretalx_room_id))
+            assert _room_rename_diff(talk, data) is None
+
+    def test_no_update_leaves_the_rooms_alone(self) -> None:
+        """--no-update promises not to change existing rows."""
+        event = self._event()
+        Room.objects.create(event=event, name="Hall", pretalx_id=1)
+
+        batch_create_rooms(self._submissions((1, "Lounge")), _ctx(event_obj=event, no_update=True))
+
+        assert self._names(event) == {1: "Hall"}
 
 
 # ---------------------------------------------------------------------------
