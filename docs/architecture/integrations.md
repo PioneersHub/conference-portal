@@ -118,10 +118,10 @@ localized to `Europe/Berlin`, with malformed cells coerced to "not a time" and d
 ## Discord OAuth
 
 Discord is an optional social login provider (via django-allauth) with guild-role mapping: a user's
-Discord roles in the configured guild can grant access or staff/admin flags. The requested scopes
-are `identify`, `email`, and `guilds.members.read`, and the role mapping is driven by
-`DISCORD_GUILD_ID`, `DISCORD_ROLES`, `DISCORD_ALLOWED_ROLES`, `DISCORD_ADMIN_ROLES`, and
-`DISCORD_STAFF_ROLES`.
+Discord roles in the configured guild can grant access, admin flags, and rights at single events.
+The requested scopes are `identify`, `email`, and `guilds.members.read`, and the role mapping is
+driven by `DISCORD_GUILD_ID`, `DISCORD_ROLES`, `DISCORD_ALLOWED_ROLES`, `DISCORD_ADMIN_ROLES`, and
+the [rights table of each event](../getting-started/authentication.md#rights-from-discord-roles).
 
 See [Authentication](../getting-started/authentication.md) for the full login flow, including how
 Discord-only users add an email address.

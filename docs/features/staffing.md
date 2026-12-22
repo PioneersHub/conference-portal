@@ -20,8 +20,9 @@ and templates in
 ## Who can do what
 
 Every staffing page requires a login. A volunteer for an event is a superuser or a user whose
-`staff_events` list contains that event. These users also moderate [Q&A](questions.md#moderation)
-for that event. Deactivated accounts receive no duties.
+`staff_events` list contains that event. Volunteers do not moderate the
+[Q&A](questions.md#moderation) by this: that is a separate right. Deactivated accounts receive no
+duties. See [Rights at one event](../getting-started/authentication.md#rights-at-one-event).
 
 Django's `is_staff` flag only opens the admin site. It does not grant volunteer access to any event.
 A volunteer who staffs one event sees only that event and gets HTTP 404 for every other event.

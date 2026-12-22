@@ -117,5 +117,6 @@ def _viewer(request: HttpRequest) -> list[Any]:
         user.is_superuser,
         sorted(SavedTalk.objects.filter(user=user).values_list("talk_id", flat=True)),
         sorted(user.events.values_list("pk", flat=True)),
-        sorted(user.staff_events.values_list("pk", flat=True)),
+        sorted(user.team_event_ids),
+        sorted(user.moderated_event_ids),
     ]

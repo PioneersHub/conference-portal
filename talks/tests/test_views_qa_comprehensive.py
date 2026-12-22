@@ -41,7 +41,7 @@ def staff_user(event: Event) -> CustomUser:
     """Return a staff user (moderator) with access to the test event."""
     user = baker.make(CustomUser, email="qastaff@example.com")
     user.events.add(event)
-    user.staff_events.add(event)
+    user.moderated_events.add(event)
     return user
 
 

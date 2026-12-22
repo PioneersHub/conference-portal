@@ -483,3 +483,49 @@ class Announcement(models.Model):
     def __str__(self) -> str:
         """Return a compact preview of the announcement."""
         return f"{self.event.slug}: {self.message[:60]}"
+
+
+class DiscordRoleRights(models.Model):
+    """
+    What the holders of one Discord role may do at one event.
+
+    Per event, because teams work differently every year: who is called a session chair, and whether
+    every volunteer moderates, is not the same at two conferences.
+    """
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="discord_role_rights")
+    # The name from the ``DISCORD_ROLES`` setting, which knows the role's id at Discord.
+    role = models.CharField(_("Discord role"), max_length=100)
+    volunteer = models.BooleanField(
+        _("volunteer"),
+        default=False,
+        help_text=_("Can take duties, sees the staffing pages, updates how full a room is."),
+    )
+    moderate = models.BooleanField(
+        _("moderate the Q&A"),
+        default=False,
+        help_text=_("Approves and rejects questions, sees rating summaries."),
+    )
+    edit_talks = models.BooleanField(
+        _("edit talks"),
+        default=False,
+        help_text=_("Edits this event's talks in the admin site, video links included."),
+    )
+
+    class Meta:
+        """Metadata for the DiscordRoleRights model."""
+
+        verbose_name = _("Rights of a Discord role")
+        verbose_name_plural = _("Rights of Discord roles")
+        ordering: ClassVar[list[str]] = ["role"]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["event", "role"], name="one_row_per_discord_role"),
+        ]
+
+    def __str__(self) -> str:
+        """Return the role and the event."""
+        return f"{self.role} @ {self.event}"
+
+    def rights(self) -> set[str]:
+        """Return the rights that are checked, by the names of ``users.models.EventRight``."""
+        return {name for name in ("volunteer", "moderate", "edit_talks") if getattr(self, name)}

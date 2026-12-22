@@ -24,8 +24,9 @@ and schedules, hosts live streams and Q&A, and plans which volunteer staffs whic
   for shifts at stations such as the reception. Volunteers declare when they are free and rank the
   duties they want. An automatic allocation on [OR-Tools] CP-SAT turns those answers into a plan
   that an admin previews, applies, and locks.
-- Per-event staff: an admin makes a user staff for one event only. A ticket that marks its holder as
-  an organizer or volunteer grants this at login.
+- Rights per event: volunteer, moderate the Q&A, or edit talks, for one event only. They come from
+  an admin, from the ticket, or from Discord roles, with a table per event for what each role may
+  do.
 - Social cards: generated talk images with speaker avatars for social media.
 - Passwordless login: attendees sign in with a code sent by email. The ticket check fills in their
   name and ticket ID.

@@ -286,12 +286,15 @@ Optional login with Discord, gated by guild membership and role. See
 | `DISCORD_ROLES`         | `{}`    | JSON map of role name to role id, for example `{"attendee":"BBBBB"}`. |
 | `DISCORD_ALLOWED_ROLES` | empty   | Role names permitted to log in. Empty means no Discord access.        |
 | `DISCORD_ADMIN_ROLES`   | empty   | Role names that grant `is_superuser` and `is_staff`.                  |
-| `DISCORD_STAFF_ROLES`   | empty   | Role names that grant `is_staff` only.                                |
 
 !!! warning "An empty `DISCORD_ALLOWED_ROLES` rejects all Discord logins"
 
     Discord access is opt-in. If no allowed roles are set, the app rejects every Discord login. Roles in
-    `DISCORD_ROLES` must use the same names referenced by the allowed/admin/staff lists.
+    `DISCORD_ROLES` must use the same names referenced by the allowed and admin lists.
+
+What the other roles may do (volunteer, moderate the Q&A, edit talks) is not a setting. It differs
+per event, so you set it on the event's page in the admin. See
+[Rights from Discord roles](authentication.md#rights-from-discord-roles).
 
 ## Pretalx sync
 

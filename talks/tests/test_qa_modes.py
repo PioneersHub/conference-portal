@@ -36,7 +36,7 @@ def _member_of(talk: Talk, email: str, *, staff: bool = False) -> CustomUser:
     user = baker.make(CustomUser, email=email)
     user.events.add(talk.event)
     if staff:
-        user.staff_events.add(talk.event)
+        user.moderated_events.add(talk.event)
     return user
 
 
@@ -524,7 +524,7 @@ class TestParticipationNeedsAccessToTheEvent:
         )
         talk = baker.make(Talk, event=event, title="A talk")
         moderator = baker.make(CustomUser, email="mod@example.com")
-        moderator.staff_events.add(event)
+        moderator.moderated_events.add(event)
         client.force_login(moderator)
 
         client.post(

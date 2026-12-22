@@ -29,12 +29,12 @@ if TYPE_CHECKING:
 
 def require_volunteer(user: CustomUser) -> None:
     """
-    Raise PermissionDenied unless the user moderates at least one event.
+    Raise PermissionDenied unless the user is a volunteer of at least one event.
 
     This only opens the door to the staffing pages. Which talks the user then sees and may staff is
     decided per event, by ``staffable_talks``.
     """
-    if not getattr(user, "moderates_any_event", False):
+    if not getattr(user, "volunteers_at_any_event", False):
         raise PermissionDenied
 
 
@@ -70,7 +70,7 @@ def is_volunteer_for(user: CustomUser, event: Event) -> bool:
     """
     Return whether *user* may take staff roles in talks of *event*.
 
-    The same people who moderate its Q&A, except that a deactivated account is left out.
+    Moderating its Q&A is a separate right. A deactivated account is left out.
     """
     # A deactivated account cannot log in, so it must not be given duties either.
     if not getattr(user, "is_authenticated", False) or not user.is_active:

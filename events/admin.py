@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django import forms
+from django.conf import settings
 from django.contrib import admin
 from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.utils.translation import gettext_lazy as _
@@ -11,7 +12,7 @@ from staffing.admin import StaffingSettingsInline, StaffRoleInline, StationInlin
 from users.models import CustomUser
 from utils.admin import KeepConcurrentChangesMixin
 
-from .models import Announcement, Event, SocialCardTemplate
+from .models import Announcement, DiscordRoleRights, Event, SocialCardTemplate
 
 
 if TYPE_CHECKING:
@@ -94,6 +95,37 @@ class AnnouncementInline(admin.TabularInline[Announcement, Event]):
     model = Announcement
     extra = 0
     fields = ("level", "message", "link_url", "link_label", "starts_at", "ends_at", "is_active")
+
+
+class DiscordRoleRightsForm(forms.ModelForm[DiscordRoleRights]):
+    """Pick the role from the ones the portal knows, so a typo cannot leave a row without effect."""
+
+    role = forms.ChoiceField(label=_("Discord role"))
+
+    class Meta:
+        """Metadata for the DiscordRoleRightsForm."""
+
+        model = DiscordRoleRights
+        fields = ("role", "volunteer", "moderate", "edit_talks")
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Offer the roles that may sign in, plus the row's own when it is not one of them."""
+        super().__init__(*args, **kwargs)
+        roles = set(settings.DISCORD_ROLES) & set(settings.DISCORD_ALLOWED_ROLES)
+        if self.instance.role:
+            roles.add(self.instance.role)
+        self.fields["role"].choices = [(role, role) for role in ["", *sorted(roles)]]  # type: ignore[attr-defined]
+
+
+class DiscordRoleRightsInline(admin.TabularInline[DiscordRoleRights, Event]):
+    """Set what each Discord role may do at the event, on the event's page."""
+
+    model = DiscordRoleRights
+    form = DiscordRoleRightsForm
+    extra = 0
+    verbose_name_plural = _(
+        "Rights of Discord roles (applied each time someone signs in with Discord)"
+    )
 
 
 @admin.register(Announcement)
@@ -189,6 +221,7 @@ class EventAdmin(admin.ModelAdmin[Event]):
         """
         return (
             [
+                DiscordRoleRightsInline,
                 AnnouncementInline,
                 SocialCardTemplateInline,
                 StaffRoleInline,

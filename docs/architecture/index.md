@@ -193,11 +193,11 @@ before instead of failing the page.
 
 Talks are filtered to the events a user may see. `TalkQuerySet.accessible_to(user)` returns every
 talk for a superuser, and otherwise only non-hidden (`hide=False`) talks on active events where the
-user holds membership (`user.events`), staffs the event (`user.staff_events`), or the event is
-publicly listed (`schedule_only` or `public`). Anonymous visitors see only publicly listed active
-events. Because every talk belongs to an event, there is no event-less escape hatch.
-`CustomUser.visible_events()` and `events.session.events_visible_to(user)` apply the same rule to
-the event list itself.
+user holds membership (`user.events`), has a right at the event (volunteer, moderator, or talk
+editor), or the event is publicly listed (`schedule_only` or `public`). Anonymous visitors see only
+publicly listed active events. Because every talk belongs to an event, there is no event-less escape
+hatch. `CustomUser.visible_events()` and `events.session.events_visible_to(user)` apply the same
+rule to the event list itself.
 
 ## URL routing
 

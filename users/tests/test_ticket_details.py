@@ -60,10 +60,16 @@ class TestFallbackApi:
 
     def test_staff_flags_are_ignored(self, ticket_api: respx.Router, fallback_event: Event) -> None:
         """A volunteer flag from the fallback does not make anyone staff of this event."""
-        _answer(ticket_api, name="Julio Batista Silva", ticket_id="P37N9-1", is_volunteer=True)
+        _answer(
+            ticket_api,
+            name="Julio Batista Silva",
+            ticket_id="P37N9-1",
+            is_organizer=True,
+            is_volunteer=True,
+        )
         user = _authorize_existing(fallback_event)
 
-        assert user.staff_event_ids == frozenset()
+        assert user.team_event_ids == frozenset()
         assert user.events.filter(pk=fallback_event.pk).exists()
         assert user.display_name == "Julio Batista Silva"
         assert list(user.tickets.values_list("ticket_id", flat=True)) == ["P37N9-1"]
@@ -147,20 +153,26 @@ class TestFromValidation:
         assert TicketDetails.from_validation({"ticket_id": ticket_id}).ticket_id == expected
 
     @pytest.mark.parametrize(
-        ("flags", "expected"),
+        ("flags", "rights"),
         [
-            ({"is_organizer": True}, True),
-            ({"is_volunteer": True}, True),
-            ({"is_organizer": False, "is_volunteer": False}, False),
-            ({"is_speaker": True, "is_sponsor": True}, False),
-            ({"is_organizer": "true"}, False),
-            ({"is_volunteer": 1}, False),
-            ({}, False),
+            ({"is_organizer": True}, (True, True)),
+            ({"is_volunteer": True}, (True, False)),
+            ({"is_organizer": False, "is_volunteer": False}, (False, False)),
+            ({"is_speaker": True, "is_sponsor": True}, (False, False)),
+            ({"is_organizer": "true"}, (False, False)),
+            ({"is_volunteer": 1}, (False, False)),
+            ({}, (False, False)),
         ],
     )
-    def test_moderates(self, flags: dict[str, object], expected: bool) -> None:  # noqa: FBT001
-        """Only a literal true on organizer or volunteer counts; nothing truthy-looking does."""
-        assert TicketDetails.from_validation({"valid": True, **flags}).moderates is expected
+    def test_rights(self, flags: dict[str, object], rights: tuple[bool, bool]) -> None:
+        """
+        Both flags make a volunteer, and only the organizer one a moderator as well.
+
+        Only a literal true counts; nothing truthy-looking does.
+        """
+        details = TicketDetails.from_validation({"valid": True, **flags})
+
+        assert (details.volunteers, details.moderates) == rights
 
     def test_no_answer(self) -> None:
         """No answer at all parses to nothing to apply."""
@@ -183,6 +195,8 @@ class TestExistingUser:
         """Name, ticket and staff rights all arrive once the ticket validates."""
         _answer(ticket_api, name="Julio Batista Silva", ticket_id="P37N9-1", is_organizer=True)
         user = _authorize_existing(event)
+
+        assert user.moderated_event_ids == {event.pk}
 
         assert user.display_name == "Julio Batista Silva"
         assert list(user.tickets.values_list("event", "ticket_id")) == [(event.pk, "P37N9-1")]
@@ -287,6 +301,7 @@ class TestNewUser:
 
         user = _log_in_new(client, event)
 
+        assert user.moderated_event_ids == frozenset()
         assert user.display_name == "Julio Batista Silva"
         assert list(user.tickets.values_list("ticket_id", flat=True)) == ["P37N9-1"]
         assert user.staff_event_ids == {event.pk}

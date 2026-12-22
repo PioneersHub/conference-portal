@@ -16,7 +16,7 @@ from django.db.models import Model
 from django.utils import timezone
 from model_bakery import baker
 
-from events.models import Event
+from events.models import DiscordRoleRights, Event
 from staffing.models import (
     AllocationRun,
     Assignment,
@@ -30,6 +30,7 @@ from talks.models import Room, Talk
 from talks.models_pretalx import PendingPretalxChange
 from talks.models_qa import Answer, Question, QuestionVote
 from talks.models_rating import Rating, SavedTalk
+from users.discord_rights import sync_discord_rights
 from users.merge import _OWNED_ROWS, HANDLED_ELSEWHERE, absorb_account, move_owned_rows
 from users.models import CustomUser, Ticket
 
@@ -332,3 +333,20 @@ def test_creating_an_account_for_a_taken_address_leaves_nothing(target: CustomUs
     with pytest.raises(IntegrityError), transaction.atomic():
         CustomUser.objects.create_user(email="second@example.com")
     assert not CustomUser.objects.filter(email="second@example.com").exists()
+
+
+def test_rights_move_and_still_follow_the_discord_role() -> None:
+    """A right from the orphan's Discord role goes with the role; one the target had stays."""
+    event = Event.objects.create(slug="rights", name="Rights", year=2026)
+    DiscordRoleRights.objects.create(event=event, role="lead", moderate=True, edit_talks=True)
+    target = CustomUser.objects.create_user(email="kept@example.com")
+    target.moderated_events.add(event)
+    orphan = CustomUser.objects.create_user(email="gone@example.com")
+    sync_discord_rights(orphan, {"lead"})
+
+    absorb_account(orphan, target)
+    assert list(target.edited_events.all()) == [event]
+    sync_discord_rights(target, set())
+
+    assert list(target.moderated_events.all()) == [event]
+    assert not target.edited_events.exists()

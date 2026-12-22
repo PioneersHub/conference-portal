@@ -162,7 +162,7 @@
               {% if brand_open_spaces_enabled %}
                 <a href="{% url 'open_spaces_board' %}" class="hover:underline">{% trans "Open Spaces" %}</a>
               {% endif %}
-              {% if user.moderates_any_event %}
+              {% if user.volunteers_at_any_event %}
                 <a href="{% staffing_home %}" class="hover:underline">{% trans "Staffing" %}</a>
               {% endif %}
               <span>

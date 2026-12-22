@@ -38,8 +38,8 @@ Review each change with that priority in mind.
    - Credentials accidentally committed to migrations, management commands, or fixtures.
 3. **Auth / permission bypasses.** Views should use the right decorators or mixins
    (`LoginRequiredMixin`, `UserPassesTestMixin`, `@login_required`, custom role checks). For Discord
-   OAuth, confirm role mapping respects `DISCORD_ALLOWED_ROLES`, `DISCORD_ADMIN_ROLES`, and
-   `DISCORD_STAFF_ROLES`.
+   OAuth, confirm role mapping respects `DISCORD_ALLOWED_ROLES` and `DISCORD_ADMIN_ROLES`, and that
+   rights from the per-event table (`DiscordRoleRights`) stay within their event.
 4. **Cross-event queryset leaks.** Every queryset over `Talk`, `Speaker`, `Room`, `Rating`,
    `RatingComment`, `SavedTalk`, `Question`, `QuestionVote`, `Livestream`, and `VideoLink` should
    filter by the request's event (or the explicit event in scope). A view that does

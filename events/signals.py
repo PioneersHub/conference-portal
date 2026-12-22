@@ -48,6 +48,14 @@ def cleanup_branding_on_event_delete(instance: Event, **kwargs: Any) -> None:  #
 
 @receiver(m2m_changed, sender=CustomUser.events.through, dispatch_uid="events.branding.members")
 @receiver(m2m_changed, sender=CustomUser.staff_events.through, dispatch_uid="events.branding.staff")
+@receiver(
+    m2m_changed,
+    sender=CustomUser.moderated_events.through,
+    dispatch_uid="events.branding.moderate",
+)
+@receiver(
+    m2m_changed, sender=CustomUser.edited_events.through, dispatch_uid="events.branding.editors"
+)
 def invalidate_branding_on_membership_change(
     action: str,
     instance: Any,
@@ -57,7 +65,7 @@ def invalidate_branding_on_membership_change(
     **kwargs: Any,  # noqa: ARG001
 ) -> None:
     """
-    Drop the cached branding for affected users when event memberships or staff duties change.
+    Drop the cached branding for affected users when event memberships or rights change.
 
     Only the ``post_*`` actions: the ``pre_*`` ones fire before the rows change, and a render in
     between would cache the old membership again. Scoped to the affected user(s) when known so one

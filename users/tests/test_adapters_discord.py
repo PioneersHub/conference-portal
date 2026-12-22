@@ -20,9 +20,10 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.test import RequestFactory
 from model_bakery import baker
 
-from events.models import Event
+from events.models import DiscordRoleRights, Event
 from users.adapters import AccountAdapter
 from users.adapters_social import SocialAccountAdapter, _DiscordNotInGuildError
+from users.discord_rights import sync_discord_rights
 from users.models import EventAccessGrant
 
 
@@ -70,6 +71,16 @@ def _make_sociallogin(
     return sl
 
 
+def _moderator_by_role(user_model: type[Any]) -> Any:
+    """Return a user who moderates one event because of a Discord role."""
+    event = Event.objects.create(slug="evt", name="E", year=2026)
+    DiscordRoleRights.objects.create(event=event, role="session_chair", moderate=True)
+    user = user_model.objects.create_user(email="moderator@test.com")
+    sync_discord_rights(user, {"session_chair"})
+    assert user.moderated_events.exists()
+    return user
+
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -94,7 +105,6 @@ def discord_settings(settings: Any) -> Any:
     settings.DISCORD_ROLES = DISCORD_ROLES_MAP
     settings.DISCORD_ALLOWED_ROLES = ["attendee", "organiser", "session_chair", "steering"]
     settings.DISCORD_ADMIN_ROLES = ["organiser", "steering"]
-    settings.DISCORD_STAFF_ROLES = ["session_chair"]
     settings.DISCORD_API_TIMEOUT = 1
     # Social account provider config (needed for allauth)
     settings.SOCIALACCOUNT_PROVIDERS = {
@@ -205,18 +215,21 @@ class TestGrantRolePermissions:
         assert user.is_superuser is True
         assert user.is_staff is True
 
-    def test_staff_role_grants_staff_only(
+    def test_mapped_role_gives_event_rights_and_no_staff_status(
         self,
         adapter: SocialAccountAdapter,
         discord_settings: Any,
         user_model: type[Any],
     ) -> None:
-        """A user with only a staff role gets is_staff=True but not is_superuser."""
+        """A role listed on an event gives its rights there, and no way into the admin site."""
+        event = Event.objects.create(slug="evt", name="E", year=2026)
+        DiscordRoleRights.objects.create(event=event, role="session_chair", moderate=True)
         user = user_model.objects.create_user(email="staff@test.com")
         adapter._grant_role_permissions(user, {"session_chair"})
         user.refresh_from_db()
         assert user.is_superuser is False
-        assert user.is_staff is True
+        assert user.is_staff is False
+        assert list(user.moderated_events.all()) == [event]
 
     def test_regular_role_no_elevation(
         self,
@@ -237,21 +250,20 @@ class TestGrantRolePermissions:
         discord_settings: Any,
         user_model: type[Any],
     ) -> None:
-        """No DB write happens if no admin/staff roles are matched."""
+        """The account is not saved if no admin role is matched."""
         user = user_model.objects.create_user(email="ok@test.com")
         with patch.object(user, "save") as mock_save:
             adapter._grant_role_permissions(user, {"attendee"})
             mock_save.assert_not_called()
 
-    def test_empty_admin_and_staff_roles(
+    def test_empty_admin_roles(
         self,
         adapter: SocialAccountAdapter,
         discord_settings: Any,
         user_model: type[Any],
     ) -> None:
-        """Empty DISCORD_ADMIN_ROLES and DISCORD_STAFF_ROLES never elevate."""
+        """Empty DISCORD_ADMIN_ROLES never elevate."""
         discord_settings.DISCORD_ADMIN_ROLES = []
-        discord_settings.DISCORD_STAFF_ROLES = []
         user = user_model.objects.create_user(email="noperms@test.com")
         adapter._grant_role_permissions(user, {"organiser", "session_chair"})
         user.refresh_from_db()
@@ -386,6 +398,68 @@ class TestPreSocialLogin:
         with pytest.raises(ImmediateHttpResponse) as exc_info:
             adapter.pre_social_login(request, sl)
         assert "missing_role" in exc_info.value.response.headers["Location"]
+
+    @pytest.mark.parametrize("left_the_server", [True, False])
+    @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
+    def test_a_refused_login_takes_the_event_rights_back(
+        self,
+        mock_fetch: MagicMock,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+        left_the_server: bool,  # noqa: FBT001
+    ) -> None:
+        """Without any role they can still sign in by email, but no longer moderate."""
+        user = _moderator_by_role(user_model)
+        if left_the_server:
+            mock_fetch.side_effect = _DiscordNotInGuildError
+        else:
+            mock_fetch.return_value = {"999"}
+
+        with pytest.raises(ImmediateHttpResponse):
+            adapter.pre_social_login(rf.get("/"), _make_sociallogin(is_existing=True, user=user))
+
+        assert not user.moderated_events.exists()
+
+    @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
+    def test_a_discord_outage_takes_nothing_back(
+        self,
+        mock_fetch: MagicMock,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+    ) -> None:
+        """No answer about the roles is not the same as having none."""
+        user = _moderator_by_role(user_model)
+        mock_fetch.side_effect = httpx2.HTTPError("fail")
+
+        with pytest.raises(ImmediateHttpResponse):
+            adapter.pre_social_login(rf.get("/"), _make_sociallogin(is_existing=True, user=user))
+
+        assert user.moderated_events.exists()
+
+    @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
+    def test_a_refused_connect_leaves_the_owner_alone(
+        self,
+        mock_fetch: MagicMock,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+    ) -> None:
+        """Someone else connecting the Discord account must not change its owner's rights."""
+        owner = _moderator_by_role(user_model)
+        mock_fetch.return_value = {"999"}
+        request = rf.get("/")
+        request.user = user_model.objects.create_user(email="someone-else@test.com")
+        login = _make_sociallogin(is_existing=True, user=owner, process="connect")
+
+        with pytest.raises(ImmediateHttpResponse):
+            adapter.pre_social_login(request, login)
+
+        assert owner.moderated_events.exists()
 
     @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
     def test_existing_social_account_passes_through(
@@ -556,10 +630,12 @@ class TestPreSocialLogin:
         adapter: SocialAccountAdapter,
         rf: RequestFactory,
         discord_settings: Any,
+        user_model: type[Any],
     ) -> None:
         """A connected Discord account with an unverified email still logs in (role is enough)."""
+        user = user_model.objects.create_user(email="known@test.com")
         mock_fetch.return_value = {"111"}  # attendee
-        sl = _make_sociallogin(verified=False, is_existing=True, user=MagicMock())
+        sl = _make_sociallogin(verified=False, is_existing=True, user=user)
         request = rf.get("/")
         adapter.pre_social_login(request, sl)  # Should not raise
         assert "matched_roles" in sl.account.extra_data
@@ -571,10 +647,12 @@ class TestPreSocialLogin:
         adapter: SocialAccountAdapter,
         rf: RequestFactory,
         discord_settings: Any,
+        user_model: type[Any],
     ) -> None:
         """The matched role names are stored in sociallogin.account.extra_data."""
+        user = user_model.objects.create_user(email="known@test.com")
         mock_fetch.return_value = {"111", "222"}  # attendee + organiser
-        sl = _make_sociallogin(is_existing=True, user=MagicMock())
+        sl = _make_sociallogin(is_existing=True, user=user)
         request = rf.get("/")
         adapter.pre_social_login(request, sl)
         assert sorted(sl.account.extra_data["matched_roles"]) == ["attendee", "organiser"]
@@ -708,14 +786,16 @@ class TestConnectToExistingAccount:
         assert user.is_superuser is True
         assert user.is_staff is True
 
-    def test_connect_grants_staff_permissions(
+    def test_connect_grants_event_rights(
         self,
         adapter: SocialAccountAdapter,
         rf: RequestFactory,
         discord_settings: Any,
         user_model: type[Any],
     ) -> None:
-        """Connecting Discord to an existing email account grants staff Discord permissions."""
+        """Connecting Discord to an existing email account gives the event rights of the roles."""
+        event = Event.objects.create(slug="evt", name="E", year=2026)
+        DiscordRoleRights.objects.create(event=event, role="session_chair", moderate=True)
         user = user_model.objects.create_user(email="link@test.com")
         sl = _make_sociallogin(
             email="link@test.com",
@@ -730,7 +810,8 @@ class TestConnectToExistingAccount:
         adapter._connect_to_existing_account(request, sl)
         user.refresh_from_db()
         assert user.is_superuser is False
-        assert user.is_staff is True
+        assert user.is_staff is False
+        assert list(user.moderated_events.all()) == [event]
 
     def test_connect_does_not_demote_existing_admin(
         self,
@@ -1137,11 +1218,9 @@ class TestRoleProperties:
         """All role sets are empty when settings are not configured."""
         del settings.DISCORD_ALLOWED_ROLES
         del settings.DISCORD_ADMIN_ROLES
-        del settings.DISCORD_STAFF_ROLES
         adapter = SocialAccountAdapter()
         assert adapter._allowed_roles == frozenset()
         assert adapter._admin_roles == frozenset()
-        assert adapter._staff_roles == frozenset()
 
     def test_custom_roles_from_settings(self, discord_settings: Any) -> None:
         """Custom role lists from settings are used."""

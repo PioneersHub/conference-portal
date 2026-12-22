@@ -47,7 +47,7 @@ def moderator(public_event: Event) -> CustomUser:
     """Return an event-scoped Q&A moderator."""
     user = baker.make(CustomUser, email="mod@example.com", display_name="Morgan Mod")
     user.events.add(public_event)
-    user.staff_events.add(public_event)
+    user.moderated_events.add(public_event)
     return user
 
 

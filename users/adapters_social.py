@@ -23,6 +23,7 @@ from django.shortcuts import redirect
 from django.utils.translation import gettext_lazy as _
 
 from events.models import Event
+from users.discord_rights import sync_discord_rights
 from users.merge import absorb_account
 from users.models import EventAccessGrant, grant_event_access
 from users.pending_access import clear_login_access
@@ -65,13 +66,14 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
     account into an authenticated user):
 
     - ``DISCORD_ADMIN_ROLES``: grants ``is_superuser = True`` and ``is_staff = True``
-    - ``DISCORD_STAFF_ROLES``: grants ``is_staff = True``
     - all others / empty lists: no elevated permissions
 
-    Role application is additive: it only ever promotes. Existing ``is_superuser``/``is_staff``
-    flags are never cleared by Discord roles, so admin/staff granted manually (or by a prior login)
-    are preserved. Subsequent logins of an already-linked Discord account do not re-apply role
-    permissions.
+    This is additive: it only ever promotes. Existing ``is_superuser``/``is_staff`` flags are never
+    cleared by Discord roles, so admin rights granted manually (or by a prior login) are preserved.
+    Subsequent logins of an already-linked Discord account do not re-apply them.
+
+    Rights at one event (volunteer, moderate, edit talks) are different: they follow the roles at
+    every login, as set on the event's admin page. See ``users.discord_rights``.
 
     Required settings::
 
@@ -82,7 +84,6 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
     Optional settings::
 
         DISCORD_ADMIN_ROLES  list[str]  Role names that grant is_superuser + is_staff on signup
-        DISCORD_STAFF_ROLES  list[str]  Role names that grant is_staff only on signup
         DISCORD_API_TIMEOUT  int        Seconds before Discord API calls time out (default 5)
     """
 
@@ -130,6 +131,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
             )
         except _DiscordNotInGuildError:
             logger.warning("Discord login rejected: user not in guild")
+            self._take_back_event_rights(request, sociallogin)
             raise ImmediateHttpResponse(
                 redirect("/accounts/login/?error=not_in_server"),
             ) from None
@@ -142,6 +144,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         matched_names = self._match_allowed_roles(member_role_ids)
         if not matched_names:
             logger.warning("Discord login rejected: no allowed roles")
+            self._take_back_event_rights(request, sociallogin)
             raise ImmediateHttpResponse(redirect("/accounts/login/?error=missing_role"))
 
         logger.info("Discord login authorised", matched_roles=sorted(matched_names))
@@ -172,7 +175,9 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
                 # here may change that owner's account.
                 self._try_merge_accounts(request, sociallogin)
                 return
-            self._add_default_event(cast("CustomUser", sociallogin.user))
+            owner = cast("CustomUser", sociallogin.user)
+            self._add_default_event(owner)
+            sync_discord_rights(owner, matched_names)
             return
 
         # Step 3: new social login, connect to an existing email account if possible. Not when a
@@ -181,6 +186,24 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         if sociallogin.state.get("process") != AuthProcess.CONNECT:
             self._require_verified_email(sociallogin)
             self._connect_to_existing_account(request, sociallogin)
+
+    @staticmethod
+    def _take_back_event_rights(request: HttpRequest, sociallogin: SocialLogin) -> None:
+        """
+        Take back what the Discord roles gave to someone who no longer has any of them.
+
+        Their Discord login is refused, but they can still sign in with an email code, and would
+        moderate or edit talks for as long as the account exists.
+        """
+        if not sociallogin.is_existing:
+            return
+        owner = cast("CustomUser", sociallogin.user)
+        # As in ``pre_social_login``: connecting someone else's Discord account must not change the
+        # account of its owner.
+        is_connecting = sociallogin.state.get("process") == AuthProcess.CONNECT
+        if is_connecting and getattr(request, "user", None) != owner:
+            return
+        sync_discord_rights(owner, set())
 
     @override
     def save_user(
@@ -297,9 +320,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
             return False
         matched = self._matched_roles(sociallogin)
         grants_superuser = current_user.is_superuser or bool(matched & self._admin_roles)
-        grants_staff = (
-            grants_superuser or current_user.is_staff or bool(matched & self._staff_roles)
-        )
+        grants_staff = grants_superuser or current_user.is_staff
         if (orphan_user.is_superuser and not grants_superuser) or (
             orphan_user.is_staff and not grants_staff
         ):
@@ -455,19 +476,19 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
 
     def _grant_role_permissions(self, user: CustomUser, matched_names: set[str]) -> None:
         """
-        Additively grant ``is_superuser`` / ``is_staff`` based on Discord roles.
+        Apply what the Discord roles give: superuser for an admin role, and the event rights.
 
-        Never demotes: permissions already set on the user (whether granted manually or by a
+        Never demotes: admin rights already set on the user (whether granted manually or by a
         previous Discord login) are preserved. Only flips flags from ``False`` to ``True``.
         """
+        sync_discord_rights(user, matched_names)
         grant_superuser = bool(matched_names & self._admin_roles)
-        grant_staff = grant_superuser or bool(matched_names & self._staff_roles)
 
         updated_fields: list[str] = []
         if grant_superuser and not user.is_superuser:
             user.is_superuser = True
             updated_fields.append("is_superuser")
-        if grant_staff and not user.is_staff:
+        if grant_superuser and not user.is_staff:
             user.is_staff = True
             updated_fields.append("is_staff")
 
@@ -518,7 +539,3 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
     @property
     def _admin_roles(self) -> frozenset[str]:
         return frozenset(getattr(settings, "DISCORD_ADMIN_ROLES", []))
-
-    @property
-    def _staff_roles(self) -> frozenset[str]:
-        return frozenset(getattr(settings, "DISCORD_STAFF_ROLES", []))

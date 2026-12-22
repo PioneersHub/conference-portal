@@ -418,9 +418,12 @@ def user_can_join_qa(
     holding a ticket for last year's public archive was enough to post into the Q&A of the
     conference running right now, which is the one place moderator attention is scarcest.
 
-    The event's moderators always may, because they are the ones moderating.
+    The event's team always may: its moderators run the Q&A, and its volunteers and talk editors
+    may have no ticket.
     """
     if is_qa_moderator(user, event):
+        return True
+    if event is not None and event.is_active and event.pk in getattr(user, "team_event_ids", ()):
         return True
     # Registration is open on a public event, so requiring a ticket there would only mean "whoever
     # happened to register through this event", which protects nothing.
@@ -443,22 +446,37 @@ def user_can_rate(user: AbstractBaseUser | AnonymousUser | None, talk: Talk) -> 
     return user_can_join_qa(user, talk.event)
 
 
+def user_can_edit_talk(user: AbstractBaseUser | AnonymousUser | None, talk: Talk) -> bool:
+    """
+    Return whether *user* may change *talk* on the admin site.
+
+    True for a talk editor of its event, and for staff with Django's own permission. ``TalkAdmin``
+    decides again when the page opens; this is for offering the link.
+    """
+    if not getattr(user, "is_active", False):
+        return False
+    if talk.event_id in getattr(user, "edited_event_ids", ()):
+        return True
+    has_perm = getattr(user, "has_perm", None)
+    return bool(getattr(user, "is_staff", False) and has_perm and has_perm("talks.change_talk"))
+
+
 def is_qa_moderator(
     user: AbstractBaseUser | AnonymousUser | None,
     event: Event | None,
 ) -> bool:
     """
-    Return whether *user* moderates *event*: its Q&A, and who chairs its sessions.
+    Return whether *user* moderates the Q&A of *event*.
 
     Superusers moderate every event. Anyone else moderates only the events listed in their
-    ``staff_events``, so a person can be staff at one conference and a plain attendee at another.
+    ``moderated_events``, so a person can moderate one conference and be an attendee at another.
     Staff status (``is_staff``) plays no part: it opens the admin site, which is a different thing
     from running one event, and treating it as moderation everywhere is what made volunteers a
     property of the account instead of the event.
 
     *event* is required so that no caller can forget to scope the check. Pass ``None`` only where
     there truly is no event in play: the answer is then about site-wide moderators alone, and
-    per-event staff get ``False``.
+    everyone else gets ``False``.
 
     Lives here rather than in ``talks.views_qa`` so the access predicates above can use it without
     importing from the view layer. ``views_qa.is_moderator`` is the same check and stays as the name
@@ -470,9 +488,9 @@ def is_qa_moderator(
         return True
     if event is None:
         return False
-    # ``staff_event_ids`` only exists on CustomUser. Anything else (an alternative auth backend, a
-    # test double) is simply not event staff.
-    return event.pk in getattr(user, "staff_event_ids", ())
+    # ``moderated_event_ids`` only exists on CustomUser. Anything else (an alternative auth backend,
+    # a test double) simply moderates nothing.
+    return event.pk in getattr(user, "moderated_event_ids", ())
 
 
 def can_answer_officially(
@@ -572,16 +590,13 @@ class TalkQuerySet(models.QuerySet["Talk"]):  # type: ignore[call-arg]
 
         visible = Q(event__visibility__in=PUBLICLY_LISTED_VISIBILITIES)
         if user is not None and user.is_authenticated:
-            # ``events`` only exists on CustomUser. Degrade to the public set for anything else
-            # (an alternative auth backend, a test double) instead of raising.
-            member_events = getattr(user, "events", None)
-            if member_events is not None:
-                visible |= Q(event__in=member_events.all())
-            # Staff of a hidden event moderate its Q&A, so they need its talks even without a
-            # membership. ``visible_events`` offers them the event, and this has to agree.
-            staff_events = getattr(user, "staff_events", None)
-            if staff_events is not None:
-                visible |= Q(event__in=staff_events.all())
+            # Includes the events they have a right at: a moderator of a hidden event needs its
+            # talks even without a membership. ``visible_events`` offers the same events. Only
+            # CustomUser has the method; anything else (an alternative auth backend, a test double)
+            # gets the public set instead of an error.
+            own_events_q = getattr(user, "own_events_q", None)
+            if own_events_q is not None:
+                visible |= own_events_q("event")
 
         return self.filter(visible, event__is_active=True).exclude(hide=True)
 

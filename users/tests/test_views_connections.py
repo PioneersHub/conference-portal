@@ -866,7 +866,7 @@ class TestConfirmAddEmailView:
         access = PendingAccess(
             event_id=event.pk,
             source=EventAccessGrant.Source.TICKET,
-            ticket=TicketDetails(name="Ada Lovelace", ticket_id="T-1", moderates=True),
+            ticket=TicketDetails(name="Ada Lovelace", ticket_id="T-1", volunteers=True),
         )
         client.force_login(discord_user)
         expires = timezone.now() + timedelta(minutes=5)

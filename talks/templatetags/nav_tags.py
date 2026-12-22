@@ -82,7 +82,7 @@ def build_nav_items(request: HttpRequest, *, has_public_event: bool) -> list[Nav
     view_name = _current_view_name(request)
     saved_only = request.GET.get("saved") == "1"
     authenticated = request.user.is_authenticated
-    is_volunteer = bool(getattr(request.user, "moderates_any_event", False))
+    is_volunteer = bool(getattr(request.user, "volunteers_at_any_event", False))
 
     items: list[NavItem] = []
     if not is_volunteer:

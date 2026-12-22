@@ -833,7 +833,7 @@ class QuestionUpdateView(
 # Moderator views
 def is_moderator(user: AbstractBaseUser | AnonymousUser, event: Event | None) -> bool:
     """
-    Check if the user moderates *event*: a superuser, or staff for that event.
+    Check if the user moderates *event*: a superuser, or a moderator of that event.
 
     Delegates to ``talks.models.is_qa_moderator``, which is the same rule spelled where the access
     predicates can reach it without importing the view layer.
@@ -845,8 +845,8 @@ def moderates_any_event(user: AbstractBaseUser | AnonymousUser) -> bool:
     """
     Check if the user moderates at least one event.
 
-    For the places that have no event to ask about yet, like opening the chair grid. Anything that
-    acts on a talk or a question must ask ``is_moderator`` about that event instead.
+    For the places that have no event to ask about yet. Anything that acts on a talk or a question
+    must ask ``is_moderator`` about that event instead.
     """
     return bool(getattr(user, "moderates_any_event", False))
 
@@ -864,7 +864,7 @@ def _moderate_question(
         raise PermissionDenied
     question = _get_accessible_question(request.user, question_id)
     if not is_moderator(request.user, question.talk.event):
-        # Staff for another event. A 404, the same answer as for an id that does not exist:
+        # A moderator of another event. A 404, the same answer as for an id that does not exist:
         # a 403 here would confirm a held question to someone who is not shown it.
         raise Http404
     getattr(question, action)()

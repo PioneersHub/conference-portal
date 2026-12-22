@@ -9,13 +9,14 @@ from django.contrib.admin import AdminSite
 from django.urls import reverse
 from model_bakery import baker
 
-from events.admin import EventAdmin, EventAdminForm
-from events.models import DEFAULT_THEME_COLOR, Event
+from events.admin import DiscordRoleRightsForm, EventAdmin, EventAdminForm
+from events.models import DEFAULT_THEME_COLOR, DiscordRoleRights, Event
 from users.models import CustomUser
 
 
 if TYPE_CHECKING:
     from django.test.client import Client
+    from pytest_django import Settings
 
 
 @pytest.fixture
@@ -208,6 +209,8 @@ class TestEventAdmin:
                 "show_rating_summary": "on",
                 "users": [str(keep.pk), str(add.pk)],
                 # The event and staffing inlines, submitted unchanged.
+                "discord_role_rights-TOTAL_FORMS": "0",
+                "discord_role_rights-INITIAL_FORMS": "0",
                 "announcements-TOTAL_FORMS": "0",
                 "announcements-INITIAL_FORMS": "0",
                 "social_card_templates-TOTAL_FORMS": "0",
@@ -224,3 +227,66 @@ class TestEventAdmin:
         assert response.status_code == HTTPStatus.FOUND
         assert set(event.users.values_list("pk", flat=True)) == {keep.pk, add.pk}
         assert drop.events.filter(pk=event.pk).count() == 0
+
+
+@pytest.mark.django_db
+class TestDiscordRoleRights:
+    """The table that says what each Discord role may do at the event."""
+
+    @pytest.fixture(autouse=True)
+    def _roles(self, settings: Settings) -> None:
+        settings.DISCORD_ROLES = {"video": "1", "moderator": "2", "everyone": "3"}
+        settings.DISCORD_ALLOWED_ROLES = ["video", "moderator", "typo"]
+
+    @staticmethod
+    def _offered(form: DiscordRoleRightsForm) -> list[str]:
+        return [value for value, _label in form.fields["role"].choices]  # type: ignore[attr-defined]
+
+    def test_offers_the_roles_that_can_sign_in(self) -> None:
+        """A role nobody can sign in with, or one without an id, would have no effect."""
+        assert self._offered(DiscordRoleRightsForm()) == ["", "moderator", "video"]
+
+    def test_keeps_a_role_that_is_no_longer_configured(self) -> None:
+        """Saving the event must not fail because of a row from an earlier configuration."""
+        row = baker.make(DiscordRoleRights, role="retired", moderate=True)
+
+        assert "retired" in self._offered(DiscordRoleRightsForm(instance=row))
+
+    def test_a_role_may_mean_something_else_at_each_event(self) -> None:
+        """One row per role and event."""
+        first, second = baker.make(Event, slug="a"), baker.make(Event, slug="b")
+        DiscordRoleRights.objects.create(event=first, role="video", edit_talks=True)
+        DiscordRoleRights.objects.create(event=second, role="video", moderate=True)
+
+        assert DiscordRoleRights.objects.get(event=first).rights() == {"edit_talks"}
+        assert DiscordRoleRights.objects.get(event=second).rights() == {"moderate"}
+
+    def test_the_event_page_saves_the_table(self, client: Client, superuser: CustomUser) -> None:
+        """An administrator fills it in on the event's own page."""
+        event = baker.make(Event, name="Conf", slug="conf", year=2026, validation_api_url="")
+        client.force_login(superuser)
+        url = reverse("admin:events_event_change", args=[event.pk])
+        page = client.get(url)
+        data: dict[str, object] = {
+            f"{item.formset.prefix}-{name}": "0"
+            for item in page.context["inline_admin_formsets"]
+            for name in ("TOTAL_FORMS", "INITIAL_FORMS")
+        }
+        data |= {
+            "name": event.name,
+            "slug": event.slug,
+            "year": event.year,
+            "is_active": "on",
+            "visibility": Event.Visibility.HIDDEN,
+            "qa_mode": Event.QAMode.OPEN,
+            "theme_color": DEFAULT_THEME_COLOR,
+            "discord_role_rights-TOTAL_FORMS": "1",
+            "discord_role_rights-0-role": "video",
+            "discord_role_rights-0-edit_talks": "on",
+        }
+
+        response = client.post(url, data)
+
+        assert response.status_code == HTTPStatus.FOUND, response.context["errors"]
+        row = DiscordRoleRights.objects.get(event=event)
+        assert (row.role, row.rights()) == ("video", {"edit_talks"})

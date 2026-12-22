@@ -21,6 +21,8 @@ erDiagram
     Event ||--o{ Ticket : "sold for"
     Event ||--o{ PendingPretalxChange : "tracks"
     Event }o--o{ CustomUser : "membership"
+    Event ||--o{ DiscordRoleRights : "maps roles by"
+    CustomUser ||--o{ DiscordRightGrant : "got from Discord"
 
     Room ||--o{ Talk : "hosts"
     Room ||--o{ Streaming : "streams"
@@ -97,6 +99,11 @@ Key fields:
 Relationships: reverse `talks`, `rooms`, `tickets`, `pending_pretalx_changes`,
 `social_card_templates`, `announcements`, `open_space_sessions`, and `users` (many-to-many with
 `CustomUser`).
+
+### DiscordRoleRights
+
+What one Discord role may do at one event: `role` is a name from `DISCORD_ROLES`, and `volunteer`,
+`moderate`, and `edit_talks` are the rights. Edited on the event's page in the admin.
 
 ### SocialCardTemplate
 
@@ -263,7 +270,7 @@ Key fields: `talk` (`on_delete=CASCADE`), `content` (max 2000 characters), `user
 `answered()`. The `display_name` property obfuscates the author's email for the public author line.
 
 The `status` is driven by **moderators**: superusers, and users who have the event in their
-`staff_events`. On the Q&A page they approve, reject, or mark a question answered, which calls
+`moderated_events`. On the Q&A page they approve, reject, or mark a question answered, which calls
 `approve()`, `reject()`, or `mark_as_answered()` to flip `status`. This is how a question becomes
 "answered" in normal use, not the [`Answer`](#answer) model below.
 
@@ -482,10 +489,10 @@ Key fields:
 - `email` - unique, normalized to lowercase, used as `USERNAME_FIELD`.
 - `display_name` - optional public name shown when asking questions; validated.
 - `events` - many-to-many with `Event`, listing the events the user may access.
-- `staff_events` - many-to-many with `Event`, listing the events where the user is staff: a Q&A
-    moderator and a volunteer. `is_staff` plays no part in this, it only opens the admin site. It is
-    a separate relation, not a role on a `through` model for `events`, because a `through` model
-    disables the admin's `filter_horizontal` widget.
+- `staff_events`, `moderated_events`, `edited_events` - many-to-many with `Event`, listing the
+    events where the user is a volunteer, moderates the Q&A, or edits the talks. `is_staff` plays no
+    part in this. They are separate relations, not a role on a `through` model for `events`, because
+    a `through` model disables the admin's `filter_horizontal` widget.
 
 `save()` enforces the password rule (superusers must have one, regular users must not).
 `label(obfuscate=...)` returns the best human-readable name (display name, then full name, then
@@ -500,6 +507,12 @@ that event. The login flow creates it from the ticket id that the validation API
 
 Key fields: `user` (`on_delete=CASCADE`), `event` (`on_delete=CASCADE`), `ticket_id`, `created_at`.
 The `unique_ticket_per_event` constraint keeps each ticket id unique within an event.
+
+### DiscordRightGrant
+
+Records a right that came from a Discord role (`user`, `event`, `right`, `created_at`). With it a
+right goes away once the role is gone, while one given by hand stays. See
+[Rights from Discord roles](../getting-started/authentication.md#rights-from-discord-roles).
 
 ### EventAccessGrant
 

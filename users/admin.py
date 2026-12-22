@@ -5,14 +5,16 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from allauth.account.models import EmailAddress
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef, Prefetch
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import URLPattern, path, reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from events.models import Event
 from utils.admin import LIST_AND_FORM
 
 from .emails import promote_primary_email
@@ -22,7 +24,7 @@ from .forms import (
     StaffUserCreationForm,
     SuperUserCreationForm,
 )
-from .models import CustomUser, EventAccessGrant, Ticket
+from .models import RIGHT_RELATIONS, CustomUser, EventAccessGrant, EventRight, Ticket
 
 
 if TYPE_CHECKING:
@@ -147,8 +149,8 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         "full_name",
         "ticket_ids",
         "event_names",
+        "event_rights",
         "is_active",
-        "is_staff",
         "is_superuser",
         "email_verified",
         "last_login_display",
@@ -157,8 +159,9 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
 
     list_filter = (
         EmailVerificationListFilter,
-        "is_staff",
         ("staff_events", admin.RelatedOnlyFieldListFilter),
+        ("moderated_events", admin.RelatedOnlyFieldListFilter),
+        ("edited_events", admin.RelatedOnlyFieldListFilter),
         "is_superuser",
         "is_active",
         "groups",
@@ -179,27 +182,32 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         (
             _("Events"),
             {
-                "fields": ("events", "staff_events"),
+                "fields": ("events", *RIGHT_RELATIONS.values()),
                 "description": _(
-                    "Events this user has access to, and the ones where they are staff. To make "
-                    'someone staff for an event, add it to "Staff for events". "Staff status" '
-                    "only opens the admin site.",
+                    "Events this user has access to, and what they may do there beyond attending. "
+                    "Discord roles can set the last three too: see the event's own page.",
                 ),
             },
         ),
         (
             _("Permissions"),
             {
-                "fields": (
-                    "is_active",
-                    "is_staff",
-                    "is_superuser",
-                    "groups",
-                    "user_permissions",
-                ),
+                "fields": ("is_active", "is_superuser"),
                 "description": _(
-                    "Only superusers and staff members can log in to the admin site. "
-                    "Normal users login through the passwordless authentication.",
+                    "A superuser may do everything, at every event. Volunteers, moderators and "
+                    "talk editors do not need it.",
+                ),
+            },
+        ),
+        (
+            _("Other access to the admin site"),
+            {
+                "classes": ("collapse",),
+                "fields": ("is_staff", "groups", "user_permissions"),
+                "description": _(
+                    "Rarely needed. Staff status only opens the admin site, which stays empty "
+                    "without a group or permissions, and those count for every event. Someone "
+                    "without a password signs in on the normal site first.",
                 ),
             },
         ),
@@ -284,17 +292,23 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
             None,
             {
                 "classes": ("wide",),
-                "fields": ("email", "first_name", "last_name", "is_active", "staff_events"),
+                "fields": (
+                    "email",
+                    "first_name",
+                    "last_name",
+                    "is_active",
+                    *RIGHT_RELATIONS.values(),
+                ),
                 "description": _(
-                    "Creating event staff (Q&A moderator or volunteer of the chosen events) with "
-                    "passwordless authentication. Event staff are not superusers.",
+                    "Creating a team member (volunteer, Q&A moderator or talk editor of the chosen "
+                    "events) with passwordless authentication. Team members are not superusers.",
                 ),
             },
         ),
     )
 
     readonly_fields = ("date_joined", "last_login")
-    filter_horizontal = ("events", "staff_events")
+    filter_horizontal = ("events", *RIGHT_RELATIONS.values())
     inlines = (EmailAddressInline, TicketInline, EventAccessGrantInline)
     list_per_page = 25
 
@@ -370,6 +384,9 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
 
     def select_user_type(self, request: HttpRequest) -> HttpResponse:
         """Display user type selection page."""
+        # ``admin_view`` lets in anyone who may open the admin, talk editors included.
+        if not self.has_add_permission(request):
+            raise PermissionDenied
         context = self.admin_site.each_context(request)
         context["title"] = _("Select user type")
         context["superuser_url"] = f"{reverse('admin:users_customuser_add')}?user_type=super"
@@ -405,6 +422,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
             "emailaddress_set",
             "groups",
             "events",
+            *RIGHT_RELATIONS.values(),
             Prefetch(
                 "tickets",
                 queryset=Ticket.objects.select_related("event").order_by("ticket_id"),
@@ -431,6 +449,19 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         """
         names = sorted(e.name for e in obj.events.all())
         return ", ".join(names) if names else "-"
+
+    @admin.display(description=_("Team"))
+    def event_rights(self, obj: CustomUser) -> str:
+        """
+        Display what the user may do at which event, from the prefetched relations.
+
+        Being staff used to show as "Staff status", which has nothing to do with it.
+        """
+        by_event: dict[str, list[str]] = {}
+        for right, relation in RIGHT_RELATIONS.items():
+            for event in getattr(obj, relation).all():
+                by_event.setdefault(event.name, []).append(str(EventRight(right).label))
+        return "; ".join(f"{name}: {', '.join(by_event[name])}" for name in sorted(by_event)) or "-"
 
     @admin.display(boolean=True, description=_("Email Verified"))
     def email_verified(self, obj: CustomUser) -> bool:
@@ -556,20 +587,21 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         change: bool,  # noqa: FBT001
     ) -> None:
         """
-        Make every staff event one of the user's events too.
+        Make every event the user has rights at one of the user's events too.
 
-        Being staff for an event only helps if the user can open it. A hidden event lists its talks
-        to members only, so staff without membership would moderate a Q&A they cannot reach. Adding
-        the membership here means the admin picks the event once, not in two widgets.
+        A right at an event only helps if the user can open it. A hidden event lists its talks to
+        members only, so a moderator without membership would moderate a Q&A they cannot reach.
+        Adding the membership here means the admin picks the event once, not in two widgets.
         """
         super().save_related(request, form, formsets, change)
         user: CustomUser = form.instance
-        missing = user.staff_events.exclude(pk__in=user.events.values("pk"))
+        team = Q(staff_users=user) | Q(moderators=user) | Q(talk_editors=user)
+        missing = Event.objects.filter(team).exclude(users=user).distinct()
         if missing:
             user.events.add(*missing)
             messages.info(
                 request,
-                _("Added to the user's events, because staff need access: %(events)s.")
+                _("Added to the user's events, because the team needs access: %(events)s.")
                 % {"events": ", ".join(sorted(event.name for event in missing))},
             )
 

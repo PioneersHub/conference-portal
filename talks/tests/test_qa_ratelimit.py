@@ -213,7 +213,7 @@ class TestQuestionRateLimit:
         settings.QA_QUESTION_RATE_LIMIT_PER_TALK = 1
         moderator = baker.make(CustomUser, email="mod@example.com")
         moderator.events.add(talk.event)
-        moderator.staff_events.add(talk.event)
+        moderator.moderated_events.add(talk.event)
         client.force_login(moderator)
 
         _ask(client, talk, "First")

@@ -147,6 +147,19 @@ class TestCustomUserAdminDisplayMethods:
         user = baker.make(CustomUser, first_name="", last_name="")
         assert admin.full_name(user) == "-"
 
+    def test_event_rights(self) -> None:
+        """The list says what someone may do where, which "Staff status" never did."""
+        admin = CustomUserAdmin(CustomUser, site)
+        user = baker.make(CustomUser, email="team@example.com")
+        assert admin.event_rights(user) == "-"
+        first, second = baker.make(Event, name="A Conf"), baker.make(Event, name="B Conf")
+        user.staff_events.add(first, second)
+        user.moderated_events.add(first)
+
+        assert admin.event_rights(user) == (
+            "A Conf: Volunteer, Moderate the Q&A; B Conf: Volunteer"
+        )
+
     def test_ticket_ids(self) -> None:
         """Return a comma-separated list of ticket IDs for the user."""
         admin = CustomUserAdmin(CustomUser, site)

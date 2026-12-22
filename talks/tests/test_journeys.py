@@ -115,7 +115,7 @@ class TestAttendeeAndOrganizerJourneys:
         speaker_user = baker.make(CustomUser, email="speaker-j@example.com")
         for u in (asker, peer, moderator, speaker_user):
             u.events.add(event)
-        moderator.staff_events.add(event)
+        moderator.moderated_events.add(event)
         speaker = Speaker.objects.create(name="Grace Speaker", user=speaker_user)
         talk.speakers.add(speaker)
 

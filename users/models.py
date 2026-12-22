@@ -7,7 +7,8 @@ This module provides:
 - InvalidEmailError: Exception for email validation errors
 """
 
-from functools import cached_property
+from functools import cached_property, reduce
+from operator import or_
 from typing import TYPE_CHECKING, Any, ClassVar, TypedDict, Unpack, cast
 
 from allauth.account.models import EmailAddress
@@ -215,11 +216,31 @@ class CustomUser(AbstractUser):
         _EVENT_MODEL,
         related_name="staff_users",
         blank=True,
-        verbose_name=_("staff for events"),
+        verbose_name=_("volunteer at"),
         help_text=_(
-            "Events where this user moderates the Q&A and can chair sessions, while staying a "
-            "regular attendee everywhere else. Staff status alone does not do this. Only "
-            "superusers do not need it.",
+            "Events where this user can take duties, sees the staffing pages and updates how full "
+            "a room is.",
+        ),
+    )
+    # Apart from ``staff_events``: many volunteers only keep time or work at the reception, and not
+    # everyone who moderates takes duties.
+    moderated_events: models.ManyToManyField[Event, Event] = models.ManyToManyField(
+        _EVENT_MODEL,
+        related_name="moderators",
+        blank=True,
+        verbose_name=_("moderates the Q&A of"),
+        help_text=_(
+            "Events where this user approves and rejects questions and sees rating summaries.",
+        ),
+    )
+    edited_events: models.ManyToManyField[Event, Event] = models.ManyToManyField(
+        _EVENT_MODEL,
+        related_name="talk_editors",
+        blank=True,
+        verbose_name=_("edits the talks of"),
+        help_text=_(
+            "Events whose talks this user can edit in the admin site, video links included. They "
+            "see nothing else there.",
         ),
     )
 
@@ -286,15 +307,51 @@ class CustomUser(AbstractUser):
         """
         return frozenset(self.staff_events.filter(is_active=True).values_list("pk", flat=True))
 
-    @property
-    def moderates_any_event(self) -> bool:
-        """
-        Return whether this user moderates at least one event.
+    @cached_property
+    def moderated_event_ids(self) -> frozenset[int]:
+        """Return the ids of the active events this user moderates, cached like the staff ones."""
+        return frozenset(self.moderated_events.filter(is_active=True).values_list("pk", flat=True))
 
-        Decides whether the moderator-only pages (the chair grid) are offered at all. Which events
-        those pages then show is a separate, per-event question.
+    @cached_property
+    def edited_event_ids(self) -> frozenset[int]:
+        """Return the ids of the active events whose talks this user edits, cached as well."""
+        return frozenset(self.edited_events.filter(is_active=True).values_list("pk", flat=True))
+
+    @property
+    def team_event_ids(self) -> frozenset[int]:
+        """Return the ids of the active events where this user has any right beyond attending."""
+        return self.staff_event_ids | self.moderated_event_ids | self.edited_event_ids
+
+    def own_events_q(self, field: str = "pk") -> models.Q:
+        """
+        Match the events this user attends or has a right at, through *field* of the queried model.
+
+        Someone with a right but no ticket still has to open the event, hidden or not. Every place
+        that asks "which events are theirs" uses this, so that those places agree.
+        """
+        relations = (self.events, *(getattr(self, name) for name in RIGHT_RELATIONS.values()))
+        matches = [models.Q(**{f"{field}__in": relation.values("pk")}) for relation in relations]
+        return reduce(or_, matches)
+
+    def forget_event_rights(self) -> None:
+        """Drop the cached ids above, after changing the relations behind them."""
+        for name in ("staff_event_ids", "moderated_event_ids", "edited_event_ids"):
+            self.__dict__.pop(name, None)
+
+    @property
+    def volunteers_at_any_event(self) -> bool:
+        """
+        Return whether this user is a volunteer of at least one event.
+
+        Decides whether the staffing pages are offered at all. Which events those pages then show is
+        a separate, per-event question.
         """
         return self.is_superuser or bool(self.staff_event_ids)
+
+    @property
+    def moderates_any_event(self) -> bool:
+        """Return whether this user moderates the Q&A of at least one event."""
+        return self.is_superuser or bool(self.moderated_event_ids)
 
     def visible_events(self) -> models.QuerySet[Event]:
         """
@@ -309,9 +366,7 @@ class CustomUser(AbstractUser):
             base = event_model.objects.all()
         else:
             base = event_model.objects.filter(
-                models.Q(pk__in=self.events.values("pk"))
-                | models.Q(pk__in=self.staff_events.values("pk"))
-                | models.Q(visibility__in=PUBLICLY_LISTED_VISIBILITIES),
+                self.own_events_q() | models.Q(visibility__in=PUBLICLY_LISTED_VISIBILITIES),
             )
         return base.filter(is_active=True).order_by("name")
 
@@ -337,6 +392,56 @@ class CustomUser(AbstractUser):
             if update_fields:
                 kwargs["update_fields"] = {*update_fields, "password"}
         super().save(*args, **kwargs)
+
+
+class EventRight(models.TextChoices):
+    """What someone can be allowed to do at one event, beyond attending it."""
+
+    VOLUNTEER = "volunteer", _("Volunteer")
+    MODERATE = "moderate", _("Moderate the Q&A")
+    EDIT_TALKS = "edit_talks", _("Edit talks")
+
+
+# The relation of ``CustomUser`` that holds the events each right counts for.
+RIGHT_RELATIONS: dict[str, str] = {
+    EventRight.VOLUNTEER: "staff_events",
+    EventRight.MODERATE: "moderated_events",
+    EventRight.EDIT_TALKS: "edited_events",
+}
+
+
+class DiscordRightGrant(models.Model):
+    """
+    Remembers that someone's Discord roles offer a right, and whether that is how they got it.
+
+    With it a right goes away once the Discord role is gone, while one they had before stays. It
+    also keeps a right an administrator took away from coming back with the next Discord login.
+    """
+
+    user = models.ForeignKey(
+        "users.CustomUser", on_delete=models.CASCADE, related_name="discord_right_grants"
+    )
+    event = models.ForeignKey(
+        _EVENT_MODEL, on_delete=models.CASCADE, related_name="discord_right_grants"
+    )
+    right = models.CharField(max_length=20, choices=EventRight.choices)
+    # False when they had the right already, by hand or from the ticket. The role is then recorded
+    # only so that it does not bring the right back after an administrator took it away.
+    was_given = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Metadata for the DiscordRightGrant model."""
+
+        constraints: ClassVar[list[models.UniqueConstraint]] = [
+            models.UniqueConstraint(
+                fields=["user", "event", "right"], name="unique_discord_right_grant"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return who got which right where."""
+        return f"{self.user} @ {self.event}: {self.right}"
 
 
 class EventAccessGrant(models.Model):

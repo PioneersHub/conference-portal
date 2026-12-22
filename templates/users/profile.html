@@ -56,7 +56,7 @@
       Volunteers reach the staffing pages from the header, or on a phone from their own Staffing
       tab in the bottom bar. This card is a second way in, with a line on what the pages are for.
     {% endcomment %}
-    {% if user.moderates_any_event %}
+    {% if user.volunteers_at_any_event %}
       <div class="section-gap mt-8 pt-6 border-strong">
         <h2 class="text-lg font-semibold mb-2">{% trans "Staffing" %}</h2>
         <p class="text-sm text-subtle mb-2">{% trans "See your duties, ask for open spots, and tell the organizers when you can help." %}</p>

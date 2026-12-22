@@ -511,7 +511,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
             # volunteer of one conference staff of every such event. Staff rights stay per event:
             # granted by that event's own API, or by an administrator.
             logger.info("Successfully validated email", email=email_hash)
-            return details if own_api else replace(details, moderates=False)
+            return details if own_api else replace(details, volunteers=False, moderates=False)
         logger.warning("Email validation failed", email=email_hash)
         return None
 

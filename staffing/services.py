@@ -421,7 +421,7 @@ def _warnings(user: CustomUser, duty: Duty, role: StaffRole) -> str | None:
 def assign_refusal(target: CustomUser, duty: Duty, role: StaffRole) -> str | None:
     """Return why *target* cannot be given *role* in *duty*, or None when they can."""
     if not is_volunteer_for(target, duty.event):
-        if not target.moderates_any_event:
+        if not target.volunteers_at_any_event:
             # Never offered by the picker, so naming them is a forged request.
             raise PermissionDenied
         # Staff for a different event. The cross-event grid lets an administrator get here with

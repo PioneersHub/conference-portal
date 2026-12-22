@@ -93,14 +93,14 @@ The moderator role is decided per event (`is_moderator(user, event)`). A user mo
 one of two ways:
 
 - The user is a superuser. A superuser moderates every event.
-- The event is in the user's `staff_events`. This user moderates only the listed events, and is a
-    regular attendee at every other event.
+- The event is in the user's `moderated_events`. This user moderates only the listed events, and is
+    a regular attendee at every other event.
 
-Staff status (`is_staff`) does not make anyone a moderator. It opens the admin site, which is a
-separate permission.
+Neither staff status (`is_staff`) nor being a volunteer makes anyone a moderator. Those are separate
+rights.
 
-See [Staff for one event](../getting-started/authentication.md#staff-for-one-event) for how to set
-the second option in the admin.
+See [Rights at one event](../getting-started/authentication.md#rights-at-one-event) for how to set
+the second option, by hand or through a Discord role.
 
 Moderators see a banner explaining their elevated view and get inline action buttons on each
 question:

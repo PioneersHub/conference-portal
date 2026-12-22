@@ -30,7 +30,13 @@ from talks.models_open_spaces import OpenSpaceSession
 from talks.models_pretalx import PendingPretalxChange
 from talks.models_qa import Answer, Question, QuestionVote
 from talks.models_rating import Rating, SavedTalk, TalkNote
-from users.models import EventAccessGrant, Ticket, grant_event_access
+from users.models import (
+    RIGHT_RELATIONS,
+    DiscordRightGrant,
+    EventAccessGrant,
+    Ticket,
+    grant_event_access,
+)
 
 
 if TYPE_CHECKING:
@@ -67,6 +73,8 @@ _OWNED_ROWS: tuple[tuple[type[Model], str, tuple[tuple[str, ...], ...]], ...] = 
     (VolunteerProfile, "user", (("event",),)),
     # What they were told about their duties. The kept account hears about the duties it gains.
     (DutyNotice, "user", (("event",),)),
+    # Which of the rights at an event came from Discord, so they still go when the role goes.
+    (DiscordRightGrant, "user", (("event", "right"),)),
     # A Discord role can make the orphan staff, so it may have reviewed imports and edited data in
     # the admin. Keep that history pointing at a real person instead of losing it.
     (PendingPretalxChange, "applied_by", ()),
@@ -91,6 +99,8 @@ HANDLED_ELSEWHERE: frozenset[tuple[str, str]] = frozenset(
         ("users.EventAccessGrant", "user"),
         (_USER_MODEL_LABEL, "events"),
         (_USER_MODEL_LABEL, "staff_events"),
+        (_USER_MODEL_LABEL, "moderated_events"),
+        (_USER_MODEL_LABEL, "edited_events"),
         # The Discord login itself is moved by the social adapter.
         ("socialaccount.SocialAccount", "user"),
         # Below, in this module.
@@ -138,8 +148,14 @@ def absorb_account(orphan: CustomUser, target: CustomUser) -> None:
         # registration or the other way round.
         for event in orphan.events.all():
             grant_event_access(target, event, EventAccessGrant.Source.TRANSFER)
-        # Per-event staff roles move too, or merging would silently demote a moderator.
-        target.staff_events.add(*orphan.staff_events.all())
+        # The rights at each event move too, or merging would silently demote a moderator.
+        for right, relation in RIGHT_RELATIONS.items():
+            held = getattr(target, relation)
+            # What the target had already does not hang on the orphan's Discord roles.
+            DiscordRightGrant.objects.filter(user=orphan, right=right, event__in=held.all()).update(
+                was_given=False
+            )
+            held.add(*getattr(orphan, relation).all())
         _fill_blank_profile(orphan, target)
         # Tickets, ratings, Q&A, staffing, verified emails, groups and permissions would cascade
         # away with the orphan.

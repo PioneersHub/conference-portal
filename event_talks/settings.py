@@ -540,7 +540,6 @@ DISCORD_GUILD_ID = env("DISCORD_GUILD_ID", default="")
 DISCORD_ROLES = env.json("DISCORD_ROLES", default={})  # type: ignore[no-untyped-call]
 DISCORD_ALLOWED_ROLES = _trimmed(env.list("DISCORD_ALLOWED_ROLES", default=[]))
 DISCORD_ADMIN_ROLES = _trimmed(env.list("DISCORD_ADMIN_ROLES", default=[]))
-DISCORD_STAFF_ROLES = _trimmed(env.list("DISCORD_STAFF_ROLES", default=[]))
 
 
 # --------------------------------------------------------------------------------------------------

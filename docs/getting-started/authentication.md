@@ -80,12 +80,12 @@ When the API answers `valid`, the app applies the returned fields once the login
     The app never overwrites a name that the user set on their profile.
 - Ticket id creates a `Ticket` record for the event. If another account already holds that ticket
     id, the app logs a warning and leaves the existing record untouched.
-- If `is_organizer` or `is_volunteer` is `true`, the app adds the event to `user.staff_events`. The
-    app trusts these staff flags only from the event's own `validation_api_url`, never from
-    `EMAIL_VALIDATION_API_URL_FALLBACK`.
+- If `is_organizer` or `is_volunteer` is `true`, the user becomes a volunteer of the event. With
+    `is_organizer` the user also moderates its Q&A. The app trusts these flags only from the event's
+    own `validation_api_url`, never from `EMAIL_VALIDATION_API_URL_FALLBACK`.
 
-The app never removes `staff_events` automatically because administrators also edit that field by
-hand. Older APIs that ignore `include` return `valid` alone and copy no extra fields.
+A later ticket check never takes these rights away, because administrators also give them by hand.
+Older APIs that ignore `include` return `valid` alone and copy no extra fields.
 
 ### Code lifetime and rate limits
 
@@ -126,10 +126,35 @@ During Discord login, the adapter fetches the member's guild roles via
 | `DISCORD_ROLES`         | JSON map from role name to Discord role ID.                                |
 | `DISCORD_ALLOWED_ROLES` | Member must hold at least one listed role to sign in. Empty allows no one. |
 | `DISCORD_ADMIN_ROLES`   | Holding a listed role grants `is_superuser` and `is_staff`.                |
-| `DISCORD_STAFF_ROLES`   | Holding a listed role grants `is_staff` (Django Admin access only).        |
 
-Discord role grants are additive: the adapter promotes flags from `False` to `True` on signup,
-connect, and merge, and never strips permissions granted manually.
+Admin roles are additive: the adapter promotes flags from `False` to `True` on signup, connect, and
+merge, and never strips permissions granted manually.
+
+### Rights from Discord roles
+
+What a role may do is set per event, because teams differ from one conference to the next:
+
+1. Open the event in Django Admin.
+2. In Rights of Discord roles, add a row for each role and tick what it may do: volunteer, moderate
+    the Q&A, or edit talks.
+3. Save the event.
+
+For example, `session_chair` and `moderator` moderate the Q&A, `volunteer` only volunteers, and
+`video` and `program` edit talks. The list offers the roles that are in both `DISCORD_ROLES` and
+`DISCORD_ALLOWED_ROLES`.
+
+The rights apply each time someone signs in with Discord, at active events only:
+
+- A new role, or a new tick in the table, gives the right and access to the event.
+- A lost role, or a removed tick, takes the right away again. Access to the event stays.
+- A right given by hand or by a ticket is never taken away.
+- A right that an administrator removed from a user does not come back while the role stays the
+    same.
+- Removing the Discord account from the profile takes away the rights that came from Discord.
+
+The app hears about a changed role only when the person signs in with Discord. Someone who is signed
+in, or who signs in with an email code, keeps the old rights until then. To act at once, for example
+when someone leaves the team, remove the right in the user's record.
 
 ### Link and merge accounts
 
@@ -171,26 +196,35 @@ Argon2 (`PASSWORD_HASHERS`).
 The Django Admin user creation form offers three account types:
 
 - Regular user: attendee with no password and no admin access.
-- Staff user: event moderator and volunteer with events in `staff_events`, no password, and no admin
-    site flag.
+- Team member: volunteer, Q&A moderator, or talk editor of some events, with no password.
 - Superuser: organizer with a password, `is_superuser`, and `is_staff`.
 
-### Staff for one event
+### Rights at one event
 
-Staff rights are scoped per event. Django's `is_staff` flag opens only the admin site and does not
-grant Q&A moderation or volunteer access.
+Each right counts for single events. At every other event the person is a regular attendee.
 
-Follow these steps to make a user staff for one event:
+| Right            | Field              | What it allows                                                     |
+| ---------------- | ------------------ | ------------------------------------------------------------------ |
+| Volunteer        | `staff_events`     | Take duties on `/staffing/`, and update room capacity.             |
+| Moderate the Q&A | `moderated_events` | Approve, reject, and answer questions, and see rating summaries.   |
+| Edit talks       | `edited_events`    | Change the event's talks in the admin, for example the video link. |
+
+A user can have any mix of them. They come from a [Discord role](#rights-from-discord-roles), from
+the ticket, or from an administrator:
 
 1. Open the user record in Django Admin.
-2. Under Events, add the event to Staff for events (`staff_events`).
+2. In the Events section, add the event to each right the user needs.
 3. Save the user.
 
-The admin adds the event to `user.events` as well so the user can open the event they moderate. That
-user can now moderate Q&A, see rating summaries, update room capacity, and volunteer on `/staffing/`
-for that event while remaining a regular attendee on every other event.
+The admin adds the event to `user.events` as well, so the user can open the event.
 
-Discord roles in `DISCORD_STAFF_ROLES` set `is_staff` only and do not populate `staff_events`.
+Talk editors see an Edit talk button on the talk page. It opens the admin site, where they find the
+talks of their events and nothing else. They cannot add or delete talks, move a talk to another
+event, change its Pretalx link, see ratings, or open the change history.
+
+Django's own staff status (`is_staff`) gives none of these rights. It opens the admin site for
+people who also have Django permissions, for example through a group. Without a permission it shows
+an empty page, so most people do not need it.
 
 ## Display names and log privacy
 
@@ -218,7 +252,7 @@ To protect personal email addresses:
 | ------------------- | ------------------ | ------------------------------------------- |
 | `user1@example.com` | Email code         | Regular attendee. Read the code in Mailpit. |
 | `user2@example.com` | Email code         | Regular attendee.                           |
-| `mod@example.com`   | Email code         | Event staff in `staff_events`.              |
+| `mod@example.com`   | Email code         | Volunteer and moderator of one event.       |
 | `admin@example.com` | Password (`admin`) | Superuser for `/admin/`.                    |
 
 In local development, Mailpit captures every outgoing email at <http://localhost:8025>. Never use

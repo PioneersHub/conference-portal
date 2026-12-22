@@ -48,7 +48,7 @@ def _pending(event: Event) -> PendingAccess:
     return PendingAccess(
         event_id=event.pk,
         source=EventAccessGrant.Source.TICKET,
-        ticket=TicketDetails(name="Ada Lovelace", moderates=True),
+        ticket=TicketDetails(name="Ada Lovelace", volunteers=True),
     )
 
 

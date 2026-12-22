@@ -40,9 +40,9 @@ def _enabled_events_for(user: CustomUser) -> list[Event]:
     """
     Return active events where *user* may participate in Open Spaces.
 
-    Matches ``user_can_join_qa``: requires a ticket (``user.events``), event staff role
-    (``user.staff_events``), superuser status, or ``Event.Visibility.PUBLIC``. Non-ticket holders
-    browsing a ``SCHEDULE_ONLY`` event cannot propose or join sessions.
+    Matches ``user_can_join_qa``: requires a ticket (``user.events``), a right at the event
+    (volunteer, moderator, talk editor), superuser status, or ``Event.Visibility.PUBLIC``. Non-
+    ticket holders browsing a ``SCHEDULE_ONLY`` event cannot propose or join sessions.
     """
     qs = Event.objects.filter(is_active=True, open_spaces_enabled=True)
     if user.is_superuser:
@@ -50,7 +50,7 @@ def _enabled_events_for(user: CustomUser) -> list[Event]:
     return list(
         qs.filter(
             Q(pk__in=user.events.values("pk"))
-            | Q(pk__in=user.staff_events.values("pk"))
+            | Q(pk__in=user.team_event_ids)
             | Q(visibility=Event.Visibility.PUBLIC),
         ).distinct(),
     )

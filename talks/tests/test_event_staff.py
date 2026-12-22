@@ -91,6 +91,7 @@ def event_staff(staffed_event: Event, other_event: Event) -> CustomUser:
     user = baker.make(CustomUser, email="eventstaff@example.com", is_staff=False)
     user.events.add(staffed_event, other_event)
     user.staff_events.add(staffed_event)
+    user.moderated_events.add(staffed_event)
     return user
 
 
@@ -638,7 +639,7 @@ class TestHiddenEventWithoutMembership:
             slug="hidden", name="Hidden", visibility=Event.Visibility.HIDDEN, is_active=is_active
         )
         talk = baker.make(Talk, event=event)
-        staff.staff_events.add(event)
+        staff.moderated_events.add(event)
 
         assert Talk.objects.accessible_to(staff).filter(pk=talk.pk).exists() is visible
         assert staff.visible_events().filter(pk=event.pk).exists() is visible
@@ -649,7 +650,7 @@ class TestHiddenEventWithoutMembership:
             slug="hidden", name="Hidden", visibility=Event.Visibility.HIDDEN
         )
         talk = baker.make(Talk, event=event)
-        staff.staff_events.add(event)
+        staff.moderated_events.add(event)
         client.force_login(staff)
 
         assert client.get(reverse("talk_detail", args=[talk.pk])).status_code == HTTPStatus.OK

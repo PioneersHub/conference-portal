@@ -97,7 +97,7 @@ runs these stages in order:
 5. **Superuser.** Create the admin superuser from `DJANGO_SUPERUSER_EMAIL` /
     `DJANGO_SUPERUSER_PASSWORD` (defaults `admin@example.com` / `admin`).
 6. **Test users.** When `GEN_TEST_USERS=true` (the default), create `user1@example.com`,
-    `user2@example.com`, and a staff moderator `mod@example.com`.
+    `user2@example.com`, and a moderator `mod@example.com`.
 7. **Noto Sans font.** When `DOWNLOAD_FONT=true`, download `NotoSans.ttf` into `assets/fonts` for
     social card generation.
 8. **Sample data.** When `GEN_FAKE_DATA=true`, create the sample events (`pyconde-pydata-2025`,
@@ -169,7 +169,7 @@ SKIP_STEPS="deps tailwind" GEN_FAKE_DATA=true scripts/dev-setup.sh
 | ------------------- | ------------------ | -------------------------------------- |
 | `user1@example.com` | Email code         | Regular attendee.                      |
 | `user2@example.com` | Email code         | Regular attendee.                      |
-| `mod@example.com`   | Email code         | Staff of one event (`staff_events`).   |
+| `mod@example.com`   | Email code         | Volunteer and moderator of one event.  |
 | `admin@example.com` | Password (`admin`) | Superuser with admin and staff access. |
 
 Regular and staff users are passwordless: they sign in with a one-time code emailed to them. Only

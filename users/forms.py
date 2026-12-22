@@ -22,7 +22,7 @@ from utils.admin import KeepConcurrentChangesMixin
 from .adapters import public_access_suffices
 from .adapters_social import DISCORD_PROVIDER
 from .display_auth_cache import forget_authorized
-from .models import CustomUser
+from .models import RIGHT_RELATIONS, CustomUser
 
 
 if TYPE_CHECKING:
@@ -148,23 +148,23 @@ class RegularUserCreationForm(_VerifiedEmailIsFreeMixin, forms.ModelForm[CustomU
 
 class StaffUserCreationForm(RegularUserCreationForm):
     """
-    A form for creating event staff (Q&A moderators and volunteers of particular events).
+    A form for creating team members: volunteers, Q&A moderators and talk editors of some events.
 
-    Staff log in the same passwordless way as regular users and are never superusers. Being staff is
-    per event, through ``staff_events``, so the form does not set staff status: that flag opens the
-    admin site, which a volunteer does not need. The admin adds the chosen events to the user's
-    events as well when it saves.
+    They log in the same passwordless way as regular users and are never superusers. Each right
+    counts for the chosen events only. The admin adds those to the user's events as well when it
+    saves.
     """
 
     class Meta(RegularUserCreationForm.Meta):
         """Meta class for StaffUserCreationForm."""
 
-        fields = ("email", "first_name", "last_name", "is_active", "staff_events")
-        help_texts: ClassVar[dict[str, StrOrPromise]] = {
-            "staff_events": _(
-                "The user moderates the Q&A of these events and can take staff roles in them."
-            ),
-        }
+        fields = (
+            "email",
+            "first_name",
+            "last_name",
+            "is_active",
+            *RIGHT_RELATIONS.values(),
+        )
 
 
 class CustomUserChangeForm(
@@ -179,7 +179,7 @@ class CustomUserChangeForm(
     superusers only.
     """
 
-    guarded_relations = ("events", "staff_events")
+    guarded_relations = ("events", *RIGHT_RELATIONS.values())
 
     password = ReadOnlyPasswordHashField(
         label=_("Password"),

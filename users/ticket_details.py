@@ -4,7 +4,7 @@ What a successful ticket validation tells us about the attendee, and how it land
 The validation API answers ``validate_email`` with ``valid`` alone unless asked for more through
 ``include``. We ask for the name, the ticket id, and the two flags that make someone event staff,
 then copy what we got onto the user: the name into a blank display name, the ticket id into a
-``Ticket`` row, and the flags into ``staff_events``.
+``Ticket`` row, and the flags into the rights at the event.
 """
 
 from dataclasses import dataclass
@@ -24,13 +24,14 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger(__name__)
 
-# Organizers and volunteers run the event, so they moderate its Q&A and can chair its sessions,
-# the same rights an administrator grants by adding the event to ``staff_events``.
-MODERATOR_FLAGS = ("is_organizer", "is_volunteer")
+# Both can take duties. Only organizers also moderate the Q&A: many volunteers keep time or work at
+# the reception, and those who do moderate get that right from an administrator or from Discord.
+_ORGANIZER_FLAG = "is_organizer"
+STAFF_FLAGS = (_ORGANIZER_FLAG, "is_volunteer")
 
 # What the validation API should return besides "valid". An older API that does not know the
 # ``include`` field ignores it and answers with "valid" alone, which ``from_validation`` handles.
-VALIDATION_API_INCLUDE = ["name", "ticket_id", *MODERATOR_FLAGS]
+VALIDATION_API_INCLUDE = ["name", "ticket_id", *STAFF_FLAGS]
 
 
 def _clean_name(value: object) -> str:
@@ -68,6 +69,7 @@ class TicketDetails:
 
     name: str = ""
     ticket_id: str = ""
+    volunteers: bool = False
     moderates: bool = False
 
     @classmethod
@@ -82,25 +84,25 @@ class TicketDetails:
         return cls(
             name=_clean_name(data.get("name")),
             ticket_id=_clean_ticket_id(data.get("ticket_id")),
-            moderates=any(data.get(flag) is True for flag in MODERATOR_FLAGS),
+            volunteers=any(data.get(flag) is True for flag in STAFF_FLAGS),
+            moderates=data.get(_ORGANIZER_FLAG) is True,
         )
 
     def apply(self, user: CustomUser, event: Event | None) -> None:
         """
         Copy the details onto *user*, for the ticket they just validated for *event*.
 
-        Call it after *user* has access to *event*, as staff for an event they cannot open would
-        moderate a Q&A they cannot reach. Without an event only the name applies, because a ticket
-        and staff rights both belong to one.
+        Call it after *user* has access to *event*, so the rights come with a membership. Without an
+        event only the name applies, because a ticket and staff rights both belong to one.
 
-        Nothing here is ever taken away. A later answer without a flag leaves ``staff_events`` as it
-        is, because administrators also set that by hand and we cannot tell the two apart.
+        Nothing here is ever taken away. A later answer without a flag leaves the rights as they
+        are, because administrators also set them by hand and we cannot tell the two apart.
         """
         self._apply_name(user)
         if event is None:
             return
         self._store_ticket(user, event)
-        self._grant_moderation(user, event)
+        self._grant_rights(user, event)
 
     def _apply_name(self, user: CustomUser) -> None:
         """Fill a blank display name; a name the user picked on the profile page always wins."""
@@ -132,11 +134,13 @@ class TicketDetails:
                 other_user_pk=ticket.user_id,
             )
 
-    def _grant_moderation(self, user: CustomUser, event: Event) -> None:
-        """Make *user* staff for *event* when the ticket says they organize or volunteer."""
-        if not self.moderates:
+    def _grant_rights(self, user: CustomUser, event: Event) -> None:
+        """Give *user* rights at *event* when the ticket says they organize or volunteer."""
+        if not (self.volunteers or self.moderates):
             return
-        user.staff_events.add(event)
-        # ``staff_event_ids`` is cached per instance; drop it so this user object sees the grant.
-        user.__dict__.pop("staff_event_ids", None)
+        if self.volunteers:
+            user.staff_events.add(event)
+        if self.moderates:
+            user.moderated_events.add(event)
+        user.forget_event_rights()
         logger.info("Granted event staff from ticket", event_slug=event.slug, user_pk=user.pk)

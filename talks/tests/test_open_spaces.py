@@ -47,7 +47,7 @@ class TestOpenSpacesBoard:
         alice.events.add(event)
         bob.events.add(event)
         mod.events.add(event)
-        mod.staff_events.add(event)
+        mod.moderated_events.add(event)
 
         client.force_login(alice)
         board_url = reverse("open_spaces_board")
@@ -282,7 +282,7 @@ class TestOpenSpacesBoard:
         attendee = CustomUser.objects.create_user(email="rl-attendee@example.com")
         mod = CustomUser.objects.create_user(email="rl-mod@example.com")
         attendee.events.add(event)
-        mod.staff_events.add(event)
+        mod.moderated_events.add(event)
 
         client.force_login(attendee)
         for i in range(_OPEN_SPACE_BURST_LIMIT.limit):

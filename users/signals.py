@@ -3,7 +3,8 @@ Authentication-related signal handlers that log to the dedicated 'auth' logger.
 
 This module listens to Django's auth signals and emits structured JSON logs to a dedicated log file
 configured via the "auth" logger. It also applies the event access a login earned, once it
-completes, and what the Discord roles earn when a signed-in user connects Discord.
+completes, and what the Discord roles earn when a signed-in user connects Discord. What they earned
+goes away again with the Discord account.
 """
 
 import ipaddress
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import structlog
 from allauth.socialaccount.adapter import get_adapter as get_social_adapter
+from allauth.socialaccount.models import SocialAccount
 from allauth.socialaccount.signals import social_account_added
 from django.conf import settings
 from django.contrib.auth.signals import (
@@ -18,8 +20,12 @@ from django.contrib.auth.signals import (
     user_logged_out,
     user_login_failed,
 )
+from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
+from users.adapters_social import DISCORD_PROVIDER
+from users.discord_rights import sync_discord_rights
+from users.models import CustomUser
 from users.pending_access import apply_pending_login_access
 from utils.email_utils import email_for_log
 
@@ -117,6 +123,23 @@ def on_social_account_added(
     del sender, _kwargs
     adapter = cast("SocialAccountAdapter", get_social_adapter(request))
     adapter.on_account_added(sociallogin)
+
+
+@receiver(post_delete, sender=SocialAccount)
+def on_discord_account_removed(instance: SocialAccount, **_kwargs: Any) -> None:
+    """
+    Take back what the Discord roles gave once the Discord account is no longer connected.
+
+    Without it the rights would stay for good, as only a Discord login updates them. The same
+    Discord account could then hand them to a second portal account. Listens to the deletion and not
+    to allauth's own signal, so removing the row on the admin site counts as well.
+    """
+    if instance.provider != DISCORD_PROVIDER:
+        return
+    user = CustomUser.objects.filter(pk=instance.user_id).first()
+    # Deleting a user deletes this row too, and leaves nothing to update.
+    if user and not SocialAccount.objects.filter(user=user, provider=DISCORD_PROVIDER).exists():
+        sync_discord_rights(user, set())
 
 
 @receiver(user_logged_out)
