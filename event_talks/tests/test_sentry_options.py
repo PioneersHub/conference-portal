@@ -1,15 +1,20 @@
 """Tests for ``event_talks.sentry_options``, the privacy side of the Sentry setup."""
 
+import time
 from typing import TYPE_CHECKING
 
 import pytest
 import sentry_sdk
+from sentry_sdk.integrations.django import DjangoIntegration
+from sentry_sdk.transport import Transport
 
-from event_talks.sentry_options import data_collection, drop_feed_tokens
+from event_talks.sentry_options import data_collection, scrubber
+from users.models import CustomUser
 
 
 if TYPE_CHECKING:
     from sentry_sdk._types import Event
+    from sentry_sdk.envelope import Envelope
 
 
 @pytest.mark.parametrize("send_pii", [False, True])
@@ -35,14 +40,101 @@ def test_feed_tokens_are_masked_everywhere_in_an_event() -> None:
         "request": {"url": url, "method": "GET"},
         "breadcrumbs": {"values": [{"message": "GET /talks/saved/feed/s3cr3t.ics", "count": 1}]},
     }
-    assert drop_feed_tokens(event, {}) == {
+    assert scrubber(send_pii=True)(event, {}) == {
         "transaction": "/talks/saved/feed/<token>.ics",
         "request": {"url": url.replace("s3cr3t", "<token>"), "method": "GET"},
         "breadcrumbs": {"values": [{"message": "GET /talks/saved/feed/<token>.ics", "count": 1}]},
     }
 
 
-def test_sentry_accepts_the_feed_token_hooks() -> None:
-    """An unknown option name would stop Django from starting."""
-    client = sentry_sdk.Client(dsn=None, before_send=drop_feed_tokens)
-    assert client.options["before_send"] is drop_feed_tokens
+@pytest.mark.parametrize(("send_pii", "expected"), [(False, "<email>"), (True, "ada@example.com")])
+def test_emails_are_masked_only_with_pii_off(send_pii: bool, expected: str) -> None:  # noqa: FBT001
+    """PostgreSQL quotes the address in the error for a taken email."""
+    text = "Key (email)=({}) already exists. sentry-sdk@3.0.1"
+    scrub = scrubber(send_pii=send_pii)
+    assert scrub({"value": text.format("ada@example.com")}, {}) == {"value": text.format(expected)}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ada@example.com1bob@example.org",
+        "ada@example.com.bob@example.org",
+        "ada@example.com,bob@example.org",
+    ],
+)
+def test_two_addresses_without_a_space_are_both_masked(text: str) -> None:
+    """The second address starts where the first one ends, and must not slip through."""
+    masked = scrubber(send_pii=False)(text, {})
+
+    assert "ada" not in masked
+    assert "bob" not in masked
+
+
+def test_masking_a_long_text_without_an_address_is_quick() -> None:
+    """The hook runs in the request; the time used to grow with the square of the length."""
+    text = "a" * 100_000
+
+    started = time.perf_counter()
+    assert scrubber(send_pii=False)(text, {}) == text
+
+    # The old pattern needed about ten seconds here, the current one about a millisecond.
+    assert time.perf_counter() - started < 1
+
+
+class _KeepingTransport(Transport):
+    """Keeps what the SDK would have sent, as text."""
+
+    def __init__(self) -> None:
+        """Start with nothing sent."""
+        super().__init__()
+        self.sent: list[str] = []
+
+    def capture_envelope(self, envelope: Envelope) -> None:
+        """Store the serialized envelope."""
+        self.sent.append(envelope.serialize().decode())
+
+
+def _fail_for(address: str) -> None:
+    """Fail as PostgreSQL does, with the address in the message and in a local variable."""
+    msg = f"Key (email)=({address}) already exists."
+    raise ValueError(msg)
+
+
+@pytest.mark.django_db
+def test_nothing_personal_leaves_the_server_with_pii_off() -> None:
+    """
+    Run a real client over an error like the one the login form can hit.
+
+    The address is in a local variable, in the SQL parameters and in the message, and the token in
+    the span. By default the SDK sends all of them.
+    """
+    transport = _KeepingTransport()
+    scrub = scrubber(send_pii=False)
+    client = sentry_sdk.Client(
+        dsn="https://key@sentry.example.com/1",
+        transport=transport,
+        traces_sample_rate=1.0,
+        integrations=[DjangoIntegration()],
+        data_collection=data_collection(send_pii=False),
+        before_send=scrub,
+        before_send_log=scrub,
+        before_send_span=scrub,
+    )
+    with sentry_sdk.isolation_scope() as scope:
+        scope.set_client(client)
+        address = "ada@example.com"
+        with sentry_sdk.traces.start_span("GET", {"url.path": "/talks/saved/feed/s3cr3t.ics"}):
+            CustomUser.objects.filter(email=address).exists()
+            try:
+                _fail_for(address)
+            except ValueError as exc:
+                sentry_sdk.capture_exception(exc)
+        client.flush()
+
+    sent = "\n".join(transport.sent)
+    # The masked text arrived, so the event and the span were really sent.
+    assert "Key (email)=(<email>) already exists" in sent
+    assert "/talks/saved/feed/<token>.ics" in sent
+    assert address not in sent
+    assert "s3cr3t" not in sent

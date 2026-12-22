@@ -21,7 +21,7 @@ from sentry_sdk.integrations.logging import LoggingIntegration
 
 from event_talks.sentry_options import (
     data_collection as sentry_data_collection,
-    drop_feed_tokens as sentry_drop_feed_tokens,
+    scrubber as sentry_scrubber,
 )
 from utils.log_files import fall_back_to_console
 from utils.log_processors import drop_feed_tokens, drop_request_query_string
@@ -1056,5 +1056,7 @@ if SENTRY_DSN:
         # Never include email/user identifiers unless explicitly opted in. Matches the
         # existing LOG_EMAIL_HASH policy elsewhere in the project.
         data_collection=sentry_data_collection(send_pii=SENTRY_SEND_DEFAULT_PII),
-        before_send=sentry_drop_feed_tokens,
+        before_send=sentry_scrubber(send_pii=SENTRY_SEND_DEFAULT_PII),
+        before_send_log=sentry_scrubber(send_pii=SENTRY_SEND_DEFAULT_PII),
+        before_send_span=sentry_scrubber(send_pii=SENTRY_SEND_DEFAULT_PII),
     )
