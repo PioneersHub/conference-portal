@@ -1,13 +1,17 @@
 """Unit tests for :func:`apply_change` (apply a PendingPretalxChange to the live DB)."""
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from model_bakery import baker
 
 from events.models import Event
 from talks.management.commands._pretalx.apply import apply_change
-from talks.management.commands._pretalx.pending import diff_speakers
+from talks.management.commands._pretalx.context import ImportContext
+from talks.management.commands._pretalx.pending import diff_speakers, serialize_field_diffs
+from talks.management.commands._pretalx.submission import SubmissionData
+from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.models import (
     MAX_IMAGE_URL_LENGTH,
     MAX_SPEAKER_NAME_LENGTH,
@@ -16,7 +20,7 @@ from talks.models import (
     Speaker,
     Talk,
 )
-from talks.tests._pretalx_factory import make_speaker
+from talks.tests._pretalx_factory import make_speaker, make_submission
 
 
 pytestmark = pytest.mark.django_db
@@ -257,6 +261,108 @@ class TestApplyUpdate:
         assert not talk.speakers.filter(pretalx_id="OLD").exists()
         # Speaker row still exists (might be on other talks); only the link was removed.
         assert Speaker.objects.filter(pretalx_id="OLD").exists()
+
+
+class TestApplyAfterALocalEdit:
+    """An UPDATE replaces the value the admin was shown, never one written since."""
+
+    START = datetime(2099, 6, 1, 10, 0, tzinfo=UTC)
+
+    def _detected(self) -> tuple[Talk, PendingPretalxChange]:
+        """Return a talk and the pending change a detect run records when every field differs."""
+        event = _make_event()
+        talk = Talk.objects.create(
+            event=event,
+            title="Old",
+            start_time=self.START,
+            duration=timedelta(minutes=30),
+            room=Room.objects.create(event=event, name="Hall", pretalx_id=1),
+            pretalx_link="https://pretalx.com/evt/talk/EDIT01",
+        )
+        submission = make_submission(
+            code="EDIT01",
+            title="New",
+            start=self.START + timedelta(hours=1),
+            duration=45,
+            room="Lounge",
+            room_id=2,
+            speakers=[],
+        )
+        ctx = ImportContext(
+            verbosity=VerbosityLevel.NORMAL,
+            log_fn=lambda *_args, **_kwargs: None,
+            detect_only=True,
+            event_obj=event,
+        )
+        data = SubmissionData(submission, "https://pretalx.com/evt")
+        change = PendingPretalxChange.objects.create(
+            event=event,
+            pretalx_code="EDIT01",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.UPDATE,
+            field_diffs=serialize_field_diffs(talk, data, ctx),
+        )
+        assert {"title", "start_time", "duration", "room"} <= set(change.field_diffs)
+        return talk, change
+
+    def test_an_untouched_talk_is_updated(self) -> None:
+        """Every recorded old value is recognized again after the trip through JSON."""
+        talk, change = self._detected()
+
+        apply_change(change)
+
+        talk.refresh_from_db()
+        assert (talk.title, talk.start_time.hour, talk.duration) == (
+            "New",
+            11,
+            timedelta(minutes=45),
+        )
+        assert talk.room is not None
+        assert talk.room.name == "Lounge"
+
+    @pytest.mark.parametrize(
+        "edit",
+        [
+            {"title": "Edited here"},
+            {"start_time": datetime(2099, 6, 2, 9, 0, tzinfo=UTC)},
+            {"duration": timedelta(minutes=90)},
+            {"room": None},
+        ],
+        ids=lambda edit: next(iter(edit)),
+    )
+    def test_a_newer_edit_is_not_overwritten(self, edit: dict[str, Any]) -> None:
+        """Applying is refused, names the field, and leaves talk and row as they were."""
+        talk, change = self._detected()
+        Talk.objects.filter(pk=talk.pk).update(**edit)
+        field = next(iter(edit))
+
+        with pytest.raises(ValueError, match=f"{field} of this talk changed here"):
+            apply_change(change)
+
+        talk.refresh_from_db()
+        assert getattr(talk, field) == edit[field]
+        change.refresh_from_db()
+        assert change.is_pending
+
+    def test_a_value_already_corrected_by_hand_is_fine(self) -> None:
+        """An admin who typed in the new value has nothing to lose."""
+        talk, change = self._detected()
+        Talk.objects.filter(pk=talk.pk).update(title="New")
+
+        apply_change(change)
+
+        change.refresh_from_db()
+        assert change.is_applied
+
+    def test_a_room_renamed_by_another_change_is_not_an_edit(self) -> None:
+        """Talks of one renamed room each carry the rename, and approving the first applies it."""
+        _, change = self._detected()
+        Room.objects.filter(pretalx_id=1).update(name="Great Hall")
+
+        apply_change(change)
+
+        change.refresh_from_db()
+        assert change.is_applied
 
 
 class TestApplyDelete:

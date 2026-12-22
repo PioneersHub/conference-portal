@@ -17,6 +17,7 @@ from talks.management.commands._pretalx.images import (
     clear_speaker_cards,
     delete_talk_and_card,
 )
+from talks.management.commands._pretalx.pending import _jsonify
 from talks.management.commands._pretalx.rooms import resolve_or_create_room
 from talks.management.commands._pretalx.speakers import fit_avatar, fit_name
 from talks.models import (
@@ -45,6 +46,10 @@ _DIRECT_TALK_FIELDS: frozenset[str] = frozenset(
         "pretalx_link",
     },
 )
+
+
+#: Every ``Talk`` field the apply step writes.
+_APPLIED_TALK_FIELDS = _DIRECT_TALK_FIELDS | {"start_time", "duration", "room"}
 
 
 def apply_change(
@@ -160,12 +165,22 @@ def _apply_update(change: PendingPretalxChange) -> Talk:
     Only fields recorded in ``field_diffs`` are touched, so any manual local edits to *other* fields
     are preserved. When the diff alters text or speaker imagery shown on the generated social card,
     any stale unlocked generated card is cleared so the next import rebuilds it.
+
+    Refuses when one of the recorded fields was edited here after the detection. The admin approved
+    replacing the old value they were shown, not the newer one, and the next detect run shows that.
     """
     talk: Talk | None = change.talk
     if talk is None:
         msg = (
             f"PendingPretalxChange {change.pk} has no target talk; the row was "
             "likely deleted after detection. Re-run --detect-only to refresh."
+        )
+        raise ValueError(msg)
+
+    if edited := _edited_since_detection(talk, change.field_diffs):
+        msg = (
+            f"Pending change {change.pk}: {', '.join(edited)} of this talk changed here after the "
+            "detection. Check Pretalx again, then review the refreshed change."
         )
         raise ValueError(msg)
 
@@ -194,6 +209,34 @@ def _apply_delete(change: PendingPretalxChange) -> None:
 # ------------------------------------------------------------------
 # Field / speaker plumbing
 # ------------------------------------------------------------------
+
+
+def _edited_since_detection(talk: Talk, field_diffs: dict[str, dict[str, Any]]) -> list[str]:
+    """Return the fields of *field_diffs* that now hold neither the recorded old nor new value."""
+    return [
+        field
+        for field, diff in field_diffs.items()
+        if field in _APPLIED_TALK_FIELDS
+        and "old" in diff
+        and not _is_known_value(talk, field, diff)
+    ]
+
+
+def _is_known_value(talk: Talk, field: str, diff: dict[str, Any]) -> bool:
+    """Return True when *field* of *talk* still has the old value of *diff*, or its new one."""
+    current = getattr(talk, field)
+    if field == "room":
+        # By id where there is one: approving another talk's change may have renamed the room.
+        room_id = getattr(current, "pretalx_id", None)
+        if room_id is not None and room_id in (
+            diff.get("old_pretalx_id"),
+            diff.get("new_pretalx_id"),
+        ):
+            return True
+    if field == "start_time":
+        return current in (_parse_datetime(diff["old"]), _parse_datetime(diff.get("new")))
+    # A missing value is stored as "" or null depending on the field.
+    return (_jsonify(current) or None) in (diff["old"] or None, diff.get("new") or None)
 
 
 def _apply_field_diffs(
