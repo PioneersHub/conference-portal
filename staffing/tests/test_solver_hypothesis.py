@@ -27,14 +27,14 @@ from staffing.solver import (
 
 
 def _draw_talks(draw: st.DrawFn) -> list[TalkIn]:
-    """Generate 2-6 talks spread across 1-2 days and 2 rooms."""
+    """Generate 2-6 talks in 2 rooms, on 1-2 days, some of them running into the second day."""
     n_talks = draw(st.integers(min_value=2, max_value=6))
     talks: list[TalkIn] = []
     for talk_id in range(1, n_talks + 1):
         day = draw(st.integers(min_value=1, max_value=2))
         room_id = draw(st.integers(min_value=1, max_value=2))
         day_base = (day - 1) * 1440
-        start = day_base + draw(st.sampled_from([0, 30, 60, 90, 120]))
+        start = day_base + draw(st.sampled_from([0, 30, 60, 90, 120, 1380, 1410]))
         duration = draw(st.sampled_from([30, 45, 60]))
         talks.append(
             TalkIn(id=talk_id, room_id=room_id, start=start, end=start + duration, day=day),
@@ -222,7 +222,7 @@ def _assert_volunteer_schedules(
 class TestSolverHardInvariants:
     """Every feasible/optimal solution from ``solve`` obeys every hard constraint."""
 
-    @settings(max_examples=25, deadline=None)
+    @settings(max_examples=60, deadline=None)
     @given(problem=_problem_strategy(forbid_tight=True))
     def test_hard_constraints_hold_for_generated_problems(self, problem: Problem) -> None:
         """Verify capacity, non-overlap, daily cap, NEVER roles, exclusivity, and tight changes."""

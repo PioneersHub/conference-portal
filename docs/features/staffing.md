@@ -235,7 +235,9 @@ Among all valid plans, the solver maximizes the total score:
 | Hold a second combinable role in the same duty | -300                               |
 
 The solver also penalizes minutes above the even share per volunteer and the highest individual load
-across days. Ties break by earlier `VolunteerProfile.submitted_at` timestamp.
+across days. This penalty decides who fills a slot, never whether it is filled: the points for a
+filled slot are raised by the most that the longest open duty can cost in fairness. Ties break by
+earlier `VolunteerProfile.submitted_at` timestamp.
 
 Days solve sequentially in chronological order, carrying cumulative minutes forward to keep
 cross-day load fair while keeping each daily model fast. Search order is deterministic for a fixed

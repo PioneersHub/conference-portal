@@ -38,6 +38,10 @@ class Weights:
     beats general preferences, and fairness only decides between otherwise similar plans. Doubling
     up (one person in two roles of a talk) costs less than the least important filled slot is worth,
     so it happens only when nobody else is free, and never leaves a slot empty to avoid it.
+
+    Fairness is charged per minute, so on its own it would outgrow ``fill`` for a long duty: three
+    hours above the even share cost 1620 points on the strict setting. ``_fill_points`` raises
+    ``fill`` for such a problem.
     """
 
     fill: int = 1000
@@ -282,6 +286,8 @@ class _Prepared:
     choices: dict[tuple[int, int], list[int]]
     # Time each volunteer has to be elsewhere: reserved, or a duty this run does not plan.
     busy: dict[int, list[BusyIn]] = field(default_factory=dict)
+    # Points for a filled slot of normal importance.
+    fill: int = 0
 
 
 def _eligible_roles(
@@ -350,6 +356,27 @@ def _elsewhere(reserved: list[BusyIn]) -> list[TalkIn]:
     ]
 
 
+def _fill_points(
+    weights: Weights,
+    talks: dict[int, TalkIn],
+    roles: dict[int, RoleIn],
+    open_count: dict[tuple[int, int], int],
+) -> int:
+    """
+    Return the points for a filled slot, high enough that fairness never leaves one empty.
+
+    One more duty costs at most its length times both fairness charges. The least important slot
+    still has to be worth its plain ``fill`` share after that charge, for the longest open duty.
+    Scaling the points of every slot by the same factor keeps the roles' importance in proportion.
+    """
+    weights_in_use = [w for _talk, role_id in open_count if (w := roles[role_id].importance) > 0]
+    if not weights_in_use:
+        return weights.fill
+    longest = max(talks[talk_id].minutes for talk_id, _role in open_count)
+    charge = (weights.over_share_per_minute + weights.peak_per_minute) * longest
+    return weights.fill + -(-charge * 100 // min(weights_in_use))
+
+
 def _prepare(problem: Problem) -> _Prepared:
     """Index the problem and drop every choice that a hard rule already rules out."""
     talks = {talk.id: talk for talk in problem.talks}
@@ -398,7 +425,28 @@ def _prepare(problem: Problem) -> _Prepared:
         candidates=candidates,
         choices=choices,
         busy=busy,
+        fill=_fill_points(problem.weights, talks, roles, open_count),
     )
+
+
+def _reserve(prepared: _Prepared, placements: list[Placement]) -> None:
+    """
+    Treat the duties just planned as time their people are taken, for the days still to plan.
+
+    Each day has its own model, which knows nothing of the others. A duty that runs past midnight
+    would otherwise not keep anyone out of one that starts early the next day.
+    """
+    taken: dict[int, list[BusyIn]] = defaultdict(list)
+    for volunteer_id, talk_id in {(p.volunteer_id, p.talk_id) for p in placements}:
+        talk = prepared.talks[talk_id]
+        taken[volunteer_id].append(BusyIn(volunteer_id, talk.start, talk.end, talk.room_id))
+    for volunteer_id, reserved in taken.items():
+        prepared.busy.setdefault(volunteer_id, []).extend(reserved)
+    for volunteer_id, talk_id in list(prepared.choices):
+        reserved = taken.get(volunteer_id, [])
+        if _is_ruled_out(prepared.problem, prepared.talks[talk_id], [], reserved):
+            del prepared.choices[volunteer_id, talk_id]
+            del prepared.candidates[volunteer_id, talk_id]
 
 
 # --------------------------------------------------------------------------------------------------
@@ -451,9 +499,11 @@ class _DayModel:
     """
     The CP-SAT model for the talks of one day.
 
-    Every hard rule is about one day: a person is in one place at a time, room changes, and the
-    daily limit. Only fairness looks across days, and it is carried in through ``base_minutes``
-    (what each volunteer already does up to this day) and ``share`` (the even share up to this day).
+    Nearly every hard rule is about one day: a person is in one place at a time, room changes, and
+    the daily limit. What an earlier day's duty past midnight rules out is taken out of the choices
+    beforehand (``_reserve``). Fairness looks across days too, and it is carried in through
+    ``base_minutes`` (what each volunteer already does up to this day) and ``share`` (the even share
+    up to this day).
     Solving day by day keeps each model small enough to solve well in seconds.
     """
 
@@ -523,7 +573,7 @@ class _DayModel:
     ) -> list[tuple[str, int]]:
         """Return the named points for giving one role of a talk to a volunteer."""
         weights = self.weights
-        points = [("fill", weights.fill * self.prepared.roles[role_id].importance // 100)]
+        points = [("fill", self.prepared.fill * self.prepared.roles[role_id].importance // 100)]
         choice = candidate.choice(role_id)
         if choice is not None:
             # An asked role is scored by the volunteer's order alone. Points for liking the duty or
@@ -885,6 +935,7 @@ def solve(
         statuses.append(result.status)
         objective += result.score
         placements.extend(result.placements)
+        _reserve(prepared, result.placements)
         tight.extend(result.tight_changes)
         for volunteer_id, talk_id in {(p.volunteer_id, p.talk_id) for p in result.placements}:
             if talk_id not in prepared.fixed_roles.get(volunteer_id, {}):

@@ -437,7 +437,8 @@ class TestWishes:
 
         assert plan(solution) == {(BOB, 1, CHAIR)}
         # An asked role scores by the order alone: no points for the place or the role on top.
-        assert dict(solution.placements[0].score) == {"fill": 1000, "request": 400}
+        # The filled slot is worth its 1000 plus the most that 30 minutes can cost in fairness.
+        assert dict(solution.placements[0].score) == {"fill": 1090, "request": 400}
 
     def test_the_order_beats_the_levels_of_places_and_roles(self) -> None:
         """
@@ -596,6 +597,39 @@ class TestWishes:
         assert dict(again.placements[0].score)["keep"] == 80  # noqa: PLR2004
 
 
+class TestAcrossMidnight:
+    """The days are planned one by one, but a person is in one place at a time all the same."""
+
+    # 22:00 to 01:00, and the next day's first duty.
+    LATE = talk(1, 1320, minutes=180)
+
+    def test_a_duty_past_midnight_blocks_an_overlapping_one_the_next_day(self) -> None:
+        """Free all night, the only volunteer still gets just one of two overlapping shifts."""
+        early = talk(2, 1470, room=ROOM_B, minutes=150, day=1)
+
+        solution = run(problem([self.LATE, early], [CandidateIn(ANN, 1), CandidateIn(ANN, 2)]))
+
+        assert plan(solution) == {(ANN, 1, CHAIR)}
+
+    def test_a_tight_change_across_midnight_is_forbidden_too(self) -> None:
+        """No time to change places is no time to change places, whatever the date."""
+        early = talk(2, 1500, room=ROOM_B, day=1)
+
+        solution = run(problem([self.LATE, early], [CandidateIn(ANN, 1), CandidateIn(ANN, 2)]))
+
+        assert plan(solution) == {(ANN, 1, CHAIR)}
+
+    def test_other_people_and_later_duties_are_not_affected(self) -> None:
+        """Only the person on the late duty is kept out, and only while it runs."""
+        early = talk(2, 1470, room=ROOM_B, minutes=30, day=1)
+        later = talk(3, 1800, room=ROOM_B, day=1)
+        candidates = [CandidateIn(ANN, 1), CandidateIn(BOB, 2), CandidateIn(ANN, 3)]
+
+        solution = run(problem([self.LATE, early, later], candidates))
+
+        assert plan(solution) == {(ANN, 1, CHAIR), (BOB, 2, CHAIR), (ANN, 3, CHAIR)}
+
+
 class TestFairnessAndTies:
     """The load is spread, and ties go to whoever answered first."""
 
@@ -608,6 +642,33 @@ class TestFairnessAndTies:
 
         assert solution.loads == {ANN: 60, BOB: 60}
         assert solution.fair_share == 60  # noqa: PLR2004
+
+    @pytest.mark.parametrize("fairness", [100, 300])
+    @pytest.mark.parametrize("importance", [50, 100, 200])
+    def test_an_even_load_never_leaves_a_long_shift_empty(
+        self,
+        importance: int,
+        fairness: int,
+    ) -> None:
+        """
+        Only Ann can do the two long shifts, and she gets both, whatever the fairness setting.
+
+        Fairness is charged per minute, so three hours above the even share used to cost more than a
+        filled slot was worth, and the second shift stayed empty with Ann free.
+        """
+        base = Weights()
+        prob = problem(
+            [talk(1, 0, minutes=180), talk(2, 200, minutes=180), talk(3, 0, room=ROOM_B)],
+            [CandidateIn(ANN, 1), CandidateIn(ANN, 2), CandidateIn(BOB, 3)],
+            roles=[RoleIn(CHAIR, importance=importance)],
+            weights=replace(
+                base,
+                over_share_per_minute=base.over_share_per_minute * fairness // 100,
+                peak_per_minute=base.peak_per_minute * fairness // 100,
+            ),
+        )
+
+        assert plan(run(prob)) == {(ANN, 1, CHAIR), (ANN, 2, CHAIR), (BOB, 3, CHAIR)}
 
     def test_fairness_carries_over_days(self) -> None:
         """Whoever worked the first day alone gets the lighter share of the second."""
