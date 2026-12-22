@@ -52,11 +52,14 @@ Open `/staffing/availability/` for your event. The page saves each change right 
 
 1. Enter your free time ranges for each day in 24-hour format, such as `08:00` to `13:00`. You can
     also tap a shortcut for the whole day, morning, afternoon, or not this day.
-2. Rate each room and station as Favorite, Happy to (the default), If needed, or Never. The solver
-    never places you at a place marked Never.
-3. Rate each role with the same four levels.
-4. Set your maximum daily duty hours and add an optional note for organizers under Limits and a
-    note.
+2. If you want a limit, set your maximum duty hours per day under How much can you help?. You can
+    add a note for the organizers there.
+3. If you care where you help or what you do, open Preferences (optional). Rate each room, station,
+    and role as Favorite, Happy to (the default), If needed, or Never. The solver never places you
+    at a place marked Never.
+
+Only the free times are needed. If you leave the rest alone, you count as happy with every place and
+role.
 
 Free time uses clock ranges rather than talk links. If a talk moves to a different hour, your time
 range keeps its original meaning. An evening range can cross midnight up to `06:00` the next day.

@@ -1,11 +1,9 @@
 {% load i18n %}
-{# Question 2: where would the volunteer like to be? #}
-<section id="places"
-         class="card-compact mb-6"
-         aria-labelledby="places-heading">
-  <h2 id="places-heading" class="text-lg font-semibold text-heading">{% trans "2. Where would you like to be?" %}</h2>
+{# Where would the volunteer like to be? #}
+<section id="places" aria-labelledby="places-heading">
+  <h2 id="places-heading" class="font-semibold text-heading">{% trans "Where would you like to be?" %}</h2>
   <p class="text-sm text-muted mb-3">
-    {% trans "Rooms and stations such as the reception. Places with the same level count the same. “Never” keeps you out of a place. On the grid you can still rank one talk or shift differently." %}
+    {% trans "Rooms and stations such as the reception. “Never” keeps you out of a place, unless you ask for a talk or shift there." %}
   </p>
   {% include "staffing/partials/section_message.html" %}
   {% include "staffing/partials/level_list.html" with items=places section="places" %}

@@ -1,15 +1,15 @@
 {% load i18n %}
 {% comment %}
-  Question 1: when is the volunteer free? One card per day, with shortcuts for the whole day, the
+  When is the volunteer free? The one answer the plan needs from everyone. One card per day, with shortcuts for the whole day, the
   morning and the afternoon, and rows of from-to times. Every change is saved at once and answers
   with this section, refreshed. The times are plain text fields, not time fields: a browser shows a
   time field in 12 or 24 hours after its own language settings, which a page cannot change, and the
   rest of the site uses 24 hours.
 {% endcomment %}
 <section id="when" class="card-compact mb-6" aria-labelledby="when-heading">
-  <h2 id="when-heading" class="text-lg font-semibold text-heading">{% trans "1. When are you free?" %}</h2>
+  <h2 id="when-heading" class="text-lg font-semibold text-heading">{% trans "When are you free?" %}</h2>
   <p class="text-sm text-muted mb-3">
-    {% trans "Give the times you can help, day by day, in 24-hour time such as 16:20 (1620 works too). A range can run past midnight, such as 22:00 to 00:30. You are never planned outside them." %}
+    {% trans "Choose a button for each day, or type the times, such as 9:00 to 16:20. Each change is saved right away." %}
   </p>
   {% include "staffing/partials/section_message.html" %}
   <div class="space-y-4">

@@ -1,9 +1,9 @@
 {% load i18n %}
-{# Question 3: what would the volunteer like to do? #}
-<section id="roles" class="card-compact mb-6" aria-labelledby="roles-heading">
-  <h2 id="roles-heading" class="text-lg font-semibold text-heading">{% trans "3. What would you like to do?" %}</h2>
+{# What would the volunteer like to do? #}
+<section id="roles" aria-labelledby="roles-heading">
+  <h2 id="roles-heading" class="font-semibold text-heading">{% trans "What would you like to do?" %}</h2>
   <p class="text-sm text-muted mb-3">
-    {% trans "Roles with the same level count the same. “Never” means you are never given that role, unless you ask for it in one talk or shift." %}
+    {% trans "“Never” means you are never given that role, unless you ask for it in one talk or shift." %}
   </p>
   {% include "staffing/partials/section_message.html" %}
   {% include "staffing/partials/level_list.html" with items=roles section="roles" %}

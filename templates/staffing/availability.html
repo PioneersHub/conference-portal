@@ -8,7 +8,7 @@
       <output class="block {% if 'error' in message.tags %}alert-error{% elif 'success' in message.tags %}alert-success{% else %}alert-info{% endif %} mb-4">{{ message }}</output>
     {% endfor %}
     <p class="text-sm text-muted mb-4">
-      {% trans "Three short questions help the organizers plan who goes where. Every answer is saved as soon as you give it, and you can change it at any time." %}
+      {% trans "The organizers plan you only when you are free. Everything else on this page is optional, and you can change it at any time." %}
     </p>
     {% if events|length > 1 %}
       <form method="get" class="mb-4 card-compact inline-flex">
@@ -22,22 +22,11 @@
       </form>
     {% endif %}
     {% include "staffing/partials/availability_when.html" %}
-    {% include "staffing/partials/availability_places.html" %}
-    {% include "staffing/partials/availability_roles.html" %}
-    <section class="card-compact mb-6" aria-labelledby="particular-heading">
-      <h2 id="particular-heading"
-          class="text-lg font-semibold text-heading">{% trans "A particular talk or shift?" %}</h2>
-      <p class="text-sm text-muted">
-        {% trans "Ask for an open spot, rank a talk against the ones at the same time, or say you will be in its audience, right on its card on the grid." %}
-        <a href="{% url 'staffing_grid' %}?{{ query }}"
-           class="text-brand-blue hover:underline">{% trans "Go to “Who is where”" %}</a>
-      </p>
-    </section>
     {# ── Limits and note ───────────────────────────────────── #}
     <section id="limits"
              class="card-compact mb-6"
              aria-labelledby="limits-heading">
-      <h2 id="limits-heading" class="text-lg font-semibold text-heading">{% trans "Limits and a note" %}</h2>
+      <h2 id="limits-heading" class="text-lg font-semibold text-heading">{% trans "How much can you help?" %}</h2>
       <form method="post"
             action="{% url 'staffing_availability_profile' %}?{{ query }}"
             class="form-stack mt-3">
@@ -61,5 +50,27 @@
         </div>
       </form>
     </section>
+    {% comment %}
+      Closed to begin with: most people do not mind where they help, and a long list of ratings
+      made the page look like a lot of work. The sections inside answer to HTMX on their own, so
+      the box stays open while someone fills it in.
+    {% endcomment %}
+    <details class="card-compact mb-6">
+      <summary class="cursor-pointer min-h-11 md:min-h-0">
+        <span class="text-lg font-semibold text-heading">{% trans "Preferences (optional)" %}</span>
+        <span class="block text-sm text-muted">
+          {% trans "Rooms and roles you like or want to avoid. Skip this if you are happy with anything." %}
+        </span>
+      </summary>
+      <div class="mt-4 space-y-6">
+        {% include "staffing/partials/availability_places.html" %}
+        {% include "staffing/partials/availability_roles.html" %}
+      </div>
+    </details>
+    <p class="text-sm text-muted">
+      {% trans "Would you like a particular talk or shift? Ask for it on" %}
+      <a href="{% url 'staffing_grid' %}?{{ query }}"
+         class="text-brand-blue hover:underline">{% trans "Who is where" %}</a>.
+    </p>
   </div>
 {% endblock content %}

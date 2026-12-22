@@ -1,14 +1,12 @@
 """
 The volunteer's own availability page.
 
-Three short questions, each saved as soon as it is answered:
+One question matters, and comes first: when are you free? Then how many hours a day at most. Which
+rooms, stations and roles someone likes is optional, so it sits in a box that is closed to begin
+with. Each answer is saved as soon as it is given, except the limit and the note, which have a
+button.
 
-- When are you free? Time ranges per day of the event.
-- Where would you like to be? A level for each room and station.
-- What would you like to do? A level for each role.
-
-Anything about one particular talk or shift (an ask for a spot, a level that ranks it against the
-duties at the same time, a plan to sit in the audience) is answered on its card on the grid.
+Anything about one particular talk or shift is answered on its card on the grid.
 """
 
 import re

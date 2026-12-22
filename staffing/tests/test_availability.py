@@ -68,7 +68,7 @@ class TestPage:
 
         assert client.get(reverse("staffing_availability")).status_code == HTTPStatus.FORBIDDEN
 
-    def test_renders_the_three_questions(
+    def test_asks_for_free_times_first_and_ratings_last(
         self,
         client: Client,
         moderator: CustomUser,
@@ -76,7 +76,7 @@ class TestPage:
         make_shift: ShiftFactory,
         timekeeper_role: StaffRole,
     ) -> None:
-        """Days, rooms and stations, roles of both kinds, and a pointer to the grid."""
+        """What everyone has to answer comes first; the ratings wait in a box that is closed."""
         make_shift(offset=24 * 60)
         client.force_login(moderator)
 
@@ -93,10 +93,12 @@ class TestPage:
         assert all(item.level == Level.HAPPY for item in [*context["places"], *context["roles"]])
         assert "shift_choices" not in context
         content = response.content.decode()
-        for heading in ("1. When are you free?", "2. Where would you like to be?"):
-            assert heading in content
-        assert "Favorite" in content
-        assert "A particular talk or shift?" in content
+        required, optional = content.split("<details class=", 1)
+        assert required.index("When are you free?") < required.index("How much can you help?")
+        assert "Favorite" not in required
+        assert "Where would you like to be?" in optional
+        assert "What would you like to do?" in optional
+        assert reverse("staffing_grid") in optional
         assert not VolunteerProfile.objects.exists()
 
     def test_availability_page_no_n_plus_one(
