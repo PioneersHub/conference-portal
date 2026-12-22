@@ -3,15 +3,19 @@
 import asyncio
 import ipaddress
 import socket
+from io import BytesIO
 from typing import TYPE_CHECKING, Any
 
 import httpx2
 import pytest
+from PIL import Image
 
 from talks.management.commands._pretalx import avatars
 
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import respx
 
 
@@ -44,6 +48,19 @@ def _fake_getaddrinfo(host: str, *_args: Any, **_kwargs: Any) -> list[tuple[Any,
 def _fake_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     """Route every lookup in this module, sync and through the event loop, to the fake DNS."""
     monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo)
+
+
+@pytest.fixture(autouse=True)
+def _empty_memory_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give every test its own memory cache, which otherwise lives as long as the process."""
+    monkeypatch.setattr(avatars, "AVATAR_CACHE", {})
+
+
+def _png() -> bytes:
+    """Return the bytes of a small valid image."""
+    buffer = BytesIO()
+    Image.new("RGB", (4, 4), (200, 30, 30)).save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 def test_download_returns_bytes_within_cap(httpx2_mock: respx.Router) -> None:
@@ -155,3 +172,102 @@ def test_redirect_status_without_location_returns_none(
     httpx2_mock.get(_URL).respond(status)
     assert avatars.download_avatar_bytes_sync(_URL) is None
     assert asyncio.run(_download_async(_URL)) is None
+
+
+@pytest.mark.parametrize("url", ["http://a..b/avatar.png", "http://[broken/avatar.png"])
+def test_a_malformed_url_is_a_failed_download(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
+    """A host that cannot be parsed or encoded gives None, not an error that loses the card."""
+
+    def _encode_like_the_real_one(host: str, *_args: Any, **_kwargs: Any) -> None:
+        host.encode("idna")
+
+    monkeypatch.setattr(socket, "getaddrinfo", _encode_like_the_real_one)
+
+    assert avatars.download_avatar_bytes_sync(url) is None
+    assert asyncio.run(_download_async(url)) is None
+
+
+def test_a_redirect_to_an_invalid_url_is_a_failed_download(
+    monkeypatch: pytest.MonkeyPatch, httpx2_mock: respx.Router
+) -> None:
+    """Httpx2 raises InvalidURL outside its HTTPError family, so it needs its own handling."""
+
+    def _invalid(_response: httpx2.Response) -> str:
+        msg = "bad"
+        raise httpx2.InvalidURL(msg)
+
+    monkeypatch.setattr(avatars, "_redirect_target", _invalid)
+    httpx2_mock.get(_URL).respond(302, headers={"location": _CDN_URL})
+
+    assert avatars.download_avatar_bytes_sync(_URL) is None
+    assert asyncio.run(_download_async(_URL)) is None
+
+
+class TestPrefetchAvatarUrls:
+    """``prefetch_avatar_urls`` fills the cache with images, and only with images."""
+
+    def test_images_are_cached_and_not_asked_for_again(
+        self, httpx2_mock: respx.Router, tmp_path: Path
+    ) -> None:
+        """Each URL lands in memory and on disk, so a second run needs no request."""
+        first = httpx2_mock.get(_URL).respond(200, content=_png())
+        second = httpx2_mock.get(_CDN_URL).respond(200, content=_png())
+
+        avatars.prefetch_avatar_urls({_URL, _CDN_URL}, tmp_path)
+        avatars.AVATAR_CACHE.clear()
+        avatars.prefetch_avatar_urls({_URL, _CDN_URL}, tmp_path)
+
+        assert first.call_count == second.call_count == 1
+        assert avatars.get_cached_avatar_bytes(tmp_path, _URL) == _png()
+
+    def test_a_page_sent_instead_of_an_image_is_not_cached(
+        self, httpx2_mock: respx.Router, tmp_path: Path
+    ) -> None:
+        """A 200 with HTML leaves no cache entry, so the next run tries again."""
+        httpx2_mock.get(_URL).respond(200, content=b"<html>Please log in</html>")
+
+        avatars.prefetch_avatar_urls({_URL}, tmp_path)
+
+        assert avatars.get_cached_avatar_bytes(tmp_path, _URL) is None
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_page_cached_by_an_older_version_is_replaced(
+        self, httpx2_mock: respx.Router, tmp_path: Path
+    ) -> None:
+        """A bad file already on disk counts as a miss and is overwritten."""
+        avatars._url_to_cache_path(tmp_path, _URL).write_bytes(b"<html></html>")
+        httpx2_mock.get(_URL).respond(200, content=_png())
+
+        avatars.prefetch_avatar_urls({_URL}, tmp_path)
+
+        assert avatars._url_to_cache_path(tmp_path, _URL).read_bytes() == _png()
+
+    def test_waiting_for_a_slot_does_not_use_up_the_timeout(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """No more than *concurrency* downloads start, and queueing has no time limit."""
+        running = peak = 0
+        pool_timeouts: set[float | None] = set()
+
+        async def _answer(request: httpx2.Request) -> httpx2.Response:
+            nonlocal running, peak
+            running += 1
+            peak = max(peak, running)
+            pool_timeouts.add(request.extensions["timeout"]["pool"])
+            await asyncio.sleep(0.01)
+            running -= 1
+            return httpx2.Response(200, content=_png())
+
+        real_client = httpx2.AsyncClient
+        monkeypatch.setattr(
+            httpx2,
+            "AsyncClient",
+            lambda **_kwargs: real_client(transport=httpx2.MockTransport(_answer)),
+        )
+        urls = {f"{_URL}?n={n}" for n in range(6)}
+
+        avatars.prefetch_avatar_urls(urls, tmp_path, concurrency=2)
+
+        assert len(list(tmp_path.iterdir())) == len(urls)
+        assert peak == 2  # noqa: PLR2004
+        assert pool_timeouts == {None}

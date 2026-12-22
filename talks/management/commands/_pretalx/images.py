@@ -91,7 +91,6 @@ _MAX_SPEAKER_AVATARS: int = 4
 _FONT_SIZE_TITLE: int = 70
 _FONT_SIZE_SUBTITLE: int = 40
 _FONT_SIZE_SMALL: int = 24
-_FONT_SIZE_EVENT: int = 50
 
 _AVATAR_SS_FACTOR: int = 4
 """Supersample factor for the circular avatar mask (anti-aliasing)."""
@@ -148,8 +147,9 @@ def _fetch_emoji(emoji: str) -> bytes | None:
     """
     Download the image for *emoji*, or return None if the CDN fails or sends no usable image.
 
-    A body over the size cap, or an image Pillow refuses as a decompression bomb, counts as no
-    image. The bomb error is not an OSError, and uncaught it would break the card.
+    A body over the size cap, or one Pillow refuses, counts as no image. Pillow raises many types
+    for a bad image (SyntaxError for a broken PNG, its own error for a decompression bomb), and any
+    of them uncaught would break the card over one emoji.
     """
     url = _EMOJI_URL.format(quote_plus(emoji))
     try:
@@ -159,7 +159,7 @@ def _fetch_emoji(emoji: str) -> bytes | None:
         if content is None:
             return None
         Image.open(BytesIO(content)).verify()
-    except httpx2.HTTPError, OSError, Image.DecompressionBombError:
+    except Exception:
         return None
     return content
 
@@ -512,9 +512,12 @@ class TalkImageGenerator:
                 return None
             save_avatar_bytes(cache_dir, url, data)
         try:
-            return Image.open(BytesIO(data))
+            photo = Image.open(BytesIO(data))
+            # Pillow decodes lazily. Decoded here, a damaged photo cannot fail the card later.
+            photo.load()
         except Exception:
             return None
+        return photo
 
     @staticmethod
     def _process_speaker_photo(photo: Image.Image, size: int = 200) -> Image.Image:
@@ -576,8 +579,8 @@ class TalkImageGenerator:
         Font sizes are multiplied by *scale* so text is proportional to the working resolution of
         the template.
 
-        Returns a dict with ``"title"``, ``"subtitle"``, ``"small"``, and ``"event_info"`` keys
-        mapped to pre-sized font instances.
+        Returns a dict with ``"title"``, ``"subtitle"``, and ``"small"`` keys mapped to pre-sized
+        font instances.
         """
         font_path = TalkImageGenerator._resolve_font_path()
         layout = ImageFont.Layout.RAQM if features.check_feature("raqm") else ImageFont.Layout.BASIC
@@ -593,7 +596,6 @@ class TalkImageGenerator:
             "title": _font(_FONT_SIZE_TITLE),
             "subtitle": _font(_FONT_SIZE_SUBTITLE),
             "small": _font(_FONT_SIZE_SMALL),
-            "event_info": _font(_FONT_SIZE_EVENT),
         }
 
     # ------------------------------------------------------------------

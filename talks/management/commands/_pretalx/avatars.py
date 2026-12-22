@@ -12,12 +12,14 @@ import hashlib
 import ipaddress
 import socket
 import warnings
+from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import httpx2
 from django.conf import settings
+from PIL import Image
 
 from talks.management.commands._pretalx.pretalx_models import State
 
@@ -64,11 +66,23 @@ def get_avatar_cache_dir() -> Path:
 # ---------------------------------------------------------------------------
 
 
+def _is_image(data: bytes) -> bool:
+    """Return True if Pillow recognizes *data* as an image it can open."""
+    try:
+        with Image.open(BytesIO(data)) as image:
+            image.verify()
+    except Exception:
+        # Pillow raises many unrelated types for bad input, SyntaxError among them.
+        return False
+    return True
+
+
 def get_cached_avatar_bytes(cache_dir: Path, url: str) -> bytes | None:
     """
     Look up *url* in the memory cache, then disk.
 
-    Hydrate memory on disk hit.
+    Hydrate memory on disk hit. A file that is not an image counts as a miss, so an error page that
+    an earlier version stored under the avatar's name is downloaded again.
     """
     data = AVATAR_CACHE.get(url)
     if data is not None:
@@ -81,17 +95,23 @@ def get_cached_avatar_bytes(cache_dir: Path, url: str) -> bytes | None:
         except Exception as exc:
             warnings.warn(f"Failed to read avatar from disk cache: {exc!s}", stacklevel=2)
         else:
-            AVATAR_CACHE[url] = data
-            return data
+            if _is_image(data):
+                AVATAR_CACHE[url] = data
+                return data
     return None
 
 
 def save_avatar_bytes(cache_dir: Path, url: str, data: bytes) -> None:
     """
-    Write *data* to disk and memory cache.
+    Write *data* to disk and memory cache, unless it is not an image.
+
+    A server can answer 200 with an error or login page. The cache never expires, so storing that
+    page would leave the speaker without a photo on every later card.
 
     Warns but does not raise on I/O errors.
     """
+    if not _is_image(data):
+        return
     path = _url_to_cache_path(cache_dir, url)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -114,7 +134,10 @@ _MAX_REDIRECTS = 3
 
 def _checked_hostname(url: str) -> str | None:
     """Return the lowercased host of an HTTP(S) *url*, or None when the URL alone rules it out."""
-    parsed = urlparse(url)
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return None
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         return None
     hostname = parsed.hostname.lower().rstrip(".")
@@ -165,7 +188,8 @@ def _is_safe_avatar_url(url: str) -> bool:
         return False
     try:
         infos = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
-    except OSError:
+    except OSError, UnicodeError:
+        # UnicodeError: a host name that cannot be encoded for DNS, such as one with an empty label.
         return False
     return _all_global(infos)
 
@@ -182,7 +206,7 @@ async def _is_safe_avatar_url_async(url: str) -> bool:
     loop = asyncio.get_running_loop()
     try:
         infos = await loop.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
-    except OSError:
+    except OSError, UnicodeError:
         return False
     return _all_global(infos)
 
@@ -250,7 +274,7 @@ def download_avatar_bytes_sync(url: str, request_timeout: float = 15) -> bytes |
                 if not resp.has_redirect_location:
                     return _read_capped(resp)
                 url = _redirect_target(resp)
-        except httpx2.HTTPError:
+        except httpx2.HTTPError, httpx2.InvalidURL:
             return None
     return None
 
@@ -260,18 +284,22 @@ async def _download_avatar_bytes_async(
     url: str,
     request_timeout: float = 15,
 ) -> bytes | None:
-    """Async counterpart of :func:`download_avatar_bytes_sync`, sharing the given *client*."""
+    """
+    Async counterpart of :func:`download_avatar_bytes_sync`, sharing the given *client*.
+
+    Waiting for a free connection has no timeout. The caller limits how many downloads run at once,
+    and time spent queueing says nothing about the server.
+    """
+    limits = httpx2.Timeout(request_timeout, pool=None)
     for _ in range(_MAX_REDIRECTS + 1):
         if not await _is_safe_avatar_url_async(url):
             return None
         try:
-            async with client.stream(
-                "GET", url, timeout=request_timeout, follow_redirects=False
-            ) as resp:
+            async with client.stream("GET", url, timeout=limits, follow_redirects=False) as resp:
                 if not resp.has_redirect_location:
                     return await _read_capped_async(resp)
                 url = _redirect_target(resp)
-        except httpx2.HTTPError:
+        except httpx2.HTTPError, httpx2.InvalidURL:
             return None
     return None
 
@@ -282,13 +310,20 @@ async def _download_avatar_bytes_async(
 
 
 async def _prefetch_avatar_urls(urls: set[str], cache_dir: Path, concurrency: int = 8) -> None:
-    """Download all *urls* concurrently (bounded by *concurrency*) into both caches."""
+    """
+    Download all *urls* concurrently (bounded by *concurrency*) into both caches.
+
+    A semaphore holds the rest back before they start. Started all at once, the later ones used up
+    their timeout in the queue for a connection and failed without ever being sent.
+    """
+    slots = asyncio.Semaphore(concurrency)
 
     async def _fetch(client: httpx2.AsyncClient, url: str) -> None:
         if get_cached_avatar_bytes(cache_dir, url) is not None:
             return
         try:
-            data = await _download_avatar_bytes_async(client, url)
+            async with slots:
+                data = await _download_avatar_bytes_async(client, url)
             if data is not None:
                 save_avatar_bytes(cache_dir, url, data)
         except Exception as exc:

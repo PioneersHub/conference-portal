@@ -1,6 +1,7 @@
 """Tests for :class:`TalkImageGenerator` image generation."""
 
 # ruff: noqa: D102, PLR2004
+# cspell:ignore getextrema IDAT
 
 from io import BytesIO
 from pathlib import Path
@@ -27,7 +28,7 @@ from talks.management.commands._pretalx.images import (
     _fetch_emoji,
 )
 from talks.management.commands._pretalx.types import VerbosityLevel
-from talks.models import Talk
+from talks.models import Speaker, Talk
 
 
 if TYPE_CHECKING:
@@ -134,26 +135,115 @@ class TestScaleAwareLayout:
     """Verify that scale-dependent helpers produce proportional results."""
 
     def test_load_fonts_scales_sizes(self) -> None:
-        sizes: dict[str, int] = {}
+        """A template twice as wide is drawn with text twice as large."""
+        normal = TalkImageGenerator._load_fonts()
+        double = TalkImageGenerator._load_fonts(2.0)
 
-        def _patched_load(scale: float = 1.0) -> dict[str, int]:
-            sizes.clear()
-            for name, base in [
-                ("title", _FONT_SIZE_TITLE),
-                ("subtitle", _FONT_SIZE_SUBTITLE),
-            ]:
-                sizes[name] = int(base * scale)
-            return sizes
-
-        # Just verify the math; actual font loading is tested elsewhere.
-        _patched_load(2.0)
-        assert sizes["title"] == _FONT_SIZE_TITLE * 2
-        assert sizes["subtitle"] == _FONT_SIZE_SUBTITLE * 2
+        assert normal["title"].size == _FONT_SIZE_TITLE
+        assert normal["subtitle"].size == _FONT_SIZE_SUBTITLE
+        assert {name: font.size for name, font in double.items()} == {
+            name: font.size * 2 for name, font in normal.items()
+        }
 
     def test_design_width_matches_output_width(self) -> None:
         """Output width should equal the design-time baseline."""
         assert _OUTPUT_WIDTH == _DESIGN_WIDTH
         assert _OUTPUT_HEIGHT == 1080
+
+
+def _png(image: Image.Image) -> bytes:
+    """Return *image* encoded as PNG."""
+    buffer = BytesIO()
+    image.save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+@pytest.mark.django_db
+class TestGenerate:
+    """``TalkImageGenerator.generate`` draws a whole card and stores it on the talk."""
+
+    AVATAR_URL = "https://cdn.example.com/ada.png"
+    BACKGROUND = (255, 255, 255)
+    # The middle of a lone avatar: its margin plus half of the half-height square it fills.
+    AVATAR_CENTER = (40 + 270, 50 + 270)
+
+    @pytest.fixture(autouse=True)
+    def _media(self, tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Use an empty media folder, and serve the avatar from memory so nothing is fetched."""
+        settings.MEDIA_ROOT = tmp_path
+        photo = _png(Image.new("RGB", (300, 300), (255, 0, 0)))
+        monkeypatch.setattr(
+            "talks.management.commands._pretalx.avatars.AVATAR_CACHE", {self.AVATAR_URL: photo}
+        )
+
+    def _template(self, tmp_path: Path, scale: int = 1) -> None:
+        folder = tmp_path / "social_card_templates" / "cards"
+        folder.mkdir(parents=True)
+        size = (_OUTPUT_WIDTH * scale, _OUTPUT_HEIGHT * scale)
+        Image.new("RGBA", size, (*self.BACKGROUND, 255)).save(folder / "social-card-blue.png")
+
+    def _talk(self) -> Talk:
+        talk: Talk = baker.make(
+            Talk,
+            event__slug="cards",
+            title="Small snakes",
+            pretalx_link="https://pretalx.com/cards/talk/ABC123/",
+        )
+        talk.speakers.add(baker.make(Speaker, name="Ada", avatar=self.AVATAR_URL))
+        return talk
+
+    @staticmethod
+    def _ctx(**overrides: Any) -> ImportContext:
+        return ImportContext(
+            verbosity=VerbosityLevel.NORMAL, log_fn=lambda *_args, **_kw: None, **overrides
+        )
+
+    @pytest.mark.parametrize("scale", [1, 2])
+    def test_draws_every_part_and_saves_the_card(self, tmp_path: Path, scale: int) -> None:
+        """Title, names and photo are drawn, at the same size for any template width."""
+        self._template(tmp_path, scale)
+        talk = self._talk()
+
+        card = TalkImageGenerator().generate(talk, self._ctx())
+
+        assert card.size == (_OUTPUT_WIDTH, _OUTPUT_HEIGHT)
+        assert card.getpixel(self.AVATAR_CENTER) == (255, 0, 0)
+        for part, box in {
+            "title": (0, 800, _OUTPUT_WIDTH, 910),
+            "speaker names": (0, 960, _OUTPUT_WIDTH, 1030),
+        }.items():
+            assert card.crop(box).convert("L").getextrema() != (255, 255), f"{part} not drawn"
+        talk.refresh_from_db()
+        with Image.open(talk.image.path) as saved:
+            assert (saved.format, saved.size) == ("WEBP", (_OUTPUT_WIDTH, _OUTPUT_HEIGHT))
+
+    def test_no_avatars_leaves_the_photo_out(self, tmp_path: Path) -> None:
+        """--no-avatars draws the card without the speaker photo."""
+        self._template(tmp_path)
+
+        card = TalkImageGenerator().generate(self._talk(), self._ctx(no_avatars=True))
+
+        assert card.getpixel(self.AVATAR_CENTER) == self.BACKGROUND
+
+    def test_a_damaged_photo_does_not_break_the_card(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A photo cut off halfway opens fine and only fails when decoded; it is left out."""
+        whole = _png(Image.effect_noise((300, 300), 50))
+        monkeypatch.setattr(
+            "talks.management.commands._pretalx.avatars.AVATAR_CACHE",
+            {self.AVATAR_URL: whole[: len(whole) // 2]},
+        )
+        self._template(tmp_path)
+
+        card = TalkImageGenerator().generate(self._talk(), self._ctx())
+
+        assert card.getpixel(self.AVATAR_CENTER) == self.BACKGROUND
+
+    def test_without_a_template_it_raises(self) -> None:
+        """There is nothing to draw on, and the caller has to know."""
+        with pytest.raises(FileNotFoundError, match="No template PNGs"):
+            TalkImageGenerator().generate(self._talk(), self._ctx())
 
 
 @pytest.mark.django_db
@@ -330,4 +420,12 @@ class TestEmojiInTitles:
         monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10)  # so 72 x 72 counts as a bomb
 
         assert _fetch_emoji("🐍") is None
+        assert _fetch_emoji("🐍") is None
+
+    def test_a_damaged_png_is_not_used(self, httpx2_mock: respx.Router) -> None:
+        """Pillow raises SyntaxError for a PNG with a bad checksum, which must not escape."""
+        png = bytearray(_png(Image.new("RGBA", (72, 72), (255, 0, 0, 255))))
+        png[png.index(b"IDAT") + 6] ^= 0xFF
+        httpx2_mock.get(host="emojicdn.elk.sh").respond(content=bytes(png))
+
         assert _fetch_emoji("🐍") is None
