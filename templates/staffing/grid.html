@@ -22,9 +22,9 @@
         {% endif %}
       {% else %}
         {% trans "Pick a day to see who staffs each talk and shift. Choose “Ask for this” on an open spot you would like. The organizers decide who goes where." %}
-        {% trans "Your own duties and asks are listed under" %}
+        {% trans "Your own duties and asks are listed here:" %}
         <a href="{% url 'staffing_mine' %}?event={{ selected_event }}"
-           class="text-brand-blue hover:underline">{% trans "My duties" %}</a>.
+           class="text-brand-blue hover:underline">{% trans "My duties" %}</a>
       {% endif %}
     </p>
     {% include "staffing/partials/messages.html" %}

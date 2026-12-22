@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: conference-portal\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 16:08+0100\n"
+"POT-Creation-Date: 2026-12-22 16:18+0100\n"
 "PO-Revision-Date: 2026-06-17 21:03+0200\n"
 "Last-Translator: Julio Batista Silva <python@juliobs.com>\n"
 "Language-Team: Julio Batista Silva <python@juliobs.com>\n"
@@ -19,8 +19,8 @@ msgstr ""
 #: event_talks/context_processors.py
 #: event_talks/tests/test_context_processors.py staffing/models.py
 #: talks/models.py talks/templatetags/nav_tags.py templates/base.html
-#: templates/talks/partials/dashboard_stats.html templates/talks/talk_list.html
-#: users/adapters.py
+#: templates/talks/partials/dashboard_stats.html
+#: templates/talks/talk_list.html users/adapters.py
 msgid "Talks"
 msgstr "Vorträge"
 
@@ -122,8 +122,8 @@ msgid ""
 "Event slug. Name used in URLs and for assets/media organization. Not "
 "necessarily the same as the Pretalx slug."
 msgstr ""
-"Veranstaltungs-Slug. Name, der in URLs und zur Organisation von Assets/"
-"Medien verwendet wird. Nicht zwingend identisch mit dem Pretalx-Slug."
+"Veranstaltungs-Slug. Name, der in URLs und zur Organisation von "
+"Assets/Medien verwendet wird. Nicht zwingend identisch mit dem Pretalx-Slug."
 
 #: events/models.py
 msgid "Event year"
@@ -147,12 +147,12 @@ msgid ""
 "What visitors can see without logging in. Hidden keeps the whole event "
 "behind the login wall. Schedule only publishes titles, abstracts and "
 "speakers but keeps recordings for ticket holders. Public opens recordings "
-"too, and lets anyone register without a ticket check. Q&A and ratings always "
-"require a login."
+"too, and lets anyone register without a ticket check. Q&A and ratings always"
+" require a login."
 msgstr ""
 "Was Besucher:innen ohne Anmeldung sehen können. Verborgen hält die gesamte "
-"Veranstaltung hinter der Anmeldeschranke. Nur Programm veröffentlicht Titel, "
-"Abstracts und Vortragende, behält Aufzeichnungen aber Ticketinhaber:innen "
+"Veranstaltung hinter der Anmeldeschranke. Nur Programm veröffentlicht Titel,"
+" Abstracts und Vortragende, behält Aufzeichnungen aber Ticketinhaber:innen "
 "vor. Öffentlich gibt auch die Aufzeichnungen frei und erlaubt die "
 "Registrierung ohne Ticketprüfung. Fragen & Antworten sowie Bewertungen "
 "erfordern immer eine Anmeldung."
@@ -164,21 +164,21 @@ msgstr "Modus für Fragen & Antworten"
 #: events/models.py
 msgid ""
 "Whether attendees can post questions, and whether new ones appear "
-"immediately or wait for a moderator. Freeze or disable the Q&A once an event "
-"is over and nobody is watching the queue any more."
+"immediately or wait for a moderator. Freeze or disable the Q&A once an event"
+" is over and nobody is watching the queue any more."
 msgstr ""
 "Ob Teilnehmende Fragen stellen können und ob neue Fragen sofort erscheinen "
-"oder auf eine Moderation warten. Frieren Sie die Fragen & Antworten ein oder "
-"deaktivieren Sie sie, sobald eine Veranstaltung vorbei ist und niemand mehr "
-"die Warteschlange betreut."
+"oder auf eine Moderation warten. Frieren Sie die Fragen & Antworten ein oder"
+" deaktivieren Sie sie, sobald eine Veranstaltung vorbei ist und niemand mehr"
+" die Warteschlange betreut."
 
 #: events/models.py
 msgid ""
 "Show average rating and rating count to regular users. Staff and superusers "
 "always see rating summaries."
 msgstr ""
-"Durchschnittsbewertung und Anzahl der Bewertungen für normale Benutzer:innen "
-"anzeigen. Team und Superuser sehen die Bewertungsübersichten immer."
+"Durchschnittsbewertung und Anzahl der Bewertungen für normale Benutzer:innen"
+" anzeigen. Team und Superuser sehen die Bewertungsübersichten immer."
 
 #: events/models.py
 msgid ""
@@ -237,7 +237,8 @@ msgstr ""
 #: events/models.py
 msgid ""
 "Browser chrome and PWA theme color as a 6-digit hex code (e.g. #3778be)."
-msgstr "Browser- und PWA-Designfarbe als 6-stelliger Hex-Code (z. B. #3778be)."
+msgstr ""
+"Browser- und PWA-Designfarbe als 6-stelliger Hex-Code (z. B. #3778be)."
 
 #: events/models.py
 msgid ""
@@ -280,21 +281,23 @@ msgstr "PNG-Hintergrundvorlage (empfohlen 1920x1080)."
 msgid ""
 "Hex color for the talk title (leave blank to use filename/default palette)."
 msgstr ""
-"Hex-Farbe für den Vortragstitel (leer lassen für Dateinamen-/"
-"Standardpalette)."
+"Hex-Farbe für den Vortragstitel (leer lassen für "
+"Dateinamen-/Standardpalette)."
 
 #: events/models.py
 msgid ""
 "Hex color for speaker names (leave blank to use filename/default palette)."
 msgstr ""
-"Hex-Farbe für Namen der Vortragenden (leer lassen für Dateinamen-/"
-"Standardpalette)."
+"Hex-Farbe für Namen der Vortragenden (leer lassen für "
+"Dateinamen-/Standardpalette)."
 
 #: events/models.py
 msgid ""
-"Hex color for the Pretalx code (leave blank to use filename/default palette)."
+"Hex color for the Pretalx code (leave blank to use filename/default "
+"palette)."
 msgstr ""
-"Hex-Farbe für den Pretalx-Code (leer lassen für Dateinamen-/Standardpalette)."
+"Hex-Farbe für den Pretalx-Code (leer lassen für "
+"Dateinamen-/Standardpalette)."
 
 #: events/models.py
 msgid "Only active templates are chosen when generating new social cards."
@@ -380,7 +383,8 @@ msgstr "Abweichende Platzzahl"
 
 #: staffing/admin.py
 msgid ""
-"Staff slots (only for roles where this talk differs from the event's default)"
+"Staff slots (only for roles where this talk differs from the event's "
+"default)"
 msgstr ""
 "Plätze (nur für Rollen, bei denen dieser Vortrag vom Standard der "
 "Veranstaltung abweicht)"
@@ -522,8 +526,8 @@ msgid ""
 msgstr ""
 "Erlaubt, dass eine Person diese Rolle zusammen mit einer anderen Rolle im "
 "selben Vortrag oder in derselben Schicht übernimmt. Die automatische "
-"Zuteilung verdoppelt nur, wenn sonst niemand frei ist. Schalten Sie dies für "
-"eine Rolle aus, die volle Aufmerksamkeit braucht, zum Beispiel Technik."
+"Zuteilung verdoppelt nur, wenn sonst niemand frei ist. Schalten Sie dies für"
+" eine Rolle aus, die volle Aufmerksamkeit braucht, zum Beispiel Technik."
 
 #: staffing/models.py
 msgid "Position on the staffing grid. Lower numbers come first."
@@ -611,7 +615,8 @@ msgid "Assigned by an administrator"
 msgstr "Von der Administration zugeteilt"
 
 #: staffing/models.py templates/staffing/allocation.html
-#: templates/staffing/allocation_run.html templates/staffing/partials/tabs.html
+#: templates/staffing/allocation_run.html
+#: templates/staffing/partials/tabs.html
 msgid "Automatic allocation"
 msgstr "Automatische Zuteilung"
 
@@ -740,8 +745,8 @@ msgstr "Konnte diesen Einsatz nicht übernehmen"
 msgid ""
 "How much they like this duty. Empty means the level of its place counts."
 msgstr ""
-"Wie gern die Person diesen Einsatz übernimmt. Leer heißt, dass die Stufe des "
-"Ortes zählt."
+"Wie gern die Person diesen Einsatz übernimmt. Leer heißt, dass die Stufe des"
+" Ortes zählt."
 
 #: staffing/models.py
 msgid "Wish"
@@ -811,9 +816,18 @@ msgstr ""
 "deaktiviert Erinnerungen."
 
 #: staffing/models.py
+msgid ""
+"Email volunteers their duties when a plan is applied, and again when their "
+"duties change."
+msgstr ""
+"Helfenden ihre Einsätze per E-Mail schicken, wenn ein Plan übernommen wird, "
+"und erneut, wenn sich ihre Einsätze ändern."
+
+#: staffing/models.py
 msgid "Plan again: replace earlier automatic assignments that are not locked"
 msgstr ""
-"Neu planen: frühere automatische Zuteilungen ersetzen, die nicht fixiert sind"
+"Neu planen: frühere automatische Zuteilungen ersetzen, die nicht fixiert "
+"sind"
 
 #: staffing/models.py
 msgid "Only fill empty slots: keep every existing assignment"
@@ -869,6 +883,14 @@ msgstr "Kalender-Token für Helfende"
 msgid "Volunteer calendar tokens"
 msgstr "Kalender-Tokens für Helfende"
 
+#: staffing/models.py
+msgid "Duty notice"
+msgstr "Einsatzbenachrichtigung"
+
+#: staffing/models.py
+msgid "Duty notices"
+msgstr "Einsatzbenachrichtigungen"
+
 #: staffing/models.py talks/models.py
 msgid "Open"
 msgstr "Offen"
@@ -895,6 +917,16 @@ msgstr "Tauschangebot"
 #: staffing/models.py
 msgid "Swap offers"
 msgstr "Tauschangebote"
+
+#: staffing/notices.py
+#, python-format
+msgid "[%(event)s] Your duties"
+msgstr "[%(event)s] Ihre Einsätze"
+
+#: staffing/notices.py
+#, python-format
+msgid "[%(event)s] Your duties changed"
+msgstr "[%(event)s] Ihre Einsätze haben sich geändert"
 
 #: staffing/reminders.py
 #, python-format
@@ -979,11 +1011,15 @@ msgstr ""
 "Ihr Platz ist wieder frei. Das Organisationsteam sieht, dass Sie ihn "
 "abgegeben haben."
 
+#: staffing/services.py staffing/swaps.py
+msgid "You no longer hold this spot."
+msgstr "Sie haben diesen Platz nicht mehr inne."
+
 #: staffing/services.py
 msgid "This spot can be taken only shortly before the start. Ask for it."
 msgstr ""
-"Diesen Platz kann man erst kurz vor Beginn selbst übernehmen. Fragen Sie ihn "
-"an."
+"Diesen Platz kann man erst kurz vor Beginn selbst übernehmen. Fragen Sie ihn"
+" an."
 
 #: staffing/services.py
 msgid "Someone took this spot a moment ago."
@@ -992,8 +1028,8 @@ msgstr "Jemand hat diesen Platz gerade übernommen."
 #: staffing/services.py
 msgid "The spot is yours. The organizers will see that you took it."
 msgstr ""
-"Der Platz gehört Ihnen. Das Organisationsteam sieht, dass Sie ihn übernommen "
-"haben."
+"Der Platz gehört Ihnen. Das Organisationsteam sieht, dass Sie ihn übernommen"
+" haben."
 
 #: staffing/services.py
 #, python-format
@@ -1018,10 +1054,6 @@ msgid "This is outside the free time you gave. Your ask still counts."
 msgstr ""
 "Das liegt außerhalb der freien Zeit, die Sie angegeben haben. Ihre Anfrage "
 "zählt trotzdem."
-
-#: staffing/services.py
-msgid "Your asks for this one are taken back."
-msgstr "Ihre Anfragen dafür sind zurückgenommen."
 
 #: staffing/services.py
 #, python-format
@@ -1098,11 +1130,8 @@ msgstr "Wählen Sie eine andere helfende Person zum Tauschen aus."
 
 #: staffing/swaps.py
 msgid "Choose a volunteer of this event to swap with."
-msgstr "Wählen Sie eine helfende Person dieser Veranstaltung zum Tauschen aus."
-
-#: staffing/swaps.py
-msgid "You no longer hold this spot."
-msgstr "Sie haben diesen Platz nicht mehr inne."
+msgstr ""
+"Wählen Sie eine helfende Person dieser Veranstaltung zum Tauschen aus."
 
 #: staffing/swaps.py
 msgid "This spot is already offered for swap."
@@ -1152,6 +1181,10 @@ msgstr "%(hours)s Std."
 #, python-format
 msgid "%(hours)s h %(minutes)s min"
 msgstr "%(hours)s Std. %(minutes)s Min."
+
+#: staffing/views.py
+msgid "Choose at least one of your roles."
+msgstr "Wählen Sie mindestens eine Ihrer Rollen."
 
 #: staffing/views_allocation.py
 msgid "asked for this"
@@ -1310,12 +1343,16 @@ msgid ""
 "was already applied or discarded. Start a new run."
 msgstr ""
 "Dieser Plan wurde nicht übernommen. Seit der Berechnung hat sich etwas "
-"geändert, oder er wurde bereits übernommen oder verworfen. Starten Sie einen "
-"neuen Lauf."
+"geändert, oder er wurde bereits übernommen oder verworfen. Starten Sie einen"
+" neuen Lauf."
 
 #: staffing/views_allocation.py
 msgid "The plan is applied."
 msgstr "Der Plan wurde übernommen."
+
+#: staffing/views_allocation.py
+msgid "Everyone whose duties changed gets an email."
+msgstr "Alle, deren Einsätze sich geändert haben, bekommen eine E-Mail."
 
 #: staffing/views_availability.py
 #: templates/staffing/partials/availability_when.html
@@ -1332,8 +1369,8 @@ msgid ""
 "A range can run past midnight only until %(time)s. Check the start and the "
 "end."
 msgstr ""
-"Ein Zeitraum kann nur bis %(time)s über Mitternacht gehen. Prüfen Sie Anfang "
-"und Ende."
+"Ein Zeitraum kann nur bis %(time)s über Mitternacht gehen. Prüfen Sie Anfang"
+" und Ende."
 
 #: staffing/views_availability.py
 msgid "Saved."
@@ -1474,10 +1511,8 @@ msgstr "Kein Raum oder Zeit geplant"
 
 #: talks/admin.py
 #, python-brace-format
-msgid ""
-"Streaming from {} to {} - <a href=\"{}\" target=\"_blank\">Video Link</a>"
-msgstr ""
-"Streaming von {} bis {} - <a href=\"{}\" target=\"_blank\">Video-Link</a>"
+msgid "Streaming from {} to {} - <a href=\"{}\" target=\"_blank\">Video Link</a>"
+msgstr "Streaming von {} bis {} - <a href=\"{}\" target=\"_blank\">Video-Link</a>"
 
 #: talks/admin.py
 msgid "No active streaming found for this time slot"
@@ -1551,7 +1586,8 @@ msgid "Pretalx detect failed: %(error)s"
 msgstr "Pretalx-Abgleich fehlgeschlagen: %(error)s"
 
 #: talks/admin_pretalx.py
-msgid "Pretalx detect complete. New or updated rows (if any) are listed below."
+msgid ""
+"Pretalx detect complete. New or updated rows (if any) are listed below."
 msgstr ""
 "Pretalx-Abgleich abgeschlossen. Neue oder aktualisierte Zeilen (falls "
 "vorhanden) sind unten aufgeführt."
@@ -1648,13 +1684,22 @@ msgstr "Ohne Kommentar"
 msgid "Has Comment"
 msgstr "Hat Kommentar"
 
+#: talks/forms_open_spaces.py
+msgid "Please enter a title for your session."
+msgstr "Bitte geben Sie einen Titel für Ihre Sitzung ein."
+
+#: talks/forms_open_spaces.py
+msgid "Please enter a valid start date and time."
+msgstr "Bitte geben Sie ein gültiges Startdatum mit Uhrzeit ein."
+
 #: talks/forms_qa.py
 msgid "Please complete the anti-spam check and try again."
 msgstr "Bitte führen Sie die Spam-Prüfung durch und versuchen Sie es erneut."
 
 #: talks/forms_qa.py
 msgid "The anti-spam check did not pass. Please try again."
-msgstr "Die Spam-Prüfung war nicht erfolgreich. Bitte versuchen Sie es erneut."
+msgstr ""
+"Die Spam-Prüfung war nicht erfolgreich. Bitte versuchen Sie es erneut."
 
 #: talks/forms_qa.py
 msgid "Please enter an answer."
@@ -1678,7 +1723,8 @@ msgstr "Name des Raums"
 
 #: talks/models.py
 msgid "Stable Pretalx room id (slot.room.id); null for manual/legacy rooms"
-msgstr "Stabile Pretalx-Raum-ID (slot.room.id); null für manuelle/Legacy-Räume"
+msgstr ""
+"Stabile Pretalx-Raum-ID (slot.room.id); null für manuelle/Legacy-Räume"
 
 #: talks/models.py
 msgid "Description of the room"
@@ -1697,10 +1743,11 @@ msgid "Live room fullness reported by room volunteers"
 msgstr "Aktuelle Raumauslastung, gemeldet von Raumhelfenden"
 
 #: talks/models.py
-msgid "When capacity_status was last changed; stale flags expire automatically"
+msgid ""
+"When capacity_status was last changed; stale flags expire automatically"
 msgstr ""
-"Zeitpunkt der letzten Änderung von capacity_status; veraltete Angaben laufen "
-"automatisch ab"
+"Zeitpunkt der letzten Änderung von capacity_status; veraltete Angaben laufen"
+" automatisch ab"
 
 #: talks/models.py
 msgid "Rooms"
@@ -1724,7 +1771,8 @@ msgstr "Link zum Streaming"
 
 #: talks/models.py
 msgid "Link to the transcription page for talks in this streaming session."
-msgstr "Link zur Transkriptionsseite für Vorträge in dieser Streaming-Sitzung."
+msgstr ""
+"Link zur Transkriptionsseite für Vorträge in dieser Streaming-Sitzung."
 
 #: talks/models.py
 msgid "Streaming"
@@ -1899,8 +1947,8 @@ msgstr ""
 
 #: talks/models.py
 msgid ""
-"Keep this image: the Pretalx import never replaces it with a generated card. "
-"Set automatically when an image is uploaded here."
+"Keep this image: the Pretalx import never replaces it with a generated card."
+" Set automatically when an image is uploaded here."
 msgstr ""
 "Dieses Bild behalten: Der Pretalx-Import ersetzt es nie durch eine "
 "generierte Karte. Wird automatisch gesetzt, wenn hier ein Bild hochgeladen "
@@ -1949,11 +1997,11 @@ msgstr ""
 #: talks/models.py
 msgid ""
 "Hide this talk from everyone except administrators, whatever the event's "
-"visibility and even for ticket holders. Use it for an embargoed or cancelled "
-"session."
+"visibility and even for ticket holders. Use it for an embargoed or cancelled"
+" session."
 msgstr ""
-"Diesen Vortrag vor allen außer Administrator:innen verbergen, unabhängig von "
-"der Sichtbarkeit der Veranstaltung und auch vor Ticketinhaber:innen. "
+"Diesen Vortrag vor allen außer Administrator:innen verbergen, unabhängig von"
+" der Sichtbarkeit der Veranstaltung und auch vor Ticketinhaber:innen. "
 "Verwenden Sie dies für einen gesperrten oder abgesagten Vortrag."
 
 #: talks/models.py
@@ -2024,7 +2072,8 @@ msgstr "Pretalx-Einreichungscode (z. B. 'ABC123')"
 
 #: talks/models_pretalx.py
 msgid "Local talk this change targets (null for CREATE)"
-msgstr "Lokaler Vortrag, auf den sich diese Änderung bezieht (null für CREATE)"
+msgstr ""
+"Lokaler Vortrag, auf den sich diese Änderung bezieht (null für CREATE)"
 
 #: talks/models_pretalx.py
 msgid ""
@@ -2036,11 +2085,11 @@ msgstr ""
 
 #: talks/models_pretalx.py
 msgid ""
-"Per-field diff: {field_name: {old: <value>, new: <value>}}. Empty for CREATE/"
-"DELETE."
+"Per-field diff: {field_name: {old: <value>, new: <value>}}. Empty for "
+"CREATE/DELETE."
 msgstr ""
-"Diff pro Feld: {field_name: {old: <value>, new: <value>}}. Leer für CREATE/"
-"DELETE."
+"Diff pro Feld: {field_name: {old: <value>, new: <value>}}. Leer für "
+"CREATE/DELETE."
 
 #: talks/models_pretalx.py
 msgid "Speaker M2M diff: {added: [{code, name}], removed: [...]}."
@@ -2303,13 +2352,14 @@ msgid "Home"
 msgstr "Startseite"
 
 #: talks/templatetags/nav_tags.py templates/base.html templates/home.html
-#: templates/staffing/grid.html templates/talks/partials/view_switch.html
-#: templates/talks/schedule.html
+#: templates/staffing/grid.html templates/staffing/mine.html
+#: templates/talks/partials/view_switch.html templates/talks/schedule.html
 msgid "Schedule"
 msgstr "Programm"
 
 #: talks/templatetags/nav_tags.py templates/base.html
-#: templates/staffing/grid.html templates/users/profile.html
+#: templates/staffing/grid.html templates/staffing/mine.html
+#: templates/users/profile.html
 msgid "Staffing"
 msgstr "Einsatzplan"
 
@@ -2377,19 +2427,11 @@ msgid_plural ""
 "You have posted too many sessions recently. Please try again in %(minutes)d "
 "minutes."
 msgstr[0] ""
-"Sie haben kürzlich zu viele Sitzungen eingetragen. Bitte versuchen Sie es in "
-"%(minutes)d Minute erneut."
+"Sie haben kürzlich zu viele Sitzungen eingetragen. Bitte versuchen Sie es in"
+" %(minutes)d Minute erneut."
 msgstr[1] ""
-"Sie haben kürzlich zu viele Sitzungen eingetragen. Bitte versuchen Sie es in "
-"%(minutes)d Minuten erneut."
-
-#: talks/views_open_spaces.py
-msgid "Please enter a valid start date and time."
-msgstr "Bitte geben Sie ein gültiges Startdatum mit Uhrzeit ein."
-
-#: talks/views_open_spaces.py
-msgid "Please enter a title for your session."
-msgstr "Bitte geben Sie einen Titel für Ihre Sitzung ein."
+"Sie haben kürzlich zu viele Sitzungen eingetragen. Bitte versuchen Sie es in"
+" %(minutes)d Minuten erneut."
 
 #: talks/views_open_spaces.py
 msgid "Your session has been posted to the board."
@@ -2401,7 +2443,8 @@ msgstr "Für diesen Vortrag sind keine Fragen mehr möglich."
 
 #: talks/views_qa.py
 msgid "Only ticket holders can ask questions about this event."
-msgstr "Nur Ticketinhaber:innen können Fragen zu dieser Veranstaltung stellen."
+msgstr ""
+"Nur Ticketinhaber:innen können Fragen zu dieser Veranstaltung stellen."
 
 #: talks/views_qa.py
 #, python-format
@@ -2463,8 +2506,8 @@ msgid ""
 "Your question was updated and is waiting for a moderator to approve it "
 "again. Its votes were reset."
 msgstr ""
-"Ihre Frage wurde aktualisiert und wartet auf die erneute Freigabe durch eine "
-"Moderation. Ihre Stimmen wurden zurückgesetzt."
+"Ihre Frage wurde aktualisiert und wartet auf die erneute Freigabe durch eine"
+" Moderation. Ihre Stimmen wurden zurückgesetzt."
 
 #: talks/views_qa.py
 msgid "Your question was updated and all previous votes were cleared."
@@ -2631,7 +2674,8 @@ msgstr ""
 #: templates/500.html
 msgid "Please try again later or navigate to a different page."
 msgstr ""
-"Bitte versuchen Sie es später erneut oder wechseln Sie auf eine andere Seite."
+"Bitte versuchen Sie es später erneut oder wechseln Sie auf eine andere "
+"Seite."
 
 #: templates/500.html
 msgid "Try Again"
@@ -2683,8 +2727,8 @@ msgstr "Dieser Code läuft in %(minutes)s Minuten ab."
 #: templates/account/email/login_code_message.txt
 msgid "If you didn't request this code, please ignore this email."
 msgstr ""
-"Wenn Sie diesen Code nicht angefordert haben, ignorieren Sie bitte diese E-"
-"Mail."
+"Wenn Sie diesen Code nicht angefordert haben, ignorieren Sie bitte diese "
+"E-Mail."
 
 #: templates/account/email/login_code_message.txt
 #, python-format
@@ -2739,11 +2783,11 @@ msgstr ""
 
 #: templates/account/request_login_code.html
 msgid ""
-"This account is deactivated. Please contact the organizers if you think this "
-"is a mistake."
+"This account is deactivated. Please contact the organizers if you think this"
+" is a mistake."
 msgstr ""
-"Dieses Konto ist deaktiviert. Bitte wende dich an das Orga-Team, wenn du das "
-"für einen Fehler hältst."
+"Dieses Konto ist deaktiviert. Bitte wende dich an das Orga-Team, wenn du das"
+" für einen Fehler hältst."
 
 #: templates/account/request_login_code.html
 msgid "An error occurred during login. Please try again."
@@ -2785,8 +2829,8 @@ msgstr "Wichtiger Hinweis"
 msgid ""
 "Please use the same email address that you used when purchasing your ticket."
 msgstr ""
-"Bitte verwenden Sie dieselbe E-Mail-Adresse, die Sie beim Kauf Ihres Tickets "
-"verwendet haben."
+"Bitte verwenden Sie dieselbe E-Mail-Adresse, die Sie beim Kauf Ihres Tickets"
+" verwendet haben."
 
 #: templates/account/request_login_code.html
 msgid "Your login code will be valid for"
@@ -2810,7 +2854,8 @@ msgstr "So funktioniert es"
 
 #: templates/account/request_login_code.html
 msgid "Enter your ticket purchase email address"
-msgstr "Geben Sie die E-Mail-Adresse ein, mit der Sie Ihr Ticket gekauft haben"
+msgstr ""
+"Geben Sie die E-Mail-Adresse ein, mit der Sie Ihr Ticket gekauft haben"
 
 #: templates/account/request_login_code.html
 msgid "We'll send you a secure login code"
@@ -2818,7 +2863,8 @@ msgstr "Wir senden Ihnen einen sicheren Anmeldecode"
 
 #: templates/account/request_login_code.html
 msgid "Enter the code on the next screen to sign in"
-msgstr "Geben Sie den Code auf dem nächsten Bildschirm ein, um sich anzumelden"
+msgstr ""
+"Geben Sie den Code auf dem nächsten Bildschirm ein, um sich anzumelden"
 
 #: templates/account/request_login_code.html
 msgid "or"
@@ -2851,9 +2897,9 @@ msgstr ""
 
 #: templates/admin/staffing/station/generate_shifts.html
 msgid ""
-"Creates shifts of the given length one after another, from the start time to "
-"the end time. Each shift needs the number of people given for each role. You "
-"can change every shift afterwards."
+"Creates shifts of the given length one after another, from the start time to"
+" the end time. Each shift needs the number of people given for each role. "
+"You can change every shift afterwards."
 msgstr ""
 "Legt Schichten der angegebenen Länge nacheinander an, von der Startzeit bis "
 "zur Endzeit. Jede Schicht braucht die angegebene Zahl von Personen in jeder "
@@ -2873,7 +2919,8 @@ msgstr "Neue:n Benutzer:in hinzufügen"
 
 #: templates/admin/users/customuser/add_selection.html
 msgid "Choose the type of user you want to create:"
-msgstr "Wählen Sie den Typ der/des Benutzer:in, die/den Sie erstellen möchten:"
+msgstr ""
+"Wählen Sie den Typ der/des Benutzer:in, die/den Sie erstellen möchten:"
 
 #: templates/admin/users/customuser/add_selection.html
 msgid "Regular User"
@@ -2884,8 +2931,8 @@ msgid ""
 "An attendee. Logs in with email login links (no password) and has no access "
 "to the admin site."
 msgstr ""
-"Teilnehmer:in. Meldet sich mit Login-Links per E-Mail an (kein Passwort) und "
-"hat keinen Zugriff auf die Admin-Seite."
+"Teilnehmer:in. Meldet sich mit Login-Links per E-Mail an (kein Passwort) und"
+" hat keinen Zugriff auf die Admin-Seite."
 
 #: templates/admin/users/customuser/add_selection.html
 msgid "Create Regular User"
@@ -2901,8 +2948,8 @@ msgid ""
 "password). Can moderate questions and chair sessions of their events. Not a "
 "superuser: has no admin permissions unless you grant them through groups."
 msgstr ""
-"Q&A-Moderator:in oder Sessionleitung. Meldet sich mit Login-Links per E-Mail "
-"an (kein Passwort). Kann Fragen moderieren und Sessions der eigenen "
+"Q&A-Moderator:in oder Sessionleitung. Meldet sich mit Login-Links per E-Mail"
+" an (kein Passwort). Kann Fragen moderieren und Sessions der eigenen "
 "Veranstaltungen leiten. Kein Superuser: hat keine Admin-Berechtigungen, "
 "sofern Sie diese nicht über Gruppen vergeben."
 
@@ -2920,8 +2967,8 @@ msgid ""
 "permission on the admin site, for all events. Create these sparingly."
 msgstr ""
 "Organisator:in mit voller Kontrolle. Meldet sich mit einem Passwort an und "
-"hat alle Berechtigungen auf der Admin-Seite, für alle Veranstaltungen. Legen "
-"Sie solche Konten sparsam an."
+"hat alle Berechtigungen auf der Admin-Seite, für alle Veranstaltungen. Legen"
+" Sie solche Konten sparsam an."
 
 #: templates/admin/users/customuser/add_selection.html
 msgid "Create Superuser"
@@ -2936,7 +2983,8 @@ msgid ""
 msgstr ""
 "Ihre gespeicherten Vorträge werden nur in diesem Browser vorgehalten. <a "
 "href=\"%(login_url)s\" class=\"underline\">Melden Sie sich an</a>, um sie "
-"geräteübergreifend zu behalten - wir übertragen sie automatisch in Ihr Konto."
+"geräteübergreifend zu behalten - wir übertragen sie automatisch in Ihr "
+"Konto."
 
 #: templates/base.html
 msgid "Dismiss"
@@ -3031,8 +3079,8 @@ msgid ""
 "Browse the talks and the schedule without an account. Sign in to watch "
 "recordings, ask questions and save talks."
 msgstr ""
-"Stöbern Sie ohne Konto in den Vorträgen und im Programm. Melden Sie sich an, "
-"um Aufzeichnungen anzusehen, Fragen zu stellen und Vorträge zu speichern."
+"Stöbern Sie ohne Konto in den Vorträgen und im Programm. Melden Sie sich an,"
+" um Aufzeichnungen anzusehen, Fragen zu stellen und Vorträge zu speichern."
 
 #: templates/home.html
 msgid "Please sign in to access the conference talks."
@@ -3048,7 +3096,8 @@ msgstr "Hauptbereiche"
 
 #: templates/partials/event_selector.html
 msgid "Select the event you purchased a ticket for"
-msgstr "Wählen Sie die Veranstaltung aus, für die Sie ein Ticket gekauft haben"
+msgstr ""
+"Wählen Sie die Veranstaltung aus, für die Sie ein Ticket gekauft haben"
 
 #: templates/partials/language_selector.html
 msgid "Language"
@@ -3122,9 +3171,9 @@ msgid ""
 "Your current email is not associated with a ticket. Connect the email you "
 "used to purchase your ticket so you can also sign in without Discord."
 msgstr ""
-"Ihre aktuelle E-Mail-Adresse ist nicht mit einem Ticket verknüpft. Verbinden "
-"Sie die E-Mail-Adresse, mit der Sie Ihr Ticket gekauft haben, damit Sie sich "
-"auch ohne Discord anmelden können."
+"Ihre aktuelle E-Mail-Adresse ist nicht mit einem Ticket verknüpft. Verbinden"
+" Sie die E-Mail-Adresse, mit der Sie Ihr Ticket gekauft haben, damit Sie "
+"sich auch ohne Discord anmelden können."
 
 #: templates/socialaccount/connections.html
 msgid "Connect Ticket Email"
@@ -3153,8 +3202,8 @@ msgid ""
 "spots, and spots a volunteer flagged are always kept."
 msgstr ""
 "Der Plan verwendet die Angaben der Freiwilligen. Sie sehen ihn zuerst als "
-"Vorschau. Nichts wird zugeteilt, bis Sie ihn übernehmen. Von Hand vergebene, "
-"fixierte und von Freiwilligen gemeldete Plätze bleiben immer erhalten."
+"Vorschau. Nichts wird zugeteilt, bis Sie ihn übernehmen. Von Hand vergebene,"
+" fixierte und von Freiwilligen gemeldete Plätze bleiben immer erhalten."
 
 #: templates/staffing/allocation.html
 msgid "What may the plan change?"
@@ -3194,8 +3243,8 @@ msgstr "Gründlich (etwa dreißig Sekunden pro Tag)"
 
 #: templates/staffing/allocation.html
 msgid ""
-"Pick a single day or room to re-allocate after no-shows; assignments outside "
-"that scope stay fixed and still count toward fairness."
+"Pick a single day or room to re-allocate after no-shows; assignments outside"
+" that scope stay fixed and still count toward fairness."
 msgstr ""
 "Wählen Sie einen einzelnen Tag oder Raum für die Neuverteilung nach "
 "Ausfällen; Zuteilungen außerhalb dieses Bereichs bleiben unverändert und "
@@ -3297,8 +3346,8 @@ msgstr "Lauf vom %(when)s. %(mode)s."
 #: templates/staffing/allocation_run.html
 msgid "Computing the plan. This page updates by itself when it is ready."
 msgstr ""
-"Der Plan wird berechnet. Diese Seite aktualisiert sich von selbst, sobald er "
-"fertig ist."
+"Der Plan wird berechnet. Diese Seite aktualisiert sich von selbst, sobald er"
+" fertig ist."
 
 #: templates/staffing/allocation_run.html
 msgid "This run did not finish. Start a new one."
@@ -3306,8 +3355,8 @@ msgstr "Dieser Lauf wurde nicht fertig. Starten Sie einen neuen."
 
 #: templates/staffing/allocation_run.html
 msgid ""
-"This run failed. Start a new one. If it fails again, pass this message on to "
-"the site administrators:"
+"This run failed. Start a new one. If it fails again, pass this message on to"
+" the site administrators:"
 msgstr ""
 "Dieser Lauf ist fehlgeschlagen. Starten Sie einen neuen. Wenn er erneut "
 "fehlschlägt, geben Sie diese Meldung an die Administration der Website "
@@ -3345,8 +3394,8 @@ msgstr "Nachweislich der beste Plan nach den Regeln (%(seconds)s s)."
 #: templates/staffing/allocation_run.html
 #, python-format
 msgid ""
-"The best plan found in the time given (%(seconds)s s). A thorough search can "
-"find a slightly better one."
+"The best plan found in the time given (%(seconds)s s). A thorough search can"
+" find a slightly better one."
 msgstr ""
 "Der beste Plan, der in der gegebenen Zeit gefunden wurde (%(seconds)s s). "
 "Eine gründliche Suche kann einen etwas besseren finden."
@@ -3359,6 +3408,12 @@ msgstr ""
 "Das Programm, die Besetzung oder eine Verfügbarkeit hat sich seit der "
 "Berechnung dieses Plans geändert, daher kann er nicht mehr übernommen "
 "werden. Starten Sie einen neuen Lauf."
+
+#: templates/staffing/allocation_run.html
+msgid "When you apply this plan, everyone whose duties change gets an email."
+msgstr ""
+"Wenn Sie diesen Plan übernehmen, bekommen alle, deren Einsätze sich ändern, "
+"eine E-Mail."
 
 #: templates/staffing/allocation_run.html
 msgid "Apply this plan"
@@ -3439,39 +3494,45 @@ msgstr "Meine Verfügbarkeit"
 
 #: templates/staffing/availability.html
 msgid ""
-"Three short questions help the organizers plan who goes where. Every answer "
-"is saved as soon as you give it, and you can change it at any time."
+"The organizers plan you only when you are free. Everything else on this page"
+" is optional, and you can change it at any time."
 msgstr ""
-"Drei kurze Fragen helfen dem Organisationsteam zu planen, wer wo hilft. Jede "
-"Antwort wird sofort gespeichert, und Sie können sie jederzeit ändern."
+"Das Organisationsteam plant Sie nur ein, wenn Sie frei sind. Alles andere "
+"auf dieser Seite ist freiwillig, und Sie können es jederzeit ändern."
 
 #: templates/staffing/availability.html
-msgid "A particular talk or shift?"
-msgstr "Ein bestimmter Vortrag oder eine bestimmte Schicht?"
+msgid "How much can you help?"
+msgstr "Wie viel können Sie helfen?"
 
 #: templates/staffing/availability.html
-msgid ""
-"Ask for an open spot, rank a talk against the ones at the same time, or say "
-"you will be in its audience, right on its card on the grid."
-msgstr ""
-"Fragen Sie einen freien Platz an, stufen Sie einen Vortrag gegenüber den "
-"gleichzeitigen ein oder sagen Sie, dass Sie im Publikum sitzen, direkt auf "
-"seiner Karte im Plan."
-
-#: templates/staffing/availability.html
-msgid "Go to “Who is where”"
-msgstr "Zu „Wer ist wo“"
-
-#: templates/staffing/availability.html
-msgid "Limits and a note"
-msgstr "Grenzen und ein Hinweis"
-
-#: templates/staffing/availability.html
-#: templates/staffing/partials/my_choice.html
 #: templates/talks/partials/save_button.html
 #: templates/talks/questions/question_edit_form.html
 msgid "Save"
 msgstr "Speichern"
+
+#: templates/staffing/availability.html
+msgid "Preferences (optional)"
+msgstr "Vorlieben (freiwillig)"
+
+#: templates/staffing/availability.html
+msgid ""
+"Rooms and roles you like or want to avoid. Skip this if you are happy with "
+"anything."
+msgstr ""
+"Räume und Rollen, die Sie mögen oder vermeiden möchten. Überspringen Sie "
+"das, wenn Ihnen alles recht ist."
+
+#: templates/staffing/availability.html
+msgid "If you would like a particular talk or shift, you can ask for it here:"
+msgstr ""
+"Wenn Sie einen bestimmten Vortrag oder eine bestimmte Schicht möchten, "
+"können Sie hier danach fragen:"
+
+#: templates/staffing/availability.html
+#: templates/staffing/partials/my_duties.html
+#: templates/staffing/partials/tabs.html
+msgid "Who is where"
+msgstr "Wer ist wo"
 
 #: templates/staffing/checkin.html
 msgid "On-site check-in board"
@@ -3487,8 +3548,8 @@ msgid "Next %(minutes)s min"
 msgstr "Nächste %(minutes)s Min."
 
 #: templates/staffing/checkin.html
-msgid "Total spots"
-msgstr "Plätze gesamt"
+msgid "People expected"
+msgstr "Erwartete Personen"
 
 #: templates/staffing/checkin.html
 msgid "Checked in"
@@ -3534,21 +3595,90 @@ msgid "No duties are running or starting within the next %(minutes)s minutes."
 msgstr ""
 "In den nächsten %(minutes)s Minuten laufen oder beginnen keine Einsätze."
 
-#: templates/staffing/email/duty_reminder.html
-msgid "Volunteer Duty Reminder"
-msgstr "Erinnerung an Ihren Einsatz"
+#: templates/staffing/email/duty_changes.html
+msgid "Your duties"
+msgstr "Ihre Einsätze"
 
+#: templates/staffing/email/duty_changes.html
+#: templates/staffing/email/duty_changes.txt
 #: templates/staffing/email/duty_reminder.html
 #: templates/staffing/email/duty_reminder.txt
 #, python-format
 msgid "Hi %(name)s,"
 msgstr "Hallo %(name)s,"
 
+#: templates/staffing/email/duty_changes.html
+#: templates/staffing/email/duty_changes.txt
+#, python-format
+msgid "Thank you for helping at %(event_name)s! These are your duties."
+msgstr ""
+"Vielen Dank, dass Sie bei %(event_name)s helfen! Das sind Ihre Einsätze."
+
+#: templates/staffing/email/duty_changes.html
+#: templates/staffing/email/duty_changes.txt
+#, python-format
+msgid "Your duties at %(event_name)s changed."
+msgstr "Ihre Einsätze bei %(event_name)s haben sich geändert."
+
+#: templates/staffing/email/duty_changes.html
+#: templates/staffing/email/duty_changes.txt
+msgid "New"
+msgstr "Neu"
+
+#: templates/staffing/email/duty_changes.html
+#: templates/staffing/email/duty_changes.txt
+msgid "Changed"
+msgstr "Geändert"
+
+#: templates/staffing/email/duty_changes.html
+#: templates/staffing/email/duty_changes.txt
+msgid "Before:"
+msgstr "Vorher:"
+
+#: templates/staffing/email/duty_changes.html
+#: templates/staffing/email/duty_changes.txt
+msgid "No longer yours"
+msgstr "Nicht mehr Ihre"
+
+#: templates/staffing/email/duty_changes.html
+#: templates/staffing/email/duty_changes.txt
+msgid "All your duties now"
+msgstr "Alle Ihre Einsätze jetzt"
+
+#: templates/staffing/email/duty_changes.html
+#: templates/staffing/email/duty_changes.txt
+msgid "You have no duties right now."
+msgstr "Sie haben zurzeit keine Einsätze."
+
+#: templates/staffing/email/duty_changes.html
+#: templates/staffing/email/duty_changes.txt
+msgid ""
+"Can't make one of them? Offer it for swap or give it up on your duties page."
+msgstr ""
+"Können Sie einen davon nicht übernehmen? Bieten Sie ihn auf der Seite mit "
+"Ihren Einsätzen zum Tausch an oder geben Sie ihn ab."
+
+#: templates/staffing/email/duty_changes.html
+msgid "Open my duties"
+msgstr "Meine Einsätze öffnen"
+
+#: templates/staffing/email/duty_changes.html
+#: templates/staffing/email/duty_changes.txt
+#: templates/staffing/email/duty_reminder.html
+#: templates/staffing/email/duty_reminder.txt
+msgid "Thank you for volunteering!"
+msgstr "Vielen Dank für Ihre Unterstützung!"
+
+#: templates/staffing/email/duty_reminder.html
+msgid "Volunteer Duty Reminder"
+msgstr "Erinnerung an Ihren Einsatz"
+
 #: templates/staffing/email/duty_reminder.html
 #, python-format
 msgid ""
-"This is a reminder for your upcoming volunteer duty as <strong>%(role)s</"
-"strong> at <strong>%(place)s</strong> (%(start)s - %(end)s)."
+"This is a reminder for your upcoming volunteer duty as "
+"<strong>%(role)s</strong> at <strong>%(place)s</strong> (%(start)s - "
+"%(end)s)."
 msgstr ""
 "Dies ist eine Erinnerung an Ihren bevorstehenden Einsatz als "
 "<strong>%(role)s</strong> in <strong>%(place)s</strong> (%(start)s - "
@@ -3570,16 +3700,11 @@ msgstr "Uhrzeit:"
 msgid "Place:"
 msgstr "Ort:"
 
-#: templates/staffing/email/duty_reminder.html
-#: templates/staffing/email/duty_reminder.txt
-msgid "Thank you for volunteering!"
-msgstr "Vielen Dank für Ihre Unterstützung!"
-
 #: templates/staffing/email/duty_reminder.txt
 #, python-format
 msgid ""
-"This is a reminder for your upcoming volunteer duty as %(role)s at %(place)s "
-"(%(start)s - %(end)s)."
+"This is a reminder for your upcoming volunteer duty as %(role)s at %(place)s"
+" (%(start)s - %(end)s)."
 msgstr ""
 "Dies ist eine Erinnerung an Ihren bevorstehenden Einsatz als %(role)s in "
 "%(place)s (%(start)s - %(end)s)."
@@ -3605,67 +3730,41 @@ msgstr ""
 
 #: templates/staffing/grid.html
 msgid ""
+"Volunteers get an email about a change once their duties have stayed the "
+"same for 10 minutes."
+msgstr ""
+"Helfende bekommen eine E-Mail zu einer Änderung, sobald ihre Einsätze 10 "
+"Minuten lang gleich geblieben sind."
+
+#: templates/staffing/grid.html
+msgid ""
 "Pick a day to see who staffs each talk and shift. Choose “Ask for this” on "
-"an open spot, and use “For me” to rank a talk against the ones at the same "
-"time. The organizers decide who goes where."
+"an open spot you would like. The organizers decide who goes where."
 msgstr ""
 "Wählen Sie einen Tag, um zu sehen, wer welchen Vortrag und welche Schicht "
-"betreut. Wählen Sie bei einem freien Platz „Anfragen“ und stufen Sie mit "
-"„Für mich“ einen Vortrag gegenüber den gleichzeitigen ein. Das "
+"betreut. Wählen Sie „Anfragen“ bei einem freien Platz, den Sie möchten. Das "
 "Organisationsteam entscheidet, wer wo hilft."
 
 #: templates/staffing/grid.html
-msgid "Calendar feed for my duties (.ics)"
-msgstr "Kalender-Feed für meine Einsätze (.ics)"
+msgid "Your own duties and asks are listed here:"
+msgstr "Ihre eigenen Einsätze und Anfragen finden Sie hier:"
+
+#: templates/staffing/grid.html templates/staffing/partials/tabs.html
+msgid "My duties"
+msgstr "Meine Einsätze"
 
 #: templates/staffing/grid.html
-msgid ""
-"Subscribe to this private link in your calendar app to keep your assigned "
-"duties up to date. Treat it like a password: anyone with the link can read "
-"your duties."
-msgstr ""
-"Abonnieren Sie diesen privaten Link in Ihrer Kalender-App, damit Ihre "
-"zugeteilten Einsätze aktuell bleiben. Behandeln Sie ihn wie ein Passwort: "
-"Wer den Link kennt, kann Ihre Einsätze sehen."
-
-#: templates/staffing/grid.html templates/users/profile.html
-msgid "Calendar feed URL"
-msgstr "URL des Kalender-Feeds"
+msgid "Everything today is over."
+msgstr "Heute ist alles vorbei."
 
 #: templates/staffing/grid.html
-msgid "Download .ics"
-msgstr ".ics herunterladen"
-
-#: templates/staffing/grid.html templates/users/profile.html
-msgid "Reset link"
-msgstr "Link zurücksetzen"
-
-#: templates/staffing/grid.html templates/users/profile.html
-msgid "Revoke link"
-msgstr "Link widerrufen"
+msgid "Hide what is over"
+msgstr "Vergangenes ausblenden"
 
 #: templates/staffing/grid.html
-msgid ""
-"Create a private signed link so your calendar app can subscribe to your "
-"assigned duties. You can reset or revoke it at any time."
-msgstr ""
-"Erstellen Sie einen privaten signierten Link, damit Ihre Kalender-App Ihre "
-"zugeteilten Einsätze abonnieren kann. Sie können ihn jederzeit zurücksetzen "
-"oder widerrufen."
-
-#: templates/staffing/grid.html templates/users/profile.html
-msgid "Create calendar feed link"
-msgstr "Kalender-Feed-Link erstellen"
-
-#: templates/staffing/grid.html templates/talks/schedule.html
-#: templates/talks/speaker_list.html templates/talks/talk_list.html
-msgid "Filter by event"
-msgstr "Nach Veranstaltung filtern"
-
-#: templates/staffing/grid.html templates/talks/schedule.html
-#: templates/talks/speaker_list.html templates/talks/talk_list.html
-msgid "All Events"
-msgstr "Alle Veranstaltungen"
+#, python-format
+msgid "Show what is over (%(count)s)"
+msgstr "Vergangenes anzeigen (%(count)s)"
 
 #: templates/staffing/grid.html templates/staffing/partials/slot.html
 #, python-format
@@ -3682,46 +3781,57 @@ msgid "No sessions scheduled."
 msgstr "Keine Sessions geplant."
 
 #: templates/staffing/partials/availability_places.html
-msgid "2. Where would you like to be?"
-msgstr "2. Wo möchten Sie sein?"
+msgid "Where would you like to be?"
+msgstr "Wo möchten Sie sein?"
 
 #: templates/staffing/partials/availability_places.html
 msgid ""
-"Rooms and stations such as the reception. Places with the same level count "
-"the same. “Never” keeps you out of a place. On the grid you can still rank "
-"one talk or shift differently."
+"Rooms and stations such as the reception. “Never” keeps you out of a place, "
+"unless you ask for a talk or shift there."
 msgstr ""
-"Räume und Stationen wie der Empfang. Orte mit derselben Stufe zählen gleich. "
-"„Nie“ hält Sie von einem Ort fern. Im Plan können Sie einen einzelnen "
-"Vortrag oder eine Schicht trotzdem anders einstufen."
+"Räume und Stationen wie der Empfang. „Nie“ hält Sie von einem Ort fern, "
+"außer Sie fragen dort einen Vortrag oder eine Schicht an."
+
+#: templates/staffing/partials/availability_rated.html
+msgid "Talks and shifts you rated earlier"
+msgstr "Vorträge und Schichten, die Sie früher bewertet haben"
+
+#: templates/staffing/partials/availability_rated.html
+msgid ""
+"These ratings still count. Remove one to be treated like everyone else "
+"there."
+msgstr ""
+"Diese Bewertungen zählen noch. Entfernen Sie eine, damit dort für Sie "
+"dasselbe gilt wie für alle anderen."
+
+#: templates/staffing/partials/availability_rated.html
+#: templates/staffing/partials/availability_when.html
+msgid "Remove"
+msgstr "Entfernen"
 
 #: templates/staffing/partials/availability_roles.html
-msgid "3. What would you like to do?"
-msgstr "3. Was möchten Sie tun?"
+msgid "What would you like to do?"
+msgstr "Was möchten Sie tun?"
 
 #: templates/staffing/partials/availability_roles.html
 msgid ""
-"Roles with the same level count the same. “Never” means you are never given "
-"that role, unless you ask for it in one talk or shift."
+"“Never” means you are never given that role, unless you ask for it in one "
+"talk or shift."
 msgstr ""
-"Rollen mit derselben Stufe zählen gleich. „Nie“ bedeutet, dass Sie diese "
-"Rolle nie bekommen, außer Sie wünschen sie sich in einem Vortrag oder einer "
-"Schicht."
+"„Nie“ bedeutet, dass Sie diese Rolle nie bekommen, außer Sie fragen sie in "
+"einem Vortrag oder einer Schicht an."
 
 #: templates/staffing/partials/availability_when.html
-msgid "1. When are you free?"
-msgstr "1. Wann sind Sie frei?"
+msgid "When are you free?"
+msgstr "Wann sind Sie frei?"
 
 #: templates/staffing/partials/availability_when.html
 msgid ""
-"Give the times you can help, day by day, in 24-hour time such as 16:20 (1620 "
-"works too). A range can run past midnight, such as 22:00 to 00:30. You are "
-"never planned outside them."
+"Choose a button for each day, or type the times, such as 9:00 to 16:20. Each"
+" change is saved right away."
 msgstr ""
-"Geben Sie Tag für Tag die Zeiten an, in denen Sie helfen können, im 24-"
-"Stunden-Format wie 16:20 (1620 geht auch). Ein Zeitraum kann über "
-"Mitternacht gehen, etwa 22:00 bis 00:30. Außerhalb dieser Zeiten werden Sie "
-"nie eingeplant."
+"Wählen Sie für jeden Tag eine Schaltfläche oder geben Sie die Zeiten ein, "
+"zum Beispiel 9:00 bis 16:20. Jede Änderung wird sofort gespeichert."
 
 #: templates/staffing/partials/availability_when.html
 #, python-format
@@ -3755,10 +3865,6 @@ msgid "to"
 msgstr "bis"
 
 #: templates/staffing/partials/availability_when.html
-msgid "Remove"
-msgstr "Entfernen"
-
-#: templates/staffing/partials/availability_when.html
 msgid "add a range"
 msgstr "Zeitraum hinzufügen"
 
@@ -3770,19 +3876,87 @@ msgstr "An diesem Tag nicht frei."
 msgid "Nothing is scheduled yet."
 msgstr "Noch ist nichts geplant."
 
+#: templates/staffing/partials/calendar_feed.html
+msgid "Calendar feed for my duties (.ics)"
+msgstr "Kalender-Feed für meine Einsätze (.ics)"
+
+#: templates/staffing/partials/calendar_feed.html
+msgid ""
+"Subscribe to this private link in your calendar app to keep your assigned "
+"duties up to date. Treat it like a password: anyone with the link can read "
+"your duties."
+msgstr ""
+"Abonnieren Sie diesen privaten Link in Ihrer Kalender-App, damit Ihre "
+"zugeteilten Einsätze aktuell bleiben. Behandeln Sie ihn wie ein Passwort: "
+"Wer den Link kennt, kann Ihre Einsätze sehen."
+
+#: templates/staffing/partials/calendar_feed.html templates/users/profile.html
+msgid "Calendar feed URL"
+msgstr "URL des Kalender-Feeds"
+
+#: templates/staffing/partials/calendar_feed.html
+msgid "Download .ics"
+msgstr ".ics herunterladen"
+
+#: templates/staffing/partials/calendar_feed.html templates/users/profile.html
+msgid "Reset link"
+msgstr "Link zurücksetzen"
+
+#: templates/staffing/partials/calendar_feed.html templates/users/profile.html
+msgid "Revoke link"
+msgstr "Link widerrufen"
+
+#: templates/staffing/partials/calendar_feed.html
+msgid ""
+"Create a private signed link so your calendar app can subscribe to your "
+"assigned duties. You can reset or revoke it at any time."
+msgstr ""
+"Erstellen Sie einen privaten signierten Link, damit Ihre Kalender-App Ihre "
+"zugeteilten Einsätze abonnieren kann. Sie können ihn jederzeit zurücksetzen "
+"oder widerrufen."
+
+#: templates/staffing/partials/calendar_feed.html templates/users/profile.html
+msgid "Create calendar feed link"
+msgstr "Kalender-Feed-Link erstellen"
+
 #: templates/staffing/partials/card_extras.html
 msgid "Asked:"
 msgstr "Angefragt:"
 
-#: templates/staffing/partials/layout_switch.html templates/talks/schedule.html
+#: templates/staffing/partials/card_extras.html
+msgid "You will watch this"
+msgstr "Sie schauen hier zu"
+
+#: templates/staffing/partials/card_extras.html
+msgid "Undo"
+msgstr "Rückgängig"
+
+#: templates/staffing/partials/card_extras.html
+msgid "I want to watch this"
+msgstr "Ich möchte hier zuschauen"
+
+#: templates/staffing/partials/event_filter.html templates/talks/schedule.html
+#: templates/talks/speaker_list.html templates/talks/talk_list.html
+msgid "Filter by event"
+msgstr "Nach Veranstaltung filtern"
+
+#: templates/staffing/partials/event_filter.html templates/talks/schedule.html
+#: templates/talks/speaker_list.html templates/talks/talk_list.html
+msgid "All Events"
+msgstr "Alle Veranstaltungen"
+
+#: templates/staffing/partials/layout_switch.html
+#: templates/talks/schedule.html
 msgid "Schedule layout"
 msgstr "Programm-Layout"
 
-#: templates/staffing/partials/layout_switch.html templates/talks/schedule.html
+#: templates/staffing/partials/layout_switch.html
+#: templates/talks/schedule.html
 msgid "Agenda"
 msgstr "Agenda"
 
-#: templates/staffing/partials/layout_switch.html templates/talks/schedule.html
+#: templates/staffing/partials/layout_switch.html
+#: templates/talks/schedule.html
 msgid "Grid"
 msgstr "Raster"
 
@@ -3813,28 +3987,21 @@ msgstr "Nach unten"
 msgid "Take back"
 msgstr "Zurücknehmen"
 
-#: templates/staffing/partials/my_choice.html
-msgid "For me"
-msgstr "Für mich"
-
-#: templates/staffing/partials/my_choice.html
-msgid "Not set"
-msgstr "Nicht gesetzt"
-
-#: templates/staffing/partials/my_choice.html
 #: templates/staffing/partials/my_duties.html
-msgid "In the audience"
-msgstr "Im Publikum"
+msgid "When can you help?"
+msgstr "Wann können Sie helfen?"
 
-#: templates/staffing/partials/my_choice.html
-msgid "For the roles you did not ask for. Your asks follow your list above."
+#: templates/staffing/partials/my_duties.html
+msgid ""
+"Mark the times you are free. The organizers then plan you only when you can "
+"make it."
 msgstr ""
-"Für die Rollen, die Sie nicht angefragt haben. Ihre Anfragen folgen Ihrer "
-"Liste oben."
+"Geben Sie an, wann Sie frei sind. Das Organisationsteam plant Sie dann nur "
+"ein, wenn Sie können."
 
 #: templates/staffing/partials/my_duties.html
-msgid "My duties and asks"
-msgstr "Meine Einsätze und Anfragen"
+msgid "Enter my free times"
+msgstr "Meine freien Zeiten angeben"
 
 #: templates/staffing/partials/my_duties.html
 msgid "Open now"
@@ -3869,7 +4036,8 @@ msgstr "Tauschangebote anderer Helfender"
 #: templates/staffing/partials/my_duties.html
 msgid "Another volunteer is looking for someone to take one of these spots."
 msgstr ""
-"Eine andere helfende Person sucht jemanden zur Übernahme eines dieser Plätze."
+"Eine andere helfende Person sucht jemanden zur Übernahme eines dieser "
+"Plätze."
 
 #: templates/staffing/partials/my_duties.html
 #, python-format
@@ -3881,59 +4049,21 @@ msgid "Take swap"
 msgstr "Tausch annehmen"
 
 #: templates/staffing/partials/my_duties.html
-msgid "Duties"
-msgstr "Einsätze"
+msgid "Where you have to be"
+msgstr "Wo Sie sein müssen"
 
 #: templates/staffing/partials/my_duties.html
-msgid "Outside the free time you gave. The organizers will see it."
-msgstr ""
-"Außerhalb der freien Zeit, die Sie angegeben haben. Das Organisationsteam "
-"sieht das."
-
-#: templates/staffing/partials/my_duties.html
-msgid "Swap offered"
-msgstr "Zum Tausch angeboten"
-
-#: templates/staffing/partials/my_duties.html
-msgid "Cancel swap offer"
-msgstr "Tauschangebot abbrechen"
-
-#: templates/staffing/partials/my_duties.html
-msgid "Offer to swap"
-msgstr "Zum Tausch anbieten"
-
-#: templates/staffing/partials/my_duties.html
-msgid "You stay on duty until another volunteer takes the spot."
-msgstr ""
-"Sie bleiben eingeteilt, bis eine andere helfende Person den Platz übernimmt."
-
-#: templates/staffing/partials/my_duties.html
-msgid "Note (optional)"
-msgstr "Notiz (optional)"
-
-#: templates/staffing/partials/my_duties.html
-msgid "Post swap offer"
-msgstr "Tauschangebot veröffentlichen"
-
-#: templates/staffing/partials/my_duties.html
-msgid "I can't make it"
-msgstr "Ich kann nicht"
+msgid "You have no coming duties."
+msgstr "Sie haben keine anstehenden Einsätze."
 
 #: templates/staffing/partials/my_duties.html
 msgid ""
-"The spot becomes free right away, so another volunteer can take it. The "
-"organizers see your reason."
+"Nothing yet. The organizers assign the duties. If you would like a "
+"particular talk or shift, you can ask for it here:"
 msgstr ""
-"Der Platz wird sofort frei, damit jemand anderes ihn übernehmen kann. Das "
-"Organisationsteam sieht Ihren Grund."
-
-#: templates/staffing/partials/my_duties.html
-msgid "Reason (optional)"
-msgstr "Grund (optional)"
-
-#: templates/staffing/partials/my_duties.html
-msgid "Give up the spot"
-msgstr "Platz abgeben"
+"Noch nichts. Das Organisationsteam verteilt die Einsätze. Wenn Sie einen "
+"bestimmten Vortrag oder eine bestimmte Schicht möchten, können Sie hier "
+"danach fragen:"
 
 #: templates/staffing/partials/my_duties.html
 msgid "Asks waiting for the organizers"
@@ -3942,23 +4072,70 @@ msgstr "Anfragen, die auf das Organisationsteam warten"
 #: templates/staffing/partials/my_duties.html
 #, python-format
 msgid ""
-"%(day)s, most wanted first. Where two asks overlap you can get only one, and "
-"the higher one counts."
+"%(day)s, most wanted first. Where two asks overlap you can get only one, and"
+" the higher one counts."
 msgstr ""
-"%(day)s, die liebste zuerst. Wo sich zwei Anfragen überschneiden, können Sie "
-"nur eine bekommen, und die obere zählt."
+"%(day)s, die liebste zuerst. Wo sich zwei Anfragen überschneiden, können Sie"
+" nur eine bekommen, und die obere zählt."
 
 #: templates/staffing/partials/my_duties.html
-msgid "You have no coming duties."
-msgstr "Sie haben keine anstehenden Einsätze."
+msgid "In the audience"
+msgstr "Im Publikum"
 
-#: templates/staffing/partials/my_duties.html
-msgid "Nothing yet. Choose “Ask for this” on an open spot below, or"
-msgstr "Noch nichts. Wählen Sie unten bei einem freien Platz „Anfragen“, oder"
+#: templates/staffing/partials/my_duty.html
+msgid "Outside the free time you gave. The organizers will see it."
+msgstr ""
+"Außerhalb der freien Zeit, die Sie angegeben haben. Das Organisationsteam "
+"sieht das."
 
-#: templates/staffing/partials/my_duties.html
-msgid "tell us when and where you can help."
-msgstr "sagen Sie uns, wann und wo Sie helfen können."
+#: templates/staffing/partials/my_duty.html
+msgid "Swap offered"
+msgstr "Zum Tausch angeboten"
+
+#: templates/staffing/partials/my_duty.html
+msgid "Cancel swap offer"
+msgstr "Tauschangebot abbrechen"
+
+#: templates/staffing/partials/my_duty.html
+msgid "Offer to swap"
+msgstr "Zum Tausch anbieten"
+
+#: templates/staffing/partials/my_duty.html
+msgid "You stay on duty until another volunteer takes the spot."
+msgstr ""
+"Sie bleiben eingeteilt, bis eine andere helfende Person den Platz übernimmt."
+
+#: templates/staffing/partials/my_duty.html
+msgid "Note (optional)"
+msgstr "Notiz (optional)"
+
+#: templates/staffing/partials/my_duty.html
+msgid "Post swap offer"
+msgstr "Tauschangebot veröffentlichen"
+
+#: templates/staffing/partials/my_duty.html
+msgid "I can't make it"
+msgstr "Ich kann nicht"
+
+#: templates/staffing/partials/my_duty.html
+msgid ""
+"The spot becomes free right away, so another volunteer can take it. The "
+"organizers see your reason."
+msgstr ""
+"Der Platz wird sofort frei, damit jemand anderes ihn übernehmen kann. Das "
+"Organisationsteam sieht Ihren Grund."
+
+#: templates/staffing/partials/my_duty.html
+msgid "Reason (optional)"
+msgstr "Grund (optional)"
+
+#: templates/staffing/partials/my_duty.html
+msgid "Give up the spot"
+msgstr "Platz abgeben"
+
+#: templates/staffing/partials/pick_roles.html
+msgid "Which of your roles?"
+msgstr "Welche Ihrer Rollen?"
 
 #: templates/staffing/partials/room_capacity_controls.html
 msgid "Room capacity:"
@@ -3996,11 +4173,11 @@ msgstr "Abgegeben von %(name)s: %(reason)s"
 
 #: templates/staffing/partials/slot.html
 msgid ""
-"The number of this ask in your list for the day. Change the order in the "
-"list above."
+"The number of this ask in your list for the day. Change the order under My "
+"duties."
 msgstr ""
-"Die Nummer dieser Anfrage in Ihrer Liste für den Tag. Die Reihenfolge ändern "
-"Sie in der Liste oben."
+"Die Nummer dieser Anfrage in Ihrer Liste für den Tag. Die Reihenfolge ändern"
+" Sie unter „Meine Einsätze“."
 
 #: templates/staffing/partials/slot.html
 msgid "Ask for this"
@@ -4062,10 +4239,6 @@ msgstr "Abbrechen"
 #: templates/staffing/partials/tabs.html
 msgid "Staffing pages"
 msgstr "Seiten zum Einsatzplan"
-
-#: templates/staffing/partials/tabs.html
-msgid "Who is where"
-msgstr "Wer ist wo"
 
 #: templates/staffing/partials/tabs.html
 msgid "Check-in board"
@@ -4621,7 +4794,8 @@ msgstr "Alle zurücksetzen"
 #: templates/talks/schedule.html
 #, python-format
 msgid ""
-"You have %(counter)s saved talk that overlaps another saved talk on this day."
+"You have %(counter)s saved talk that overlaps another saved talk on this "
+"day."
 msgid_plural "You have %(counter)s saved talks that overlap on this day."
 msgstr[0] ""
 "Sie haben %(counter)s gespeicherten Vortrag, der sich an diesem Tag mit "
@@ -4731,8 +4905,8 @@ msgstr "(Zum geschätzten Vortragsbeginn springen)"
 #: templates/talks/talk_detail.html
 #, python-format
 msgid ""
-"This is a live stream. Please skip back to %(position)s in the player to see "
-"the start of the talk."
+"This is a live stream. Please skip back to %(position)s in the player to see"
+" the start of the talk."
 msgstr ""
 "Dies ist ein Livestream. Bitte springen Sie im Player zurück auf "
 "%(position)s, um den Beginn des Vortrags zu sehen."
@@ -5068,15 +5242,15 @@ msgstr "So erscheint Ihr Name, wenn Sie Fragen stellen:"
 
 #: templates/users/profile.html
 msgid ""
-"See who is where, ask for open spots, and tell the organizers when you can "
+"See your duties, ask for open spots, and tell the organizers when you can "
 "help."
 msgstr ""
-"Sehen Sie, wer wo ist, fragen Sie freie Plätze an und sagen Sie dem "
+"Sehen Sie Ihre Einsätze, fragen Sie freie Plätze an und sagen Sie dem "
 "Organisationsteam, wann Sie helfen können."
 
 #: templates/users/profile.html
-msgid "Open staffing grid"
-msgstr "Einsatzplan öffnen"
+msgid "Open staffing"
+msgstr "Einsatzplanung öffnen"
 
 #: templates/users/profile.html
 msgid "Saved Talks Calendar Feed"
@@ -5139,7 +5313,8 @@ msgstr ""
 "Ticketkauf verknüpft ist."
 
 #: users/adapters_social.py
-msgid "Your Discord account has been linked and the duplicate account removed."
+msgid ""
+"Your Discord account has been linked and the duplicate account removed."
 msgstr "Ihr Discord-Konto wurde verknüpft und das doppelte Konto entfernt."
 
 #: users/admin.py
@@ -5173,8 +5348,8 @@ msgstr "Persönliche Daten"
 #: users/admin.py
 msgid ""
 "Events this user has access to, and the ones where they are staff. To make "
-"someone staff for an event, add it to \"Staff for events\". \"Staff status\" "
-"only opens the admin site."
+"someone staff for an event, add it to \"Staff for events\". \"Staff status\""
+" only opens the admin site."
 msgstr ""
 "Veranstaltungen, auf die diese:r Benutzer:in Zugriff hat, und solche, bei "
 "denen sie/er zum Team gehört. Um jemanden ins Team einer Veranstaltung "
@@ -5187,8 +5362,8 @@ msgstr "Berechtigungen"
 
 #: users/admin.py
 msgid ""
-"Only superusers and staff members can log in to the admin site. Normal users "
-"login through the passwordless authentication."
+"Only superusers and staff members can log in to the admin site. Normal users"
+" login through the passwordless authentication."
 msgstr ""
 "Nur Superuser und Teammitglieder können sich auf der Admin-Seite anmelden. "
 "Normale Benutzer:innen melden sich über die passwortlose Authentifizierung "
@@ -5206,8 +5381,8 @@ msgstr ""
 
 #: users/admin.py
 msgid ""
-"Creating a superuser account with password authentication and full access to "
-"the admin site."
+"Creating a superuser account with password authentication and full access to"
+" the admin site."
 msgstr ""
 "Erstellen eines Superuser-Kontos mit Passwort-Authentifizierung und vollem "
 "Zugriff auf die Admin-Seite."
@@ -5223,8 +5398,8 @@ msgid ""
 "Creating event staff (Q&A moderator or volunteer of the chosen events) with "
 "passwordless authentication. Event staff are not superusers."
 msgstr ""
-"Erstellen eines Team-Kontos für Events (Q&A-Moderation oder Mithilfe bei den "
-"gewählten Events) mit passwortloser Authentifizierung. Team-Konten sind "
+"Erstellen eines Team-Kontos für Events (Q&A-Moderation oder Mithilfe bei den"
+" gewählten Events) mit passwortloser Authentifizierung. Team-Konten sind "
 "keine Superuser."
 
 #: users/admin.py
@@ -5269,8 +5444,8 @@ msgstr "%(count)d E-Mail-Adressen erfolgreich bestätigt."
 msgid ""
 "Skipped %(count)d email address(es) already verified on another account."
 msgstr ""
-"%(count)d E-Mail-Adresse(n) übersprungen, da bereits bei einem anderen Konto "
-"bestätigt."
+"%(count)d E-Mail-Adresse(n) übersprungen, da bereits bei einem anderen Konto"
+" bestätigt."
 
 #: users/admin.py
 msgid "No unverified email addresses found."
@@ -5310,8 +5485,8 @@ msgstr "Alle ausgewählten Benutzer:innen waren bereits inaktiv."
 #, python-format
 msgid "Added to the user's events, because staff need access: %(events)s."
 msgstr ""
-"Zu den Veranstaltungen der Benutzerin/des Benutzers hinzugefügt, da das Team "
-"Zugriff benötigt: %(events)s."
+"Zu den Veranstaltungen der Benutzerin/des Benutzers hinzugefügt, da das Team"
+" Zugriff benötigt: %(events)s."
 
 #: users/admin.py
 msgid "Password removed as user is not a superuser."
@@ -5365,12 +5540,13 @@ msgstr ""
 #: users/forms.py
 msgid ""
 "Raw passwords are not stored, so there is no way to see this user's "
-"password, but you can change the password using <a href=\"../password/"
-"\">this form</a>."
+"password, but you can change the password using <a "
+"href=\"../password/\">this form</a>."
 msgstr ""
 "Klartext-Passwörter werden nicht gespeichert, daher gibt es keine "
 "Möglichkeit, das Passwort dieser/dieses Benutzer:in einzusehen, aber Sie "
-"können das Passwort über <a href=\"../password/\">dieses Formular</a> ändern."
+"können das Passwort über <a href=\"../password/\">dieses Formular</a> "
+"ändern."
 
 #: users/forms.py
 msgid ""
@@ -5396,8 +5572,8 @@ msgstr "Ein:e Benutzer:in mit dieser E-Mail-Adresse existiert bereits."
 
 #: users/models.py
 msgid ""
-"Public name shown when asking questions (optional). If blank, we'll use your "
-"full name or email."
+"Public name shown when asking questions (optional). If blank, we'll use your"
+" full name or email."
 msgstr ""
 "Öffentlicher Name, der beim Stellen von Fragen angezeigt wird (optional). "
 "Wenn leer, verwenden wir Ihren vollständigen Namen oder Ihre E-Mail-Adresse."
@@ -5430,8 +5606,8 @@ msgid ""
 "Language for the interface and emails. Leave blank to follow the browser or "
 "site default."
 msgstr ""
-"Sprache für die Oberfläche und E-Mails. Leer lassen, um dem Browser oder der "
-"Standardeinstellung der Website zu folgen."
+"Sprache für die Oberfläche und E-Mails. Leer lassen, um dem Browser oder der"
+" Standardeinstellung der Website zu folgen."
 
 #: users/models.py
 msgid "user"
@@ -5495,13 +5671,14 @@ msgstr "Diese E-Mail-Adresse ist nicht für den Zugriff autorisiert."
 #: users/views.py
 msgid "Unable to create account. Please ensure your email is valid."
 msgstr ""
-"Konto konnte nicht erstellt werden. Bitte stellen Sie sicher, dass Ihre E-"
-"Mail-Adresse gültig ist."
+"Konto konnte nicht erstellt werden. Bitte stellen Sie sicher, dass Ihre "
+"E-Mail-Adresse gültig ist."
 
 #: users/views.py
 msgid "System error while creating account. Please try again later."
 msgstr ""
-"Systemfehler beim Erstellen des Kontos. Bitte versuchen Sie es später erneut."
+"Systemfehler beim Erstellen des Kontos. Bitte versuchen Sie es später "
+"erneut."
 
 #: users/views.py
 msgid "Error creating user. Please try again later."
@@ -5534,15 +5711,16 @@ msgid_plural ""
 "You have requested several verification codes recently. Please wait about "
 "%(minutes)d minutes and try again."
 msgstr[0] ""
-"Sie haben in kurzer Zeit mehrere Bestätigungscodes angefordert. Bitte warten "
-"Sie etwa %(minutes)d Minute und versuchen Sie es dann erneut."
+"Sie haben in kurzer Zeit mehrere Bestätigungscodes angefordert. Bitte warten"
+" Sie etwa %(minutes)d Minute und versuchen Sie es dann erneut."
 msgstr[1] ""
-"Sie haben in kurzer Zeit mehrere Bestätigungscodes angefordert. Bitte warten "
-"Sie etwa %(minutes)d Minuten und versuchen Sie es dann erneut."
+"Sie haben in kurzer Zeit mehrere Bestätigungscodes angefordert. Bitte warten"
+" Sie etwa %(minutes)d Minuten und versuchen Sie es dann erneut."
 
 #: users/views_connections.py
 msgid "The verification code has expired. Please request a new one."
-msgstr "Der Bestätigungscode ist abgelaufen. Bitte fordern Sie einen neuen an."
+msgstr ""
+"Der Bestätigungscode ist abgelaufen. Bitte fordern Sie einen neuen an."
 
 #: users/views_connections.py
 msgid "Too many incorrect attempts. Please request a new code."
@@ -5556,6 +5734,56 @@ msgstr "Ihre E-Mail-Adresse wurde erfolgreich bestätigt."
 #, python-format
 msgid "%sEmail Verification Code"
 msgstr "%sBestätigungscode für E-Mail"
+
+#~ msgid "Your asks for this one are taken back."
+#~ msgstr "Ihre Anfragen dafür sind zurückgenommen."
+
+#~ msgid ""
+#~ "Ask for an open spot, rank a talk against the ones at the same time, or say "
+#~ "you will be in its audience, right on its card on the grid."
+#~ msgstr ""
+#~ "Fragen Sie einen freien Platz an, stufen Sie einen Vortrag gegenüber den "
+#~ "gleichzeitigen ein oder sagen Sie, dass Sie im Publikum sitzen, direkt auf "
+#~ "seiner Karte im Plan."
+
+#~ msgid "Go to “Who is where”"
+#~ msgstr "Zu „Wer ist wo“"
+
+#~ msgid "Limits and a note"
+#~ msgstr "Grenzen und ein Hinweis"
+
+#~ msgid "Total spots"
+#~ msgstr "Plätze gesamt"
+
+#~ msgid ""
+#~ "Give the times you can help, day by day, in 24-hour time such as 16:20 (1620"
+#~ " works too). A range can run past midnight, such as 22:00 to 00:30. You are "
+#~ "never planned outside them."
+#~ msgstr ""
+#~ "Geben Sie Tag für Tag die Zeiten an, in denen Sie helfen können, im "
+#~ "24-Stunden-Format wie 16:20 (1620 geht auch). Ein Zeitraum kann über "
+#~ "Mitternacht gehen, etwa 22:00 bis 00:30. Außerhalb dieser Zeiten werden Sie "
+#~ "nie eingeplant."
+
+#~ msgid "For me"
+#~ msgstr "Für mich"
+
+#~ msgid "Not set"
+#~ msgstr "Nicht gesetzt"
+
+#~ msgid "For the roles you did not ask for. Your asks follow your list above."
+#~ msgstr ""
+#~ "Für die Rollen, die Sie nicht angefragt haben. Ihre Anfragen folgen Ihrer "
+#~ "Liste oben."
+
+#~ msgid "Duties"
+#~ msgstr "Einsätze"
+
+#~ msgid "Nothing yet. Choose “Ask for this” on an open spot below, or"
+#~ msgstr "Noch nichts. Wählen Sie unten bei einem freien Platz „Anfragen“, oder"
+
+#~ msgid "tell us when and where you can help."
+#~ msgstr "sagen Sie uns, wann und wo Sie helfen können."
 
 #, python-format
 #~ msgid "%(label)s is not a volunteer for this event."
@@ -5585,8 +5813,7 @@ msgstr "%sBestätigungscode für E-Mail"
 
 #~ msgid "You said you cannot make it. The organizers will see it."
 #~ msgstr ""
-#~ "Sie haben angegeben, dass Sie nicht können. Das Organisationsteam sieht "
-#~ "das."
+#~ "Sie haben angegeben, dass Sie nicht können. Das Organisationsteam sieht das."
 
 #~ msgid "I can make it after all"
 #~ msgstr "Ich kann doch"
@@ -5604,8 +5831,7 @@ msgstr "%sBestätigungscode für E-Mail"
 
 #, python-format
 #~ msgid ""
-#~ "%(start)s - %(end)s: these overlap, so you can get one of them. Your "
-#~ "order:"
+#~ "%(start)s - %(end)s: these overlap, so you can get one of them. Your order:"
 #~ msgstr ""
 #~ "%(start)s - %(end)s: Diese überschneiden sich, Sie können also eine davon "
 #~ "bekommen. Ihre Reihenfolge:"
@@ -5628,8 +5854,8 @@ msgstr "%sBestätigungscode für E-Mail"
 #~ "zurück."
 
 #~ msgid ""
-#~ "Pick a day to see who staffs each talk and shift. The organizers decide "
-#~ "who goes where, using what you tell them under “My availability”."
+#~ "Pick a day to see who staffs each talk and shift. The organizers decide who "
+#~ "goes where, using what you tell them under “My availability”."
 #~ msgstr ""
 #~ "Wählen Sie einen Tag, um zu sehen, wer welchen Vortrag und welche Schicht "
 #~ "betreut. Das Organisationsteam entscheidet, wer wo hilft, anhand Ihrer "
@@ -5639,12 +5865,12 @@ msgstr "%sBestätigungscode für E-Mail"
 #~ msgstr "4. Besondere Wünsche (optional)"
 
 #~ msgid ""
-#~ "A talk or shift you would like to help in, or a talk you want to watch "
-#~ "from the audience. To add a talk, open it from the schedule."
+#~ "A talk or shift you would like to help in, or a talk you want to watch from "
+#~ "the audience. To add a talk, open it from the schedule."
 #~ msgstr ""
 #~ "Ein Vortrag oder eine Schicht, bei dem oder der Sie gern helfen, oder ein "
-#~ "Vortrag, den Sie im Publikum sehen möchten. Um einen Vortrag "
-#~ "hinzuzufügen, öffnen Sie ihn im Programm."
+#~ "Vortrag, den Sie im Publikum sehen möchten. Um einen Vortrag hinzuzufügen, "
+#~ "öffnen Sie ihn im Programm."
 
 #, python-format
 #~ msgid "I'd like to be %(role)s here"
@@ -5710,8 +5936,8 @@ msgstr "%sBestätigungscode für E-Mail"
 #, python-format
 #~ msgid "You are already %(role)s in this talk, and that cannot be combined."
 #~ msgstr ""
-#~ "Sie haben in diesem Vortrag bereits die Rolle %(role)s, und sie lässt "
-#~ "sich nicht kombinieren."
+#~ "Sie haben in diesem Vortrag bereits die Rolle %(role)s, und sie lässt sich "
+#~ "nicht kombinieren."
 
 #~ msgid "You"
 #~ msgstr "Sie"
@@ -5752,12 +5978,12 @@ msgstr "%sBestätigungscode für E-Mail"
 
 #~ msgid ""
 #~ "Tell us where you are willing to help. Each talk has a menu: choose your "
-#~ "answer there. To give many talks the same answer, open “Mark several "
-#~ "talks at once”."
+#~ "answer there. To give many talks the same answer, open “Mark several talks "
+#~ "at once”."
 #~ msgstr ""
-#~ "Sagen Sie uns, wo Sie mithelfen möchten. Jeder Vortrag hat ein Menü: "
-#~ "Wählen Sie dort Ihre Antwort. Um vielen Vorträgen dieselbe Antwort zu "
-#~ "geben, öffnen Sie „Mehrere Vorträge auf einmal markieren“."
+#~ "Sagen Sie uns, wo Sie mithelfen möchten. Jeder Vortrag hat ein Menü: Wählen "
+#~ "Sie dort Ihre Antwort. Um vielen Vorträgen dieselbe Antwort zu geben, öffnen"
+#~ " Sie „Mehrere Vorträge auf einmal markieren“."
 
 #~ msgid ""
 #~ "You are never placed in a talk that you leave at “Not available”. Every "
@@ -5770,8 +5996,8 @@ msgstr "%sBestätigungscode für E-Mail"
 #~ msgstr "Rollen und Grenzen"
 
 #~ msgid ""
-#~ "Pick a day to see who staffs each session. Take a free spot to volunteer, "
-#~ "or step down from one of yours."
+#~ "Pick a day to see who staffs each session. Take a free spot to volunteer, or"
+#~ " step down from one of yours."
 #~ msgstr ""
 #~ "Wählen Sie einen Tag, um zu sehen, wer welche Session betreut. Übernehmen "
 #~ "Sie einen freien Platz, um mitzuhelfen, oder treten Sie von einem Ihrer "
@@ -5797,18 +6023,15 @@ msgstr "%sBestätigungscode für E-Mail"
 #~ msgid "I want to help in this talk (any role)"
 #~ msgstr "Ich möchte bei diesem Vortrag mithelfen (jede Rolle)"
 
-#~ msgid "I want to help in this talk"
-#~ msgstr "Ich möchte bei diesem Vortrag mithelfen"
-
 #, python-format
 #~ msgid ""
-#~ "In this event you marked %(available)s talks as available and "
-#~ "%(preferred)s as preferred. You asked for %(want)s and will be in the "
-#~ "audience of %(attend)s."
+#~ "In this event you marked %(available)s talks as available and %(preferred)s "
+#~ "as preferred. You asked for %(want)s and will be in the audience of "
+#~ "%(attend)s."
 #~ msgstr ""
-#~ "In dieser Veranstaltung haben Sie %(available)s Vorträge als verfügbar "
-#~ "und %(preferred)s als bevorzugt markiert. Sie haben sich %(want)s "
-#~ "gewünscht und sitzen bei %(attend)s im Publikum."
+#~ "In dieser Veranstaltung haben Sie %(available)s Vorträge als verfügbar und "
+#~ "%(preferred)s als bevorzugt markiert. Sie haben sich %(want)s gewünscht und "
+#~ "sitzen bei %(attend)s im Publikum."
 
 #~ msgid "Mark several talks at once"
 #~ msgstr "Mehrere Vorträge auf einmal markieren"
@@ -5824,12 +6047,12 @@ msgstr "%sBestätigungscode für E-Mail"
 #~ msgstr "Dieser Tag in %(room)s"
 
 #~ msgid ""
-#~ "A talk that you asked for, or will attend, keeps its answer. In the grid, "
-#~ "a room name, a time, or “All day” marks its talks in the same way."
+#~ "A talk that you asked for, or will attend, keeps its answer. In the grid, a "
+#~ "room name, a time, or “All day” marks its talks in the same way."
 #~ msgstr ""
 #~ "Ein Vortrag, den Sie sich gewünscht haben oder besuchen, behält seine "
-#~ "Antwort. Im Raster markiert ein Raumname, eine Uhrzeit oder „Ganzer Tag“ "
-#~ "die zugehörigen Vorträge auf dieselbe Weise."
+#~ "Antwort. Im Raster markiert ein Raumname, eine Uhrzeit oder „Ganzer Tag“ die"
+#~ " zugehörigen Vorträge auf dieselbe Weise."
 
 #~ msgid "Mark all at this time"
 #~ msgstr "Alle zu dieser Zeit markieren"
@@ -5846,16 +6069,15 @@ msgstr "%sBestätigungscode für E-Mail"
 #~ msgstr "Jeden Vortrag markieren, der um %(time)s beginnt"
 
 #~ msgid ""
-#~ "Tell us where you are willing to help. Tap a talk to mark it as "
-#~ "available, tap again to mark it as preferred, and once more to clear it. "
-#~ "You can also mark a whole day, a whole room, or every talk that starts at "
-#~ "one time."
+#~ "Tell us where you are willing to help. Tap a talk to mark it as available, "
+#~ "tap again to mark it as preferred, and once more to clear it. You can also "
+#~ "mark a whole day, a whole room, or every talk that starts at one time."
 #~ msgstr ""
 #~ "Sagen Sie uns, wo Sie mithelfen möchten. Tippen Sie auf einen Vortrag, um "
-#~ "ihn als verfügbar zu markieren, erneut, um ihn als bevorzugt zu "
-#~ "markieren, und noch einmal, um die Markierung zu entfernen. Sie können "
-#~ "auch einen ganzen Tag, einen ganzen Raum oder alle Vorträge markieren, "
-#~ "die zur selben Zeit beginnen."
+#~ "ihn als verfügbar zu markieren, erneut, um ihn als bevorzugt zu markieren, "
+#~ "und noch einmal, um die Markierung zu entfernen. Sie können auch einen "
+#~ "ganzen Tag, einen ganzen Raum oder alle Vorträge markieren, die zur selben "
+#~ "Zeit beginnen."
 
 #, python-format
 #~ msgid "Special request for %(title)s"
@@ -5880,8 +6102,8 @@ msgstr "%sBestätigungscode für E-Mail"
 #~ msgstr "Sessionleitung:"
 
 #~ msgid ""
-#~ "Create a regular user with passwordless authentication. This user can "
-#~ "login with email login links, but not with a password."
+#~ "Create a regular user with passwordless authentication. This user can login "
+#~ "with email login links, but not with a password."
 #~ msgstr ""
 #~ "Erstellen Sie eine:n normale:n Benutzer:in mit passwortloser "
 #~ "Authentifizierung. Diese:r Benutzer:in kann sich über E-Mail-Anmeldelinks "

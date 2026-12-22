@@ -97,9 +97,9 @@
       <p class="text-sm text-subtle">{% trans "You have no coming duties." %}</p>
     {% else %}
       <p class="text-sm text-subtle">
-        {% trans "Nothing yet. The organizers assign the duties. To ask for a talk or shift you would like, choose it on" %}
+        {% trans "Nothing yet. The organizers assign the duties. If you would like a particular talk or shift, you can ask for it here:" %}
         <a href="{% url 'staffing_grid' %}?event={{ selected_event }}"
-           class="text-brand-blue hover:underline">{% trans "Who is where" %}</a>.
+           class="text-brand-blue hover:underline">{% trans "Who is where" %}</a>
       </p>
     {% endif %}
   </section>
