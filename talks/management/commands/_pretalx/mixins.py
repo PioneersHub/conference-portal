@@ -15,6 +15,7 @@ from django.db import transaction
 from talks.management.commands._pretalx.avatars import prefetch_avatars_for_submissions
 from talks.management.commands._pretalx.digest import maybe_send_digest
 from talks.management.commands._pretalx.images import (
+    clear_generated_card,
     image_is_older_than,
     latest_template_mtime,
 )
@@ -504,6 +505,10 @@ class ProcessingMixin(LoggingMixin):
         speaker's name/avatar changed earlier in this run, or a social-card template is newer than
         the current image. The return status reflects the data diff only: force-regen does not
         promote ``"unchanged"`` to ``"updated"``.
+
+        A card that shows an old title or speaker list is cleared here, in the talk's transaction.
+        With ``--skip-images``, or when drawing the new one fails, the next run then sees a missing
+        card and draws it, instead of finding an unchanged talk with an outdated card.
         """
         if ctx.no_update:
             ctx.log(
@@ -516,7 +521,10 @@ class ProcessingMixin(LoggingMixin):
         if ctx.detect_only:
             return self._detect_update(existing_talk, data, speakers, ctx)
 
+        on_card = _shown_on_card(existing_talk)
         changed = update_talk(existing_talk, data, speakers, ctx)
+        if changed and not ctx.dry_run and _shown_on_card(existing_talk) != on_card:
+            clear_generated_card(existing_talk)
         if not changed:
             ctx.log(
                 f"No changes for existing talk: {data.title}",
@@ -655,6 +663,11 @@ class ProcessingMixin(LoggingMixin):
 # ------------------------------------------------------------------
 # Helpers
 # ------------------------------------------------------------------
+
+
+def _shown_on_card(talk: Talk) -> tuple[str, frozenset[str]]:
+    """Return what *talk*'s social card shows and an import can change: title and speakers."""
+    return talk.title, frozenset(talk.speakers.values_list("pretalx_id", flat=True))
 
 
 def _new_stats(total: int) -> dict[_StatKey, int]:

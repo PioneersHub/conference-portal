@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 
-from talks.management.commands._pretalx.images import clear_generated_card
+from talks.management.commands._pretalx.images import clear_generated_card, clear_speaker_cards
 from talks.management.commands._pretalx.rooms import resolve_or_create_room
 from talks.management.commands._pretalx.speakers import fit_avatar, fit_name
 from talks.models import (
@@ -270,7 +270,13 @@ def _upsert_speaker(snapshot: dict[str, Any]) -> Speaker:
     ``get_or_create`` here left a speaker who already existed with an old name or photo. The values
     are fitted to the columns again: a row detected before the payload was fitted holds them raw,
     and PostgreSQL rejects a value too long for its column.
+
+    A new name or avatar also clears the cards of the speaker's other talks. Their own pending rows
+    close by themselves once the profile matches, so nothing else would refresh those cards.
     """
+    before = (
+        Speaker.objects.filter(pretalx_id=snapshot["code"]).values_list("name", "avatar").first()
+    )
     speaker, _ = Speaker.objects.update_or_create(
         pretalx_id=snapshot["code"],
         defaults={
@@ -279,6 +285,8 @@ def _upsert_speaker(snapshot: dict[str, Any]) -> Speaker:
             "avatar": fit_avatar(snapshot.get("avatar_url") or ""),
         },
     )
+    if before is not None and before != (speaker.name, speaker.avatar):
+        clear_speaker_cards([speaker.pretalx_id])
     return speaker
 
 

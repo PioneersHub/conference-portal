@@ -519,6 +519,33 @@ class TestSpeakerProfileChanges:
         assert talk.title == "Renamed Talk"
         assert not talk.image
 
+    @pytest.mark.parametrize("kind", ["update", "create"])
+    def test_a_new_photo_clears_the_cards_of_all_the_speakers_talks(self, kind: str) -> None:
+        """Another talk of the speaker, even in another event, must not keep the old photo."""
+        talk, _ = self._talk_with_speaker()
+        other = baker.make(Talk, event=_make_event_two())
+        other.speakers.add(*talk.speakers.all())
+        other.image = f"talk_images/evt2/talk_{other.pk}.webp"
+        other.save(update_fields=["image"])
+        change = PendingPretalxChange.objects.create(
+            event=talk.event,
+            pretalx_code="PHOTO1",
+            talk=talk if kind == "update" else None,
+            kind=kind,
+            speaker_diffs={"updated": [{"code": "SPK1", "name": "Old Name", "fields": {}}]},
+            pretalx_payload={
+                "title": "T",
+                "speakers": [
+                    {"code": "SPK1", "name": "Old Name", "avatar_url": "https://a/new.jpg"}
+                ],
+            },
+        )
+
+        apply_change(change)
+
+        other.refresh_from_db()
+        assert not other.image
+
     def test_visual_update_preserves_locked_or_custom_image(self) -> None:
         """Locked images and non-generated custom uploads survive applied title changes."""
         talk, _ = self._talk_with_speaker()

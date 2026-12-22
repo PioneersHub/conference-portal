@@ -2,6 +2,9 @@
 
 from typing import TYPE_CHECKING
 
+from django.db import transaction
+
+from talks.management.commands._pretalx.images import clear_speaker_cards
 from talks.management.commands._pretalx.pretalx_models import State
 from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.models import MAX_IMAGE_URL_LENGTH, MAX_SPEAKER_NAME_LENGTH, Speaker
@@ -175,7 +178,9 @@ def batch_create_or_update_speakers(
 
     Returns the set of ``pretalx_id`` values whose visual fields (name or avatar) changed as part of
     this upsert. Callers use this set to decide which talks' social-card images need regenerating.
-    With ``--no-update`` the returned set is empty (no existing rows are touched).
+    The cards showing the old name or avatar are cleared in the same transaction, so none of them
+    outlives the change when this run skips images or fails before it reaches the talk. With ``--no-
+    update`` the returned set is empty (no existing rows are touched).
     """
     speakers_data = collect_speakers_from_submissions(submissions)
     if not speakers_data:
@@ -196,12 +201,14 @@ def batch_create_or_update_speakers(
     # changes. Done in one query keyed on the same pretalx_ids we're about to upsert.
     visual_changes = _detect_visual_changes(speakers_data)
 
-    Speaker.objects.bulk_create(
-        rows,
-        update_conflicts=True,
-        update_fields=list(_SPEAKER_UPDATE_FIELDS),
-        unique_fields=["pretalx_id"],
-    )
+    with transaction.atomic():
+        Speaker.objects.bulk_create(
+            rows,
+            update_conflicts=True,
+            update_fields=list(_SPEAKER_UPDATE_FIELDS),
+            unique_fields=["pretalx_id"],
+        )
+        clear_speaker_cards(visual_changes)
     ctx.log(
         f"Batch upserted {len(rows)} speakers",
         VerbosityLevel.DETAILED,

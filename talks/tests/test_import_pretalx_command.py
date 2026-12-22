@@ -1767,6 +1767,85 @@ class TestCardFailureKeepsTheTalk:
 
 
 @pytest.mark.django_db
+class TestOutdatedCardsAreCleared:
+    """A card never outlives the title, speakers or photo it shows, whatever the run does next."""
+
+    URL = "https://pretalx.com/evt"
+
+    def _talk_with_card(self, submission: Submission, event: Event, **fields: Any) -> Talk:
+        """Build a local talk that shows an old name for the submission's first speaker."""
+        talk: Talk = baker.make(
+            Talk, event=event, pretalx_link=f"{self.URL}/talk/{submission.code}", **fields
+        )
+        talk.image = f"talk_images/evt/talk_{talk.pk}.webp"
+        talk.save(update_fields=["image"])
+        return talk
+
+    def _run(self, command: Command, submission: Submission, event: Event, **flags: Any) -> None:
+        ctx = _ctx(
+            log_fn=command._log,
+            no_avatars=True,
+            event_obj=event,
+            pretalx_event_url=self.URL,
+            **flags,
+        )
+        command._process_submissions([submission], ctx)
+
+    @pytest.mark.parametrize("flags", [{"skip_images": True}, {"skip_images": False}])
+    def test_a_renamed_speaker_clears_all_their_cards(
+        self, command: Command, mock_submission: Submission, flags: dict[str, bool]
+    ) -> None:
+        """Also those of talks this run does not draw: skipped, or in another event."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        other_event = Event.objects.create(slug="past", name="Past", year=2098)
+        speaker = Speaker.objects.create(name="Old Name", pretalx_id="SPK001")
+        talks = [
+            self._talk_with_card(mock_submission, event, title=mock_submission.title),
+            self._talk_with_card(mock_submission, other_event),
+        ]
+        for talk in talks:
+            talk.speakers.add(speaker)
+        command._image_generator = Mock()
+        command._image_generator.generate.side_effect = RuntimeError("no font")
+
+        self._run(command, mock_submission, event, **flags)
+
+        for talk in talks:
+            talk.refresh_from_db()
+            assert not talk.image
+
+    def test_a_new_title_clears_the_card_with_skip_images(
+        self, command: Command, mock_submission: Submission
+    ) -> None:
+        """The next run with images finds no card and draws one."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        talk = self._talk_with_card(mock_submission, event, title="Old title")
+
+        self._run(command, mock_submission, event, skip_images=True)
+
+        talk.refresh_from_db()
+        assert not talk.image
+
+    def test_a_change_the_card_does_not_show_keeps_it(
+        self, command: Command, mock_submission: Submission
+    ) -> None:
+        """A new abstract alone leaves the card in place."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        talk = self._talk_with_card(mock_submission, event)
+        self._run(command, mock_submission, event, skip_images=True)
+        talk.refresh_from_db()
+        talk.image = f"talk_images/evt/talk_{talk.pk}.webp"
+        talk.save(update_fields=["image"])
+        mock_submission.abstract = "A new abstract"
+
+        self._run(command, mock_submission, event, skip_images=True)
+
+        talk.refresh_from_db()
+        assert talk.abstract == "A new abstract"
+        assert talk.image
+
+
+@pytest.mark.django_db
 class TestCommandFailureStatus:
     """A failed run raises CommandError, so cron sees a non-zero exit and the admin an error."""
 

@@ -29,11 +29,14 @@ from talks.management.commands._pretalx.avatars import (
     save_avatar_bytes,
 )
 from talks.management.commands._pretalx.types import VerbosityLevel
+from talks.models import Talk
 
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from talks.management.commands._pretalx.context import ImportContext
-    from talks.models import Speaker, Talk
+    from talks.models import Speaker
 
 
 # Cap the pixel count Pillow will decode for a (semi-trusted) speaker avatar, so a crafted image
@@ -230,6 +233,19 @@ def clear_generated_card(talk: Talk) -> bool:
     talk.save(update_fields=["image", "updated_at"])
     transaction.on_commit(lambda: storage.delete(old_name))
     return True
+
+
+def clear_speaker_cards(pretalx_ids: Iterable[str]) -> None:
+    """
+    Clear the generated cards of every talk given by one of these speakers.
+
+    For a speaker whose name or photo changed. The change is only visible once: a later run compares
+    with the stored profile and finds nothing new. So the cards are cleared together with that
+    write, for the talks of other events and for those this run will not reach, too.
+    """
+    talks = Talk.objects.filter(speakers__pretalx_id__in=pretalx_ids).distinct()
+    for talk in talks:
+        clear_generated_card(talk)
 
 
 # ------------------------------------------------------------------
