@@ -164,7 +164,11 @@ class Command(ProcessingMixin, BaseCommand):
             event_obj,
             event_slug,
         )
-        ctx = ctx.evolve(event_obj=event_obj, pretalx_event_url=pretalx_event_url)
+        ctx = ctx.evolve(
+            # A dry run of a new event has no saved row, and nothing can be looked up by it.
+            event_obj=event_obj if event_obj.pk else None,
+            pretalx_event_url=pretalx_event_url,
+        )
         pretalx_base_url, pretalx_event_slug = split_pretalx_url(pretalx_event_url)
 
         try:

@@ -54,8 +54,12 @@ def get_or_create_event(
     """
     Get or create the :class:`~events.models.Event` for *event_slug*.
 
-    Returns a ``(event, created)`` tuple.
+    Returns a ``(event, created)`` tuple. A dry run must not write, so there a missing event is
+    returned unsaved.
     """
+    if ctx.dry_run and not Event.objects.filter(slug=event_slug).exists():
+        ctx.log(f"Would create Event '{event_slug}' (dry run)", VerbosityLevel.NORMAL)
+        return Event(slug=event_slug, name=ctx.event_name or event_slug), True
     event_obj, created = Event.objects.get_or_create(
         slug=event_slug,
         defaults={
@@ -113,13 +117,15 @@ def maybe_update_event_name(
     created: bool,
 ) -> str:
     """
-    Fetch the event name from the API and update the ``Event`` row when freshly created.
+    Fetch the event name from the API and update an ``Event`` row that has no real name yet.
 
-    Returns the fetched event name (may be empty if unavailable). An existing event keeps its name,
-    so it is not fetched at all: a network error that outlasts the retries there would abort the
-    whole import over a name it would not use.
+    That is a freshly created one, and one still named after its slug because the first run failed
+    before it got here. Returns the fetched event name (may be empty if unavailable). Any other
+    event keeps its name, so it is not fetched at all: a network error that outlasts the retries
+    there would abort the whole import over a name it would not use. A dry run does not fetch it
+    either, since it could not store it.
     """
-    if not created:
+    if ctx.dry_run or not (created or event_obj.name == event_obj.slug):
         return ""
     event = pretalx_client.event(pretalx_event_slug)
     event_name = (event.name.en or "") if event is not None else ""

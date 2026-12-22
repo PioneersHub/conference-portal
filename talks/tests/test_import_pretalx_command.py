@@ -53,6 +53,7 @@ from talks.tests._pretalx_factory import make_speaker, make_submission
 
 
 if TYPE_CHECKING:
+    import respx
     from pytest_django import Settings
     from pytest_mock import MockerFixture
 
@@ -1888,6 +1889,53 @@ class TestWithdrawnTalks:
         assert (stats["deleted"], stats["skipped"]) == (0, 1)
         assert Talk.objects.exists()
         assert not PendingPretalxChange.objects.exists()
+
+
+@pytest.mark.django_db
+class TestFirstRunOfAnEvent:
+    """The event row of a first run is only written for real, and gets its name in the end."""
+
+    def _run(self, *flags: str) -> None:
+        call_command(
+            "import_pretalx_talks",
+            "--event-slug=first-evt",
+            "--api-token=tok",
+            "--skip-images",
+            "--no-use-cache",
+            *flags,
+            stdout=StringIO(),
+            stderr=StringIO(),
+        )
+
+    def test_dry_run_creates_nothing(self, httpx2_mock: respx.Router) -> None:
+        """The whole simulation runs without an event row and leaves none."""
+        submission = make_submission(code="NEW001").model_dump(mode="json")
+        httpx2_mock.get(host="pretalx.com", path="/api/events/first-evt/submissions/").respond(
+            json={"count": 1, "next": None, "results": [submission]}
+        )
+
+        self._run("--dry-run")
+
+        assert not Event.objects.filter(slug="first-evt").exists()
+        assert not Talk.objects.exists()
+
+    def test_the_name_is_fetched_again_after_a_failed_first_run(
+        self, httpx2_mock: respx.Router
+    ) -> None:
+        """The slug stood in for the name, and the second run used to take it for a real one."""
+        name = httpx2_mock.get(host="pretalx.com", path="/api/events/first-evt/")
+        name.respond(401)
+        with pytest.raises(CommandError):
+            self._run()
+        assert Event.objects.get(slug="first-evt").name == "first-evt"
+        name.respond(json={"name": {"en": "First Conference"}, "slug": "first-evt"})
+        httpx2_mock.get(host="pretalx.com", path="/api/events/first-evt/submissions/").respond(
+            json={"count": 0, "next": None, "results": []}
+        )
+
+        self._run()
+
+        assert Event.objects.get(slug="first-evt").name == "First Conference"
 
 
 @pytest.mark.django_db
