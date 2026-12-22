@@ -13,7 +13,7 @@ from model_bakery import baker
 from events.models import Event
 from talks.management.commands._pretalx.context import ImportContext
 from talks.management.commands._pretalx.types import LogFn, VerbosityLevel
-from talks.management.commands._pretalx.vanished import find_vanished_talks
+from talks.management.commands._pretalx.vanished import find_vanished_talks, listed_codes
 from talks.management.commands.import_pretalx_talks import Command
 from talks.models import PendingPretalxChange, Talk
 from talks.tests._pretalx_factory import make_submission
@@ -72,7 +72,7 @@ class TestFindVanishedTalks:
         _talk(event, "KEEP01")
         gone = _talk(event, "GONE01")
 
-        found = find_vanished_talks([make_submission(code="KEEP01")], [], _ctx(event))
+        found = find_vanished_talks({"KEEP01"}, _ctx(event))
 
         assert found == [gone]
 
@@ -82,15 +82,18 @@ class TestFindVanishedTalks:
         other = Event.objects.create(slug="other", name="Other", year=2098)
         _talk(other, "OTHER1")
 
-        assert find_vanished_talks([make_submission(code="KEEP01")], [], _ctx(event)) == []
+        assert find_vanished_talks({"KEEP01"}, _ctx(event)) == []
 
     def test_unparsable_submission_counts_as_present(self, event: Event) -> None:
         """A submission Pretalx returned but the client could not read is not vanished."""
         _talk(event, "BAD001")
 
-        found = find_vanished_talks([make_submission(code="KEEP01")], ["bad001"], _ctx(event))
+        ctx = _ctx(event)
 
-        assert found == []
+        listed = listed_codes([make_submission(code="KEEP01")], ["bad001"], ctx)
+
+        assert listed is not None
+        assert find_vanished_talks(listed, ctx) == []
 
     @pytest.mark.parametrize(
         ("submission_codes", "unparsable_codes"),
@@ -106,11 +109,10 @@ class TestFindVanishedTalks:
         submission_codes: list[str],
         unparsable_codes: list[str] | None,
     ) -> None:
-        """Without a certainly complete list, no talk is reported at all."""
-        _talk(event, "GONE01")
+        """Without a certainly complete list, nothing can be called missing."""
         submissions = [make_submission(code=code) for code in submission_codes]
 
-        assert find_vanished_talks(submissions, unparsable_codes, _ctx(event)) == []
+        assert listed_codes(submissions, unparsable_codes, _ctx(event)) is None
 
 
 class TestImportFlagsVanishedTalks:
@@ -353,6 +355,38 @@ class TestImportFlagsVanishedTalks:
         )
         assert reopened.pk != dismissed.pk
         assert len(mail.outbox) == sent_before + 1
+
+
+@pytest.mark.parametrize(
+    ("unparsable_codes", "flags", "closed"),
+    [
+        pytest.param([], {"detect_only": True}, True, id="detect-only"),
+        pytest.param([], {}, True, id="direct"),
+        pytest.param([], {"dry_run": True}, False, id="dry-run"),
+        pytest.param(["new001"], {"detect_only": True}, False, id="unreadable-but-listed"),
+        pytest.param(None, {"detect_only": True}, False, id="not-a-live-fetch"),
+    ],
+)
+def test_open_create_is_closed_when_its_submission_is_gone(
+    command: Command,
+    event: Event,
+    unparsable_codes: list[str] | None,
+    flags: dict[str, Any],
+    *,
+    closed: bool,
+) -> None:
+    """An admin must not be offered a new talk that was deleted on Pretalx meanwhile."""
+    change = PendingPretalxChange.objects.create(
+        event=event, pretalx_code="NEW001", kind=PendingPretalxChange.Kind.CREATE
+    )
+
+    command._process_submissions(
+        [make_submission(code="KEEP01")], _ctx(event, **flags), unparsable_codes=unparsable_codes
+    )
+
+    change.refresh_from_db()
+    assert change.is_dismissed is closed
+    assert change.dismissed_by_admin is False
 
 
 def test_unreadable_submission_fails_the_run_and_keeps_its_talk(

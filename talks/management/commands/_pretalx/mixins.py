@@ -38,7 +38,11 @@ from talks.management.commands._pretalx.talks import (
 )
 from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.management.commands._pretalx.validation import is_valid_submission
-from talks.management.commands._pretalx.vanished import find_vanished_talks
+from talks.management.commands._pretalx.vanished import (
+    find_vanished_creates,
+    find_vanished_talks,
+    listed_codes,
+)
 from talks.models import PendingPretalxChange, Talk
 
 
@@ -241,8 +245,13 @@ class ProcessingMixin(LoggingMixin):
         Each one is logged and, outside a dry run, recorded as a VANISHED pending change, so it
         shows up in the admin queue and the digest. Re-running keeps refreshing the same open row.
         If the submission comes back, the normal per-submission handling closes or replaces it.
+
+        An open CREATE row whose submission is gone has no talk to warn about. It is closed.
         """
-        for talk in find_vanished_talks(submissions, unparsable_codes, ctx):
+        listed = listed_codes(submissions, unparsable_codes, ctx)
+        if listed is None:
+            return
+        for talk in find_vanished_talks(listed, ctx):
             ctx.log(
                 f"Talk '{talk.title}' ({talk.pretalx_code}) is no longer returned by Pretalx; "
                 "left unchanged for an admin to review",
@@ -258,6 +267,15 @@ class ProcessingMixin(LoggingMixin):
                 speaker_diffs={"added": [], "removed": []},
                 pretalx_payload={"pretalx_link": talk.pretalx_link, "title": talk.title},
             )
+        for change in find_vanished_creates(listed, ctx):
+            ctx.log(
+                f"New talk {change.pretalx_code} was waiting for review but is no longer returned "
+                "by Pretalx; closing its pending change",
+                VerbosityLevel.NORMAL,
+                "WARNING",
+            )
+            if not ctx.dry_run:
+                close_open_change(ctx.event_obj, change.pretalx_code)
 
     def _record_detected(self, ctx: ImportContext, **change: Any) -> None:
         """
