@@ -61,6 +61,7 @@ type _StatKey = Literal[
     "deleted",
     "skipped",
     "failed",
+    "cards_failed",
 ]
 
 #: Result status returned by per-submission handlers.
@@ -154,6 +155,10 @@ class ProcessingMixin(LoggingMixin):
     #: ``None`` means "no templates / nothing to compare against". Set per
     #: :meth:`_process_submissions` call.
     _template_mtime: float | None = None
+    #: Talk whose card has to be drawn once its own transaction is committed.
+    _card_due: Talk | None = None
+    #: Cards that could not be drawn in this run. Their talks were imported all the same.
+    _failed_cards: int = 0
 
     def _process_submissions(
         self,
@@ -175,6 +180,7 @@ class ProcessingMixin(LoggingMixin):
         stats = _new_stats(len(submissions))
         # Fresh per-run buffer so a re-run doesn't email last run's diffs.
         self._detected_changes = []
+        self._failed_cards = 0
 
         self._log_mode_banners(ctx)
         self._prefetch_avatars(submissions, ctx)
@@ -189,12 +195,14 @@ class ProcessingMixin(LoggingMixin):
                 VerbosityLevel.DETAILED,
             )
             self._process_one_with_stats(submission, ctx, stats)
+        stats["cards_failed"] = self._failed_cards
 
         ctx.log(
             f"Import complete: {stats['created']} created, {stats['updated']} updated, "
             f"{stats['unchanged']} unchanged, {stats['detected']} detected, "
             f"{stats['deleted']} deleted, {stats['skipped']} skipped, "
-            f"{stats['failed']} failed, {stats['total']} total",
+            f"{stats['failed']} failed, {stats['cards_failed']} cards failed, "
+            f"{stats['total']} total",
             VerbosityLevel.NORMAL,
             "SUCCESS",
         )
@@ -334,14 +342,7 @@ class ProcessingMixin(LoggingMixin):
             if not is_valid_submission(submission, ctx):
                 stats["skipped"] += 1
                 return
-            # One savepoint per submission. A failure halfway (a talk created but its speakers not
-            # linked) rolls back that talk alone instead of leaving it half-written. Inside the
-            # admin's "Check Pretalx now" request (ATOMIC_REQUESTS) it also keeps one database
-            # error from aborting the outer transaction, which on PostgreSQL failed every later
-            # submission with InFailedSqlTransaction.
-            with transaction.atomic():
-                result = self._process_single_submission(submission, ctx)
-            stats[result] += 1
+            stats[self._process_single_submission(submission, ctx)] += 1
         except Exception as exc:
             stats["failed"] += 1
             ctx.log(
@@ -362,12 +363,51 @@ class ProcessingMixin(LoggingMixin):
         ctx: ImportContext,
     ) -> _ResultStatus:
         """
+        Sync the talk of a single submission, then draw its social card if it needs one.
+
+        The talk has one savepoint of its own. A failure halfway (a talk created but its speakers
+        not linked) rolls back that talk alone instead of leaving it half-written. Inside the
+        admin's "Check Pretalx now" request (ATOMIC_REQUESTS) it also keeps one database error from
+        aborting the outer transaction, which on PostgreSQL failed every later submission with
+        InFailedSqlTransaction.
+
+        The card comes after that savepoint. It needs a template, a font and the network, and none
+        of those being missing is a reason to lose the talk.
+        """
+        with transaction.atomic():
+            result = self._sync_submission(submission, ctx)
+        if self._card_due is not None:
+            self._draw_card(self._card_due, ctx)
+        return result
+
+    def _draw_card(self, talk: Talk, ctx: ImportContext) -> None:
+        """Draw *talk*'s social card, and count and log a failure instead of raising it."""
+        try:
+            self._image_generator.generate(talk, ctx)
+        except Exception as exc:
+            self._failed_cards += 1
+            ctx.log(
+                f"Could not generate the social card of '{talk.title}' (the talk itself was "
+                f"imported): {exc!s}",
+                VerbosityLevel.NORMAL,
+                "ERROR",
+            )
+            if ctx.verbosity.value >= VerbosityLevel.DEBUG.value:
+                self.stderr.write(traceback.format_exc())
+
+    def _sync_submission(
+        self,
+        submission: Submission,
+        ctx: ImportContext,
+    ) -> _ResultStatus:
+        """
         Route a single submission to the appropriate handler.
 
         Returns one of ``"created"``, ``"updated"``, ``"unchanged"``, ``"detected"``, ``"deleted"``,
         or ``"skipped"`` for stats tracking. When the local talk now agrees with Pretalx, any open
         pending change for the submission is closed as obsolete.
         """
+        self._card_due = None
         data = SubmissionData(submission, ctx.pretalx_event_url)
         existing_talk = find_talk_for_submission(data, ctx)
 
@@ -488,7 +528,7 @@ class ProcessingMixin(LoggingMixin):
             ctx,
             data_changed=changed,
         ):
-            self._image_generator.generate(existing_talk, ctx)
+            self._card_due = existing_talk
 
         return "updated" if changed else "unchanged"
 
@@ -578,7 +618,7 @@ class ProcessingMixin(LoggingMixin):
         ctx: ImportContext,
     ) -> _ResultStatus:
         """
-        Create a new :class:`~talks.models.Talk` and attach speakers + image.
+        Create a new :class:`~talks.models.Talk`, attach its speakers, and ask for a card.
 
         In ``--detect-only`` mode the would-be CREATE lands in a pending row instead, so an admin
         can decide whether to import it.
@@ -608,7 +648,7 @@ class ProcessingMixin(LoggingMixin):
             talk = create_talk(data, ctx)
             add_speakers_to_talk(talk, speakers, ctx)
             if not ctx.skip_images:
-                self._image_generator.generate(talk, ctx)
+                self._card_due = talk
         return "created"
 
 
@@ -628,4 +668,5 @@ def _new_stats(total: int) -> dict[_StatKey, int]:
         "deleted": 0,
         "skipped": 0,
         "failed": 0,
+        "cards_failed": 0,
     }

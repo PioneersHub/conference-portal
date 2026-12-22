@@ -212,12 +212,16 @@ class Command(ProcessingMixin, BaseCommand):
             msg = f"Pretalx import failed: {exc!s}"
             raise CommandError(msg) from exc
 
-        # Savepoints keep one bad talk from stopping the rest, so the run itself finishes. A cron
+        # Savepoints keep one bad talk or card from stopping the rest, so the run finishes. A cron
         # job only sees the exit status, so report the failures there, after the summary and the
         # digest.
+        problems = []
         if stats["failed"]:
-            msg = f"{stats['failed']} of {stats['total']} submissions failed to import."
-            raise CommandError(msg)
+            problems.append(f"{stats['failed']} of {stats['total']} submissions failed to import.")
+        if stats["cards_failed"]:
+            problems.append(f"{stats['cards_failed']} social cards could not be generated.")
+        if problems:
+            raise CommandError(" ".join(problems))
 
     def _fetch_submissions(
         self,

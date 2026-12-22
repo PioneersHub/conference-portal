@@ -716,7 +716,9 @@ class TalkImageGenerator:
             None,
         )
         # Write only the card, so a field an admin edited since the talk was loaded survives.
-        talk.save(update_fields=["image", "updated_at"])
+        # In its own savepoint, so a database error here cannot break the caller's transaction.
+        with transaction.atomic():
+            talk.save(update_fields=["image", "updated_at"])
         if old_name and old_name != talk.image.name and is_generated_card_name(old_name):
             storage = talk.image.storage
             transaction.on_commit(lambda: storage.delete(old_name))

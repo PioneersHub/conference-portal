@@ -1710,6 +1710,63 @@ class TestOneSavepointPerSubmission:
 
 
 @pytest.mark.django_db
+class TestCardFailureKeepsTheTalk:
+    """The social card is drawn after the talk is saved, so it can fail on its own."""
+
+    URL = "https://pretalx.com/cards"
+
+    def _run(self, command: Command, submission: Submission, event: Event) -> dict[Any, int]:
+        command._image_generator = Mock()
+        command._image_generator.generate.side_effect = FileNotFoundError("no template")
+        ctx = _ctx(
+            log_fn=command._log, no_avatars=True, event_obj=event, pretalx_event_url=self.URL
+        )
+        return dict(command._process_submissions([submission], ctx))
+
+    def test_a_new_talk_is_kept(self, command: Command, mock_submission: Submission) -> None:
+        """A missing template costs the card, not the talk and its speakers."""
+        event = Event.objects.create(slug="cards", name="Cards", year=2099)
+
+        stats = self._run(command, mock_submission, event)
+
+        assert Talk.objects.get(event=event).speakers.count() == 2
+        assert (stats["created"], stats["failed"], stats["cards_failed"]) == (1, 0, 1)
+        assert "0 failed, 1 cards failed" in command.stdout.getvalue()  # type: ignore[attr-defined]
+
+    def test_an_update_is_kept(self, command: Command, mock_submission: Submission) -> None:
+        """An existing talk gets its new title although its card could not be redrawn."""
+        event = Event.objects.create(slug="cards", name="Cards", year=2099)
+        talk = baker.make(
+            Talk, event=event, title="Old", pretalx_link=f"{self.URL}/talk/{mock_submission.code}"
+        )
+
+        stats = self._run(command, mock_submission, event)
+
+        talk.refresh_from_db()
+        assert talk.title == mock_submission.title
+        assert (stats["updated"], stats["failed"], stats["cards_failed"]) == (1, 0, 1)
+
+    def test_the_run_still_exits_with_an_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Cron only sees the exit status, so a missing card is reported there too."""
+        monkeypatch.setattr(
+            "talks.management.commands.import_pretalx_talks.fetch_submissions",
+            lambda *_a, **_k: [make_submission(code="CARD01")],
+        )
+
+        with pytest.raises(CommandError, match=r"^1 social cards could not be generated\.$"):
+            call_command(
+                "import_pretalx_talks",
+                "--event-slug=no-template-evt",
+                "--event-name=No Template",
+                "--api-token=tok",
+                "--no-avatars",
+                stdout=StringIO(),
+                stderr=StringIO(),
+            )
+        assert Talk.objects.filter(event__slug="no-template-evt").exists()
+
+
+@pytest.mark.django_db
 class TestCommandFailureStatus:
     """A failed run raises CommandError, so cron sees a non-zero exit and the admin an error."""
 
