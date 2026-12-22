@@ -11,9 +11,6 @@ from talks.models import Room
 from talks.utils import parse_iso_date
 
 
-EFFORTS = {"quick": 10, "normal": 30, "thorough": 90}
-
-
 class Command(BaseCommand):
     """
     Compute the staffing plan of an event, and apply it when asked to.
@@ -35,7 +32,7 @@ class Command(BaseCommand):
         )
         parser.add_argument(
             "--effort",
-            choices=sorted(EFFORTS),
+            choices=sorted(allocation.EFFORTS),
             default="normal",
             help="How long to search for a better plan",
         )
@@ -71,7 +68,7 @@ class Command(BaseCommand):
                 event,
                 None,
                 options["mode"],
-                EFFORTS[options["effort"]],
+                allocation.EFFORTS[options["effort"]],
                 scope=scope,
             )
         except allocation.RunInProgressError as error:
@@ -93,7 +90,14 @@ class Command(BaseCommand):
             f"{len(report['lost'])} requests are not granted.",
         )
         if options["apply"]:
-            allocation.apply_run(run, None)
+            try:
+                allocation.apply_run(run, None)
+            except allocation.RunNotApplicableError as error:
+                msg = (
+                    f"Run {run.pk} was not applied: the schedule, the assignments or what the "
+                    "volunteers declared changed while it was computed. Run the command again."
+                )
+                raise CommandError(msg) from error
             self.stdout.write(self.style.SUCCESS("The plan is applied."))
         else:
             self.stdout.write("Stored as a preview. Nothing is assigned yet.")

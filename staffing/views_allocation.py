@@ -30,8 +30,8 @@ from talks.utils import parse_iso_date, wants_htmx_fragment
 from utils.params import parse_id
 
 from . import allocation, preferences, services
-from .access import require_staffing_admin, require_volunteer, staffing_events, volunteers_of
-from .duties import Duty, duty_of, sort_duties, with_duty
+from .access import staffing_admin, staffing_events, volunteers_of
+from .duties import Duty, duty_of, with_duty
 from .models import (
     AllocationRun,
     Assignment,
@@ -53,9 +53,6 @@ if TYPE_CHECKING:
     from users.models import CustomUser
 
 
-# Search budget per day, in the solver's deterministic work units, by the name shown in the form.
-EFFORTS = {"quick": 10, "normal": 30, "thorough": 90}
-
 # Why a placement scored, in words. "fill" is left out: every placement fills a slot.
 _SCORE_WORDS = {
     "request": lambda: _("asked for this"),
@@ -65,14 +62,6 @@ _SCORE_WORDS = {
     "continuity": lambda: _("stays in the same place after a duty they already have"),
     "double_up": lambda: _("already here in another role"),
 }
-
-
-def _admin(request: HttpRequest) -> CustomUser:
-    """Return the requesting user, refusing anyone who is not a staffing administrator."""
-    user = cast("CustomUser", request.user)
-    require_volunteer(user)
-    require_staffing_admin(user)
-    return user
 
 
 def _event_assignments(event: Event) -> list[Assignment]:
@@ -245,21 +234,12 @@ def _given_up_and_open(event: Event) -> list[Attention]:
     return found
 
 
-def _event_duties(event: Event) -> list[Duty]:
-    """Return the event's talks in a room that are not hidden, and its shifts."""
-    talks = Talk.objects.filter(event=event, room__isnull=False, hide=False).scheduled()
-    shifts = Shift.objects.filter(station__event=event).select_related("station__event")
-    return sort_duties(
-        [*(Duty(t) for t in talks.select_related("room", "event")), *(Duty(s) for s in shifts)],
-    )
-
-
 @require_safe
 def allocation_view(request: HttpRequest) -> HttpResponse:
     """Render the allocation overview of one event."""
-    user = _admin(request)
+    user = staffing_admin(request)
     event = resolve_single_event(request)
-    duties = _event_duties(event)
+    duties = allocation.event_duties(event)
     assignments = _event_assignments(event)
     volunteers = _volunteer_rows(event, duties, assignments)
     scope_dates = sorted({timezone.localtime(duty.start).date() for duty in duties})
@@ -316,12 +296,12 @@ def _parse_scope(request: HttpRequest, event: Event) -> allocation.AllocationSco
 @require_POST
 def start_run_view(request: HttpRequest) -> HttpResponse:
     """Start a run for one event and go to its page, where the preview appears when ready."""
-    user = _admin(request)
+    user = staffing_admin(request)
     event = resolve_single_event(request)
     mode = request.POST.get("mode", "")
     if mode not in AllocationRun.Mode.values:
         mode = AllocationRun.Mode.FULL
-    effort = EFFORTS.get(request.POST.get("effort", ""), EFFORTS["normal"])
+    effort = allocation.EFFORTS.get(request.POST.get("effort", ""), allocation.EFFORTS["normal"])
     scope = _parse_scope(request, event)
     # One search at a time per event: each one uses several processor cores, and a second click
     # on the button should lead to the run in progress, not start another.
@@ -610,7 +590,7 @@ def _run_context(run: AllocationRun) -> dict[str, Any]:
 
 def _get_run(request: HttpRequest, run_id: int) -> AllocationRun:
     """Return a run of an event the administrator can see, or raise 404."""
-    user = _admin(request)
+    user = staffing_admin(request)
     return get_object_or_404(
         AllocationRun.objects.select_related("event", "created_by", "scope_room", "scope_station"),
         pk=run_id,
@@ -671,7 +651,7 @@ def toggle_lock_view(request: HttpRequest, assignment_id: int) -> HttpResponse:
 
     Only automatic assignments can be replaced at all, so only they have a lock to toggle.
     """
-    user = _admin(request)
+    user = staffing_admin(request)
     events = staffing_events(user)
     assignment = with_duty(
         Assignment.objects.filter(pk=assignment_id, source=Assignment.Source.AUTO).filter(

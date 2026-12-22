@@ -25,7 +25,7 @@ from talks.utils import wants_htmx_fragment
 from utils.params import parse_id
 
 from . import services
-from .access import is_volunteer_for, require_staffing_admin, require_volunteer, staffing_events
+from .access import is_volunteer_for, require_volunteer, staffing_admin, staffing_events
 from .duties import Duty, duty_of, sort_duties, with_duty
 from .models import Assignment, Shift
 from .views_availability import resolve_single_event
@@ -51,14 +51,6 @@ class BoardDuty:
     minutes_to_start: int
     is_live: bool
     grid_url: str
-
-
-def _admin(request: HttpRequest) -> CustomUser:
-    """Return the requesting user, refusing anyone who is not a staffing administrator."""
-    user = cast("CustomUser", request.user)
-    require_volunteer(user)
-    require_staffing_admin(user)
-    return user
 
 
 def _parse_window(request: HttpRequest) -> int:
@@ -110,17 +102,11 @@ def _board_context(user: CustomUser, event: Event, window_minutes: int) -> dict[
         if not rows:
             continue
         for row in rows:
-            for slot in row.slots:
+            for slot in row.rows:
                 total_slots += 1
                 if slot is None:
                     open_count += 1
                 elif slot.checked_in_at is not None:
-                    checked_in_count += 1
-                else:
-                    waiting_count += 1
-            for extra in row.extra:
-                total_slots += 1
-                if extra.checked_in_at is not None:
                     checked_in_count += 1
                 else:
                     waiting_count += 1
@@ -155,7 +141,7 @@ def _board_context(user: CustomUser, event: Event, window_minutes: int) -> dict[
 @require_safe
 def checkin_board_view(request: HttpRequest) -> HttpResponse:
     """Render the next-60-minutes on-site check-in board for staffing organizers."""
-    user = _admin(request)
+    user = staffing_admin(request)
     event = resolve_single_event(request)
     window_minutes = _parse_window(request)
     context = _board_context(user, event, window_minutes)
@@ -176,7 +162,7 @@ def toggle_checkin_view(request: HttpRequest, assignment_id: int) -> HttpRespons
     organizers checking in the same person, a double click, or a click on a board that has not
     refreshed yet would otherwise undo each other.
     """
-    user = _admin(request)
+    user = staffing_admin(request)
     assignment = get_object_or_404(with_duty(Assignment.objects.all()), pk=assignment_id)
     duty = duty_of(assignment)
     if not staffing_events(user).filter(pk=duty.event_id).exists():

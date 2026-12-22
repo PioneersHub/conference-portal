@@ -84,6 +84,24 @@ class TestAllocateStaff:
         assert AllocationRun.objects.get().status == "applied"
         assert "The plan is applied." in out.getvalue()
 
+    def test_a_change_during_the_search_is_an_error_not_a_traceback(
+        self,
+        event: Event,
+        moderator: CustomUser,
+        talk: Talk,
+        declare: Declare,
+    ) -> None:
+        """Someone edited the schedule meanwhile: say so, apply nothing, and exit with an error."""
+        declare(moderator, talk)
+
+        with (
+            mock.patch("staffing.allocation.is_stale", return_value=True),
+            pytest.raises(CommandError, match="was not applied"),
+        ):
+            call_command("allocate_staff", "--event", event.slug, "--apply")
+
+        assert not Assignment.objects.exists()
+
     def test_unknown_event(self) -> None:
         """A slug that matches no event is an error, not an empty run."""
         with pytest.raises(CommandError, match="No event with the slug 'nope'"):

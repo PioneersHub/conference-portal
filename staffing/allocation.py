@@ -55,6 +55,9 @@ logger = structlog.get_logger(__name__)
 # A run still marked as running after this long was lost, for example to a restart of the server.
 RUN_TIMEOUT_SECONDS = 600
 
+# Search budget per day, in the solver's deterministic work units, by the name an admin picks.
+EFFORTS = {"quick": 10, "normal": 30, "thorough": 90}
+
 
 class RunNotApplicableError(Exception):
     """Raised when a run cannot be applied: it is not a preview, or its inputs changed since."""
@@ -107,7 +110,12 @@ def _place_id(duty: Duty) -> int:
     return int(pk or 0) if kind == "room" else -int(pk or 0)
 
 
-def _event_duties(event: Event) -> list[Duty]:
+def _role_scope(kind: str) -> str:
+    """Return the scope a role must have to be filled in a duty of *kind*."""
+    return StaffRole.Scope.TALKS if kind == "talk" else StaffRole.Scope.SHIFTS
+
+
+def event_duties(event: Event) -> list[Duty]:
     """
     Return the duties the allocation looks at: the event's shifts, and its talks in a room.
 
@@ -172,7 +180,7 @@ class _ProblemBuilder:
         """Load the duties and the current assignments of *event*."""
         self.event = event
         self.scope = scope or AllocationScope()
-        self.duties = _event_duties(event)
+        self.duties = event_duties(event)
         # Duties that already ended or lie outside the scope take part only as load: they are not
         # replanned, and their existing assignments stay fixed for fairness and overlap checks.
         self.over = {d.key for d in self.duties if d.end <= now}
@@ -189,6 +197,9 @@ class _ProblemBuilder:
         # Assignments in this event's hidden talks: not planned here, but the person is busy then.
         self.outside: list[Assignment] = []
         known = {d.key for d in self.duties}
+        # A role that was switched off, or moved from talks to shifts, has no slots to plan here, so
+        # its assignments could only be taken away. They stay, as the admin form promises.
+        planned_roles = {(role.pk, role.scope) for role in self.roles if role.is_active}
         for assignment in with_duty(
             Assignment.objects.filter(Q(talk__event=event) | Q(shift__station__event=event)),
         ):
@@ -202,6 +213,7 @@ class _ProblemBuilder:
                 and key not in self.over
                 and key not in self.started
                 and key in self.in_scope
+                and (assignment.role_id, _role_scope(key[0])) in planned_roles
                 and not assignment.is_kept_on_rerun
                 and not assignment.flag
             )

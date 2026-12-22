@@ -20,6 +20,7 @@ from .models import Shift
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
+    from django.http import HttpRequest
 
     from events.models import Event
     from users.models import CustomUser
@@ -45,6 +46,14 @@ def require_staffing_admin(user: CustomUser) -> None:
     """Raise PermissionDenied unless the user is a superuser."""
     if not is_staffing_admin(user):
         raise PermissionDenied
+
+
+def staffing_admin(request: HttpRequest) -> CustomUser:
+    """Return the requesting user, refusing anyone who is not a staffing administrator."""
+    user = cast("CustomUser", request.user)
+    require_volunteer(user)
+    require_staffing_admin(user)
+    return user
 
 
 def is_volunteer_for(user: CustomUser, event: Event) -> bool:

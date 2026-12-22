@@ -632,6 +632,31 @@ class TestRerun:
         assert _staff(locked) == {("mod@example.com", "Session Chair", "auto")}
         assert _staff(auto) == {("mod2@example.com", "Session Chair", "auto")}
 
+    def test_people_in_a_switched_off_role_are_left_alone(
+        self,
+        event: Event,
+        admin_user: CustomUser,
+        moderator: CustomUser,
+        talk: Talk,
+        timekeeper_role: StaffRole,
+        put: Callable[..., Assignment],
+        declare: Declare,
+    ) -> None:
+        """
+        Switching a role off keeps its assignments, as the admin form promises.
+
+        The role has no slots to plan any more, so "plan again" could only take its people away.
+        """
+        declare(moderator, talk)
+        put(moderator, talk, timekeeper_role, source=Assignment.Source.AUTO)
+        StaffRole.objects.filter(pk=timekeeper_role.pk).update(is_active=False)
+
+        run = _run(event, admin_user)
+        run.refresh_from_db()
+        allocation.apply_run(run, admin_user)
+
+        assert (moderator.email, "Timekeeper", "auto") in _staff(talk)
+
     def test_unchanged_automatic_assignment_is_kept_in_place(
         self,
         event: Event,

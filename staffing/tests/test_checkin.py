@@ -19,7 +19,11 @@ from utils.test_perf import assert_no_n_plus_one
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from django.test.client import Client
+
+    from staffing.tests._helpers import TalkFactory
 
 
 @pytest.mark.django_db
@@ -192,6 +196,27 @@ class TestOnSiteCheckInBoard:
             ).status_code
             == HTTPStatus.FORBIDDEN
         )
+
+    def test_someone_beyond_the_slot_count_can_be_checked_in(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """A person left over after the slot count was lowered is listed, not only counted."""
+        talk = make_talk()
+        talk.start_time = timezone.now() + timedelta(minutes=10)
+        talk.save()
+        extra = put(moderator, talk, slot_index=1)
+
+        client.force_login(admin_user)
+        resp = client.get(f"{reverse('staffing_checkin')}?event={talk.event_id}")
+
+        assert resp.context["waiting_count"] == 1
+        toggle = reverse("staffing_checkin_toggle", kwargs={"assignment_id": extra.pk})
+        assert toggle in resp.content.decode()
 
     def test_swap_clears_checkin_status(self) -> None:
         """Transferring an already checked-in assignment via swap resets check-in fields."""
