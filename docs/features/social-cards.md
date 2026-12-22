@@ -54,8 +54,9 @@ custom image on a talk) prevents Pretalx syncs from overwriting that image.
 !!! warning "An event needs at least one template PNG"
 
     Card generation raises `FileNotFoundError` when the event's template directory has no `.png` files.
-    The Pretalx importer absorbs per-talk errors, so a missing template directory means cards are simply
-    not produced for that event rather than the import failing.
+    The Pretalx importer still imports the talks, without cards. At the end it reports how many cards
+    failed and exits with an error, so that a cron job notices. Use `--skip-images` for an event without
+    templates.
 
 ## Fonts
 
@@ -80,8 +81,8 @@ and bounded on two axes:
     response that advertises a larger `Content-Length` is rejected before the body is read. A failed
     or oversized download simply yields no avatar.
 - **Decode cap**: Pillow's `MAX_IMAGE_PIXELS` is set to 50 megapixels, so a small file that
-    decompresses to a huge bitmap raises rather than exhausting memory. That error is absorbed by
-    the per-talk import error handling.
+    decompresses to a huge bitmap raises rather than exhausting memory. The card is then drawn
+    without that avatar.
 
 Avatars are cached in two tiers to avoid re-downloading the same photo for every card: an in-memory
 dict keyed by URL, and on-disk files under `media/avatars/` named by the SHA-256 of the URL. Before

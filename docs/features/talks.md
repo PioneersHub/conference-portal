@@ -19,10 +19,10 @@ bookmarks, private notes, and Open Spaces) always require authentication.
 ## Access scoping
 
 Every query that drives these pages runs through `Talk.objects.accessible_to(user)`. Superusers see
-every talk; everyone else sees the union of talks on events they hold access to
-(`event__in=user.events.all()`) and talks on active events with `schedule_only` or `public`
-visibility, excluding any talk marked `hide=True`. Because `Talk.event` is required, no event-less
-talk can slip past the filter.
+every talk. Everyone else sees the talks of active events that they have access to (`user.events`),
+that they work for (a volunteer, Q&A moderator, or talk editor), or that have `schedule_only` or
+`public` visibility. Talks marked `hide=True` are left out. Because `Talk.event` is required, no
+event-less talk can slip past the filter.
 
 See
 [`TalkQuerySet.accessible_to`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models.py).
@@ -135,16 +135,16 @@ The pretalx code is matched whole either way, so neither switch narrows it.
 The `dashboard_stats` view renders a small per-event summary used on the dashboard: total talks,
 today's talks, and the number of talks with an available recording. A single event renders as three
 stat cards (via the `stat_card` inclusion tag); multiple events render as a per-event table with a
-totals row. The "available recordings" count walks each talk's `get_video_link()`, so it reflects
-both talks with their own `video_link` and talks covered by a live streaming session.
+totals row. The "available recordings" count follows `Talk.has_recording()`, so it reflects both
+talks with their own `video_link` and talks covered by a live streaming session.
 
-The response is cached for 60 seconds and varies on the session cookie, so the count stays cheap
-without leaking one user's event scope to another.
+The response is not cached on purpose. Anonymous visitors can share a cookie header, or have none,
+so a cache that varies on the cookie could show them a member's totals.
 
 ### Upcoming talks
 
 The `upcoming_talks` view returns the next eight talks starting after now, scoped to the user's
-events, with Today/Tomorrow badges. It is cached for 30 seconds and varies on the cookie.
+events, with Today/Tomorrow badges. It is not cached, for the same reason.
 
 ## Talk detail page
 

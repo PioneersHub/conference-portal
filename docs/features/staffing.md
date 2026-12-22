@@ -300,6 +300,5 @@ uv run python manage.py allocate_staff --event pyconde-pydata-2026 --date 2026-0
 - Web-triggered runs execute in a background thread of the web process. If the process restarts
     during a run, the page marks the run stalled after 10 minutes so you can start a new run.
 - Only one allocation run per event can execute at a time.
-- Applying a plan sends no automatic notification email to volunteers.
-- Free time applies across all places. To restrict a time block to specific rooms, set Never on the
-    unwanted cards for that block.
+- Free time applies across all places. A volunteer cannot limit a time block to certain rooms. Never
+    on a room or station rules it out at all times.

@@ -32,6 +32,7 @@ publishes, and finally to `PUBLIC` once recordings go public.
 Every other visitor sees talks on active events where at least one condition holds:
 
 - The user holds membership in `event` through `user.events`.
+- The user works for the event, as a volunteer, Q&A moderator, or talk editor.
 - The event visibility is `SCHEDULE_ONLY` or `PUBLIC`.
 
 Setting `Event.is_active` to `False` removes the event from every non-superuser view, including
@@ -84,8 +85,8 @@ Q&A, talk ratings, server-synced bookmarks, private notes, and Open Spaces requi
 visibility level, including `PUBLIC`. Opening recordings never opens anonymous Q&A posting.
 
 Posting and voting in Q&A require either a ticket for the event or an event set to `PUBLIC`. Reading
-a Q&A thread requires only an account and listing access to the talk. Event moderators are exempt
-from the ticket requirement on events they moderate.
+a Q&A thread requires only an account and listing access to the talk. Volunteers, Q&A moderators,
+and talk editors need no ticket at the events they work for.
 
 Each closed view enforces authentication itself instead of relying only on URL middleware.
 `talks/tests/test_access_policy.py` verifies every URL in `talks/urls.py` against a public event so

@@ -46,10 +46,11 @@ and grid views pre-warm that cache in a single batch query with `with_streamings
 
 A streaming usually covers several back-to-back talks, so the talk does not start at second zero of
 the video. `get_video_start_time()` returns the talk's explicit `video_start_time` if set, otherwise
-the number of seconds between the streaming start and the talk start. The offset is never negative.
-A stream may start up to a minute after the talk (`STREAMING_START_MARGIN`), and then the talk is at
-the very start of the video. The detail page uses this to offer a "Jump to" button. See below for
-how it behaves during a live stream.
+the number of seconds between the streaming start and the talk start. A talk with its own recording
+starts at zero, because that video starts with the talk. The offset is never negative. A stream may
+start up to a minute after the talk (`STREAMING_START_MARGIN`), and then the talk is at the very
+start of the video. The detail page uses this to offer a "Jump to" button. See below for how it
+behaves during a live stream.
 
 ## Provider detection and embedding
 
@@ -129,7 +130,8 @@ Key behaviors to know:
     failing the import.
 - **Dry run**: `--dry-run` prints what would be imported without writing.
 
-The whole command runs in a transaction, so a failure rolls back cleanly.
+The command downloads and reads the sheet first. Replacing the streamings then runs in one
+transaction, so a failure rolls back cleanly.
 
 ## Updating recording links after the event
 
