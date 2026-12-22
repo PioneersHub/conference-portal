@@ -139,14 +139,13 @@
       </form>
     </details>
     {% if conflicting_talk_ids %}
-      <div class="alert-warning mb-4 flex items-center gap-2 text-sm"
-           role="status"
-           data-conflict-banner>
+      <output class="alert-warning mb-4 flex items-center gap-2 text-sm"
+              data-conflict-banner>
         {% svg 'exclamation-triangle' "h-5 w-5 shrink-0" %}
         <span>
           {% blocktrans count counter=conflicting_talk_ids|length %}You have {{ counter }} saved talk that overlaps another saved talk on this day.{% plural %}You have {{ counter }} saved talks that overlap on this day.{% endblocktrans %}
         </span>
-      </div>
+      </output>
     {% endif %}
     {% if schedule_items %}
       {% comment %}

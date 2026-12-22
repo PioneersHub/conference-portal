@@ -31,8 +31,7 @@
         {% trans "Save note" %}
       </button>
       {% if note_saved %}
-        <span class="text-xs font-medium text-green-700 dark:text-green-400"
-              role="status">{% trans "Note saved." %}</span>
+        <output class="text-xs font-medium text-green-700 dark:text-green-400">{% trans "Note saved." %}</output>
       {% elif user_note %}
         <span class="text-xs text-subtle">
           {% blocktrans with updated=user_note.updated_at|date:"M j, H:i" %}Updated {{ updated }}{% endblocktrans %}

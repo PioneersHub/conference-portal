@@ -166,14 +166,13 @@
              name="fp"
              value="{{ list_fingerprint }}">
       {% if conflicting_talk_ids %}
-        <div class="alert-warning mb-4 flex items-center gap-2 text-sm"
-             role="status"
-             data-conflict-banner>
+        <output class="alert-warning mb-4 flex items-center gap-2 text-sm"
+                data-conflict-banner>
           {% svg 'exclamation-triangle' "h-5 w-5 shrink-0" %}
           <span>
             {% blocktrans count counter=conflicting_talk_ids|length %}You have {{ counter }} saved talk with a schedule conflict.{% plural %}You have {{ counter }} saved talks with schedule conflicts.{% endblocktrans %}
           </span>
-        </div>
+        </output>
       {% endif %}
       <div class="space-y-3 sm:space-y-4"
            {% if not user.is_authenticated and filter_saved == "1" %}data-filter-saved-local="1"{% endif %}>

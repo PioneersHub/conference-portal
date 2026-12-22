@@ -200,23 +200,22 @@
       <div class="container mx-auto mt-3 space-y-2 px-4"
            aria-label="{% trans 'Announcements' %}">
         {% for ann in brand_announcements %}
-          <div data-announcement-id="{{ ann.id }}"
-               role="status"
-               class="{% if ann.level == 'urgent' %}alert-error{% elif ann.level == 'warning' %}alert-warning{% else %}alert-info{% endif %} flex items-center justify-between gap-3 text-sm">
-            <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <output data-announcement-id="{{ ann.id }}"
+                  class="{% if ann.level == 'urgent' %}alert-error{% elif ann.level == 'warning' %}alert-warning{% else %}alert-info{% endif %} flex items-center justify-between gap-3 text-sm">
+            <span class="flex flex-wrap items-center gap-2 min-w-0">
               <span>{{ ann.message }}</span>
               {% if ann.link_url %}
                 <a href="{{ ann.link_url }}"
                    class="font-semibold underline whitespace-nowrap">{{ ann.link_label|default:_("More info") }}</a>
               {% endif %}
-            </div>
+            </span>
             <button type="button"
                     data-dismiss-announcement="{{ ann.id }}"
                     aria-label="{% trans 'Dismiss announcement' %}"
                     class="min-h-11 min-w-11 inline-flex items-center justify-center rounded shrink-0 hover:bg-black/10 dark:hover:bg-white/10">
               {% svg 'x-mark' "h-4 w-4" %}
             </button>
-          </div>
+          </output>
         {% endfor %}
       </div>
     {% endif %}
