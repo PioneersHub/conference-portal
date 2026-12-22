@@ -2,7 +2,7 @@
 
 import io
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx2
 import pandas as pd
@@ -15,6 +15,9 @@ from django.db import transaction
 from events.models import Event
 from talks.models import Room, Streaming
 
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
 
 logger = structlog.get_logger(__name__)
 
@@ -197,6 +200,7 @@ class Command(BaseCommand):
             )
             raise CommandError(msg)
 
+        self._keep_transcriptions(streams_to_create, existing)
         deleted_count = existing.delete()[0]
         self.stdout.write(
             self.style.WARNING(f"Deleted {deleted_count} existing streaming sessions"),
@@ -213,6 +217,39 @@ class Command(BaseCommand):
                 f"(skipped: {skipped_count}).",
             ),
         )
+
+    def _keep_transcriptions(
+        self, new_streams: list[Streaming], existing: QuerySet[Streaming]
+    ) -> None:
+        """
+        Copy the transcription links of the *existing* sessions onto the ones replacing them.
+
+        The sheet has no such column; the links are added in the admin, and every rerun erased them.
+        A new session continues the old one of its room that it overlaps most, so a corrected start
+        or end time keeps the link. A link that no session takes over is printed, not just dropped.
+        """
+        old_streams = list(existing.exclude(transcription_url="").select_related("room"))
+        kept: set[int] = set()
+        for new in new_streams:
+            overlaps = [
+                (min(old.end_time, new.end_time) - max(old.start_time, new.start_time), old)
+                for old in old_streams
+                if old.room_id == new.room_id
+                and old.start_time < new.end_time
+                and new.start_time < old.end_time
+            ]
+            if overlaps:
+                _, old = max(overlaps, key=lambda pair: pair[0])
+                new.transcription_url = old.transcription_url
+                kept.add(old.pk)
+        for old in old_streams:
+            if old.pk not in kept:
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"No session replaces '{old}', so its transcription link is dropped: "
+                        f"{old.transcription_url}"
+                    ),
+                )
 
     def _build_streams(
         self, s_df: pd.DataFrame, event: Event | None

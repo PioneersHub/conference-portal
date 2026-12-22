@@ -314,6 +314,36 @@ class TestHandleCommand:
         }
 
     @patch.object(Command, "fetch_spreadsheet_data")
+    def test_transcription_links_survive_a_rerun(
+        self, mock_fetch: MagicMock, sample_dataframe: pd.DataFrame
+    ) -> None:
+        """They are added in the admin, and the sheet knows nothing about them."""
+        room = baker.make(Room, name="Titanium")
+        baker.make(Room, name="Helium")
+        start, end = sample_dataframe["Start Time"].iloc[0], sample_dataframe["End Time"].iloc[0]
+        day = pd.Timedelta(days=1)
+        for offset, url in ((0 * day, "https://text.example/1"), (day, "https://text.example/2")):
+            baker.make(
+                Streaming,
+                room=room,
+                # Half an hour off: a corrected time in the sheet must not lose the link.
+                start_time=start + offset - pd.Timedelta(minutes=30),
+                end_time=end + offset,
+                video_link="https://old.link",
+                transcription_url=url,
+            )
+        mock_fetch.return_value = sample_dataframe
+
+        output = _import_sheet()
+
+        assert dict(Streaming.objects.values_list("room__name", "transcription_url")) == {
+            "Titanium": "https://text.example/1",
+            "Helium": "",
+        }
+        assert "transcription link is dropped: https://text.example/2" in output
+        assert "https://text.example/1" not in output
+
+    @patch.object(Command, "fetch_spreadsheet_data")
     def test_one_unusable_row_does_not_stop_the_import(
         self, mock_fetch: MagicMock, sample_dataframe: pd.DataFrame
     ) -> None:
