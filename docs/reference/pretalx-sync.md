@@ -32,15 +32,15 @@ Pass flags to control how `import_pretalx_talks` writes to the database:
 | _(default)_      | Full sync: create, update, and delete Talks, Speakers, Rooms     |
 | `--dry-run`      | Read-only simulation, logs planned changes without writing       |
 | `--detect-only`  | Writes `PendingPretalxChange` rows only, live tables stay intact |
-| `--no-update`    | Creates new rows only, skips updates to existing rows            |
+| `--no-update`    | Creates new rows only, never updates or deletes existing rows    |
 | `--skip-images`  | Skips social-card image generation                               |
 | `--force-images` | Regenerates social cards for unlocked talks even if unchanged    |
 
 Do not combine `--detect-only` with direct mutation flags. If you pass both `--skip-images` and
 `--force-images`, `--skip-images` wins.
 
-An advisory lock (`_pretalx/lock.py`) stops two sync jobs from modifying the same event at the same
-time.
+On PostgreSQL, an advisory lock (`_pretalx/lock.py`) stops two sync jobs from modifying the same
+event at the same time. The second job does not wait: it stops at once with an error.
 
 ## Change detection
 
@@ -49,8 +49,7 @@ The importer matches each Pretalx submission to the local `Talk` in the same eve
 link to a Pretalx talk page has a code. Changing a Pretalx base URL or switching from HTTP to HTTPS
 updates existing talks in place instead of creating duplicates.
 
-If two local talks already share the same code in one event, the importer syncs the exact URL match
-(or the oldest row) and logs a warning naming both rows so an admin can delete the duplicate.
+A database constraint allows one talk per code and event, so there is never more than one match.
 
 For each matched talk, the importer compares incoming Pretalx fields against stored fields:
 
@@ -60,14 +59,18 @@ For each matched talk, the importer compares incoming Pretalx fields against sto
     `save(update_fields=...)`. Manual edits to unrelated local fields survive.
 
 Each run prints a summary line with counts for created, updated, unchanged, detected, deleted,
-skipped, failed, and total submissions. A single broken submission counts as failed without aborting
-the run. An API failure or bad token stops the run and exits non-zero so cron monitoring alerts you.
+skipped, and failed submissions, social cards that failed, and total submissions. A single broken
+submission counts as failed without aborting the run. That includes a submission the client cannot
+parse. Its talk stays as it is.
+
+The run exits non-zero when a submission or a card failed, so cron monitoring alerts you. An API
+failure or bad token stops the run at once, also with a non-zero exit.
 
 ### Vanished talks
 
 When a speaker withdraws a talk on Pretalx, the API still returns it with a non-accepted state, and
-the importer deletes it cleanly. If Pretalx stops returning a submission completely, someone deleted
-it or moved it to another event.
+the importer deletes it together with its generated social card. If Pretalx stops returning a
+submission completely, someone deleted it or moved it to another event.
 
 The importer never deletes or hides vanished talks automatically. At the end of a full fetch, it
 compares local talks that have a `pretalx_link` against returned codes. For each missing code, the
@@ -78,11 +81,14 @@ You cannot apply a `vanished` row from the admin action. Inspect the talk, edit 
 by hand, and then dismiss the `vanished` row. If the submission returns in a later Pretalx response,
 the next run closes the row automatically.
 
+An open `create` row has no local talk yet. If its submission disappears from Pretalx, the same
+check closes the row, so nobody can apply it any more.
+
 To prevent false alerts, the vanished check skips runs when:
 
 - The run reads from the local `--use-cache` pickle file instead of the live API.
 - Pretalx returns zero submissions (more likely a broken token or URL than an empty conference).
-- An unparseable submission had no readable code.
+- An unparsable submission had no readable code. One with a readable code counts as still present.
 
 ## Event-scoped rooms
 
@@ -90,14 +96,20 @@ Every `Room` belongs to one `Event` (`Room.event`, `on_delete=PROTECT`). Room na
 event, not across the entire database.
 
 The importer matches rooms by Pretalx room id (`Room.pretalx_id`) first and falls back to
-`(event, name)` for older rows:
+`(event, name)` for older rows without an id. It reads the English room name, or another language if
+there is no English one. A direct sync settles all rooms before the first talk:
 
 - If a room is renamed on Pretalx with the same id, the importer renames the existing `Room` in
     place. Its streamings, `slido_link`, `capacity`, and talk links stay intact.
 - If an older room matches by name, the importer stamps its `pretalx_id` on the first sync.
 - If no room matches, the importer creates a new room under the event.
-- If a name match already holds a different `pretalx_id`, the importer logs a warning and leaves the
-    row alone.
+- If a row with a different `pretalx_id` still holds the name, it is another room. The importer logs
+    a warning and gives that row a stand-in name such as `Hall (room 12)`. If its name changed on
+    Pretalx too, as when two rooms swap names, it gets the new name in the same run.
+- If two Pretalx rooms share one name, one of them keeps its stand-in name.
+
+With `--no-update`, existing rooms are not renamed in advance. Only a new talk creates or renames
+the room it needs.
 
 In `--detect-only` mode, the importer never writes to `Room`. A room rename appears as a `room` diff
 on `PendingPretalxChange` and applies only when an admin approves it.
@@ -114,6 +126,13 @@ least one condition holds:
     the stored card file.
 
 New talks receive a card unless you pass `--skip-images`.
+
+The talk is saved before its card is drawn, so a missing template or font never costs you the talk.
+
+An outdated card does not stay online. When a title, speaker list, speaker name, or avatar changes,
+the importer clears the old card in the same transaction, also with `--skip-images`. For a speaker,
+that covers all their talks, including those of other events. The next run that draws images for the
+event sees the missing card and draws it, as long as the event has a card template.
 
 If `Talk.image_locked` (Keep this image in Django Admin) is set, the importer never replaces that
 talk image, even with `--force-images`. Uploading a custom talk image in Django Admin sets the lock
@@ -157,7 +176,9 @@ Open `/admin/talks/pendingpretalxchange/` to triage pending rows:
 
 1. Filter by status, kind, or event in the sidebar.
 2. Select rows to apply and choose Apply selected pending Pretalx changes. Each update runs inside a
-    transaction and writes only fields listed in `field_diffs`.
+    transaction and writes only fields listed in `field_diffs`. If someone edited one of these
+    fields after the detection, applying is refused. Check Pretalx again and review the refreshed
+    row.
 3. Select rows to ignore and choose Dismiss selected pending Pretalx changes.
 4. Select Check Pretalx now at the top right to run `--detect-only` synchronously for
     `DEFAULT_EVENT`. Expect the browser request to wait 10 to 30 seconds for a large schedule.
@@ -190,7 +211,8 @@ Call the virtual environment's `python` binary directly so the job loads project
 without activating a shell. Redirect stdout and stderr to a log file under `logs/`.
 
 If you want automatic live updates later, add a slower cron job without `--detect-only`. Both jobs
-can run on the same host safely because `_pretalx/lock.py` serializes runs per event.
+can run on the same host safely because `_pretalx/lock.py` allows one run per event at a time. Start
+them at different minutes: a job that finds the lock taken exits with an error.
 
 ## Configuration reference
 
@@ -215,7 +237,7 @@ The importer modules live in
 | `events.py`         | Resolve or create `Event` and sync its name from Pretalx      |
 | `mixins.py`         | Command loop plumbing and mode banners                        |
 | `submission.py`     | Flatten a Pretalx `Submission` into `SubmissionData`          |
-| `rooms.py`          | Event-scoped room lookup and bulk upsert                      |
+| `rooms.py`          | Event-scoped room lookup, creation, and renames               |
 | `speakers.py`       | Speaker upsert returning the set of visually changed speakers |
 | `talks.py`          | `create_talk`, `update_talk`, and field diffing               |
 | `images.py`         | Social-card generation and template freshness checks          |

@@ -87,7 +87,7 @@ When `--api-token` is omitted it uses `PRETALX_API_TOKEN`. The event URL falls b
 | `--event-slug`                   | `DEFAULT_EVENT` setting          | Event slug in the Django app. Not necessarily the same as the Pretalx slug.                            |
 | `--event-name`                   | `""`                             | Human-readable name used when creating a new `Event`. When set, skips fetching the name from Pretalx.  |
 | `--api-token`                    | `PRETALX_API_TOKEN` setting      | API token for the Pretalx API.                                                                         |
-| `--no-update`                    | off                              | Skip updating existing talks and speakers. New rows are still created.                                 |
+| `--no-update`                    | off                              | Leave existing talks and speakers alone, also withdrawn talks. New rows are still created.             |
 | `--dry-run`                      | off                              | Simulate the import without saving to the database.                                                    |
 | `--detect-only`                  | off                              | Record diffs as `PendingPretalxChange` rows for admin review without mutating live data.               |
 | `--max-retries`                  | `3`                              | Tries per request (first included) on a network error, a 429, or a 5xx. A 401, 403, or 404 fails.      |
@@ -152,7 +152,9 @@ show "watch live" links during the session window.
 
 - Read a published Google Sheet (downloaded as xlsx) of room streaming windows.
 - Keep only Vimeo rows that have an embed link and a valid start and end time.
-- Replace the target event's existing `Streaming` rows with the ones from the sheet.
+- Replace the target event's existing `Streaming` rows with the ones from the sheet. A transcription
+    link set in the admin moves on to the session that replaces the old one in the same room and
+    time. A link that no session takes over is printed.
 
 ### Usage
 
@@ -198,7 +200,7 @@ rolls back cleanly and the download does not hold a transaction open while it ru
 ### Dry-run support
 
 Yes. `--dry-run` prints each row it would process (matched room, start, end) and a count of rows it
-would skip because their room was not found. No streamings are deleted or created.
+would skip. No streamings are deleted or created.
 
 ### Expected sheet columns
 
@@ -208,9 +210,12 @@ then uses these columns:
 - `Room` - matched against an existing `Room.name` (scoped to the event when one is given).
     Surrounding whitespace is trimmed, and a blank cell drops its row with a warning rather than
     aborting the whole import.
-- `Start Time` and `End Time` - parsed as `Europe/Berlin` local time. Blank or unparseable cells are
-    dropped (with a warning) rather than aborting the whole import.
-- `Embed Link` - stored as the streaming's video link.
+- `Start Time` and `End Time` - read as `Europe/Berlin` local time. Use real date cells, or text
+    such as `2026-04-14 09:00` or `14.04.2026 09:00` (day first). A row with a blank cell or any
+    other text, such as `04/14/2026`, is dropped with a warning. A row whose end is not after its
+    start is skipped with a warning too.
+- `Embed Link` - stored as the streaming's video link. A row whose link is longer than 200
+    characters or not on YouTube or Vimeo is skipped with a warning.
 
 ### Example invocations
 
@@ -275,7 +280,7 @@ paginated API walk does not hold a transaction open while it runs.
     A link may have been set by hand, for example to a better cut or a YouTube upload, so a talk that
     already has a different `video_link` is left alone and reported as kept. Pass `--overwrite` to
     replace those links with the Vimeo ones. A talk that already points at the same video is not written
-    again.
+    again. A video that has no embed URL yet is skipped with a warning.
 
 ### Flags
 
@@ -340,7 +345,7 @@ The file is a flat JSON object, one entry per talk:
 ### Purpose
 
 - Match each Pretalx code in the map to a talk through `Talk.pretalx_code`, the last path segment of
-    `pretalx_link`.
+    `pretalx_link`. Upper and lower case do not matter.
 - Set the matched talk's `video_link` to `https://youtu.be/<id>` and reset `video_start_time` to
     `0`, since a per-talk upload already starts at the talk.
 - Report every code that matched no talk, matched more than one, or carried an unusable video ID,
@@ -438,7 +443,7 @@ synthetic `fake-event` when that setting is empty).
 | `--count`            | `100`                                                 | Number of talks to generate.                                                                        |
 | `--date`             | yesterday (`YYYY-MM-DD`)                              | Base conference date. The first day starts at 09:00 local time.                                     |
 | `--seed`             | `None`                                                | Optional integer seed for deterministic data generation.                                            |
-| `--clear-existing`   | off                                                   | Delete the target event's rooms, talks, and streamings, and the speakers only those talks used.     |
+| `--clear-existing`   | off                                                   | Delete the target event's rooms, talks, streamings, their speakers, and unused fake speakers.       |
 | `--force`            | off                                                   | Run even though `DEBUG` is off. Only for a staging database you mean to fill.                       |
 | `--talk-video-prob`  | `0.3`                                                 | Probability `[0-1]` a talk gets a custom `video_link` when its room has streaming.                  |
 | `--slido-prob`       | `0.3`                                                 | Probability `[0-1]` a talk gets a custom `slido_link`.                                              |
@@ -467,7 +472,9 @@ No. This command does not have a `--dry-run` flag because it only writes to a lo
 database. Use `--clear-existing` to start from a clean slate, and `--seed` for reproducible runs.
 
 The command stops when `DEBUG` is off, unless you pass `--force`. Every delete it makes, including
-the streamings it replaces on each run, is limited to the target event.
+the streamings it replaces on each run, is limited to the target event. The one exception is a fake
+speaker without any talk, which has no event: `--clear-existing` deletes those too. The command runs
+in one transaction, so a failed run changes nothing.
 
 ### Example invocations
 
