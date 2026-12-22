@@ -248,5 +248,13 @@ def _move_verified_emails(orphan: CustomUser, target: CustomUser) -> None:
     """
     proven = EmailAddress.objects.filter(user=orphan, verified=True).annotate(lower=Lower("email"))
     held = EmailAddress.objects.filter(user=target).annotate(lower=Lower("email"))
-    held.filter(verified=False, lower__in=proven.values("lower")).update(verified=True)
+    # The orphan's copy goes first: an address can be verified only once, so the database refuses to
+    # verify the target's while both exist.
+    shared = list(
+        held.filter(verified=False, lower__in=proven.values("lower")).values_list(
+            "lower", flat=True
+        )
+    )
+    proven.filter(lower__in=shared).delete()
+    held.filter(lower__in=shared).update(verified=True)
     proven.exclude(lower__in=held.values("lower")).update(user=target, primary=False)

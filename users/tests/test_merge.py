@@ -249,17 +249,19 @@ def test_verified_emails_move_as_secondary_addresses(
     assert kept == {"target@example.com": True, "orphan@example.com": False}
 
 
+@pytest.mark.parametrize("proven", ["shared@example.com", "Shared@Example.com"])
 def test_a_verified_address_verifies_the_targets_unproven_copy(
-    orphan: CustomUser, target: CustomUser
+    orphan: CustomUser, target: CustomUser, proven: str
 ) -> None:
     """
     The orphan proved an address the target only holds unverified: the target's copy is verified.
 
     Skipping it as already held, as the merge did, dropped the only proof the person had. Logging in
-    by email code with that address then stopped working.
+    by email code with that address then stopped working. In the same case, the database refuses to
+    have both copies verified at once.
     """
     EmailAddress.objects.create(user=target, email="shared@example.com", verified=False)
-    EmailAddress.objects.create(user=orphan, email="Shared@Example.com", verified=True)
+    EmailAddress.objects.create(user=orphan, email=proven, verified=True)
 
     move_owned_rows(orphan, target)
     orphan.delete()
