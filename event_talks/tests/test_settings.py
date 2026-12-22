@@ -260,3 +260,26 @@ def test_a_requested_pool_without_its_package_stops_with_a_clear_message() -> No
 
     assert result.returncode != 0
     assert "DJANGO_DB_POOL=True needs the psycopg pool package" in result.stderr
+
+
+def test_discord_roles_are_trimmed() -> None:
+    """A role name with a space in front matches no role, and nobody gets the access."""
+    env = {"DISCORD_ALLOWED_ROLES": "Team, Speaker, ,"}
+    assert _settings_in_fresh_process(env, "s.DISCORD_ALLOWED_ROLES") == ["Team", "Speaker"]
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"ADD_EMAIL_RATE_WINDOW": "0"},
+        {"QA_QUESTION_RATE_WINDOW_PER_TALK": "0"},
+        {"QA_QUESTION_RATE_WINDOW_OVERALL": "-1"},
+        {"LOGIN_CODE_IP_RATE_LIMIT": "60/5x/ip"},
+    ],
+    ids=lambda env: next(iter(env)),
+)
+def test_a_rate_limit_that_would_break_every_request_stops_the_start(env: dict[str, str]) -> None:
+    """These used to start fine and then fail each question or login with a 500."""
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        _settings_in_fresh_process(env, "s.DEBUG")
+    assert next(iter(env)) in str(error.value.stderr)

@@ -45,6 +45,25 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # https://12factor.net/config
 env = environ.Env()
 
+
+def _positive(name: str, seconds: int) -> int:
+    """
+    Return *seconds*, a duration the code divides by, and refuse 0 or less.
+
+    Someone who writes 0 means "no limit", but the rate limiter divides by the window, so every
+    question and every code request would be a 500. Fail the deploy instead.
+    """
+    if seconds <= 0:
+        msg = f"{name} must be at least 1 second. To allow more, raise the matching limit."
+        raise ImproperlyConfigured(msg)
+    return seconds
+
+
+def _trimmed(entries: list[str]) -> list[str]:
+    """Drop the spaces around list entries, which ``env.list`` keeps, and the empty entries."""
+    return [entry.strip() for entry in entries if entry.strip()]
+
+
 READ_VARS_FILE = env.bool("DJANGO_READ_VARS_FILE", default=False)
 if READ_VARS_FILE:
     environ.Env.read_env(BASE_DIR / "django-vars.env")
@@ -452,7 +471,7 @@ ALLAUTH_TRUSTED_PROXY_COUNT = env.int("ALLAUTH_TRUSTED_PROXY_COUNT", default=0)
 # obvious way for an operator to say "no IP ceiling", so it has to mean that.
 # What allauth accepts: "<amount>/<period><unit>/<scope>", e.g. "60/5m/ip". The unit is one of
 # s, m, h or d.
-_LOGIN_CODE_IP_RATE_LIMIT_RE = re.compile(r"^\d+/\d+[a-z]/(?:ip|key|user)$")
+_LOGIN_CODE_IP_RATE_LIMIT_RE = re.compile(r"^\d+/\d+(?:s|m|h|d)/(?:ip|key|user)$")
 _LOGIN_CODE_IP_RATE_LIMIT = env("LOGIN_CODE_IP_RATE_LIMIT", default="60/5m/ip").strip()
 if _LOGIN_CODE_IP_RATE_LIMIT and not _LOGIN_CODE_IP_RATE_LIMIT_RE.fullmatch(
     _LOGIN_CODE_IP_RATE_LIMIT,
@@ -488,7 +507,9 @@ ACCOUNT_EMAIL_SUBJECT_PREFIX = env(
 # reason recorded above. Generous: the flow exists to attach one address, and a retry or two
 # after a typo is normal.
 ADD_EMAIL_RATE_LIMIT = env.int("ADD_EMAIL_RATE_LIMIT", default=5)
-ADD_EMAIL_RATE_WINDOW = env.int("ADD_EMAIL_RATE_WINDOW", default=3600)
+ADD_EMAIL_RATE_WINDOW = _positive(
+    "ADD_EMAIL_RATE_WINDOW", env.int("ADD_EMAIL_RATE_WINDOW", default=3600)
+)
 
 # --------------------------
 # Social accounts (Discord)
@@ -517,12 +538,9 @@ SOCIALACCOUNT_PROVIDERS = {
 DISCORD_API_TIMEOUT = env.int("DISCORD_API_TIMEOUT", default=5)
 DISCORD_GUILD_ID = env("DISCORD_GUILD_ID", default="")
 DISCORD_ROLES = env.json("DISCORD_ROLES", default={})  # type: ignore[no-untyped-call]
-DISCORD_ALLOWED_ROLES = env.list(
-    "DISCORD_ALLOWED_ROLES",
-    default=[],
-)
-DISCORD_ADMIN_ROLES = env.list("DISCORD_ADMIN_ROLES", default=[])
-DISCORD_STAFF_ROLES = env.list("DISCORD_STAFF_ROLES", default=[])
+DISCORD_ALLOWED_ROLES = _trimmed(env.list("DISCORD_ALLOWED_ROLES", default=[]))
+DISCORD_ADMIN_ROLES = _trimmed(env.list("DISCORD_ADMIN_ROLES", default=[]))
+DISCORD_STAFF_ROLES = _trimmed(env.list("DISCORD_STAFF_ROLES", default=[]))
 
 
 # --------------------------------------------------------------------------------------------------
@@ -998,9 +1016,13 @@ SENTRY_DSN = env("SENTRY_DSN", default="")
 # questions during a talk, so these only catch flooding. Env-configurable so an organizer can
 # loosen them during the conference without a redeploy.
 QA_QUESTION_RATE_LIMIT_PER_TALK = env.int("QA_QUESTION_RATE_LIMIT_PER_TALK", default=5)
-QA_QUESTION_RATE_WINDOW_PER_TALK = env.int("QA_QUESTION_RATE_WINDOW_PER_TALK", default=600)
+QA_QUESTION_RATE_WINDOW_PER_TALK = _positive(
+    "QA_QUESTION_RATE_WINDOW_PER_TALK", env.int("QA_QUESTION_RATE_WINDOW_PER_TALK", default=600)
+)
 QA_QUESTION_RATE_LIMIT_OVERALL = env.int("QA_QUESTION_RATE_LIMIT_OVERALL", default=20)
-QA_QUESTION_RATE_WINDOW_OVERALL = env.int("QA_QUESTION_RATE_WINDOW_OVERALL", default=3600)
+QA_QUESTION_RATE_WINDOW_OVERALL = _positive(
+    "QA_QUESTION_RATE_WINDOW_OVERALL", env.int("QA_QUESTION_RATE_WINDOW_OVERALL", default=3600)
+)
 
 # Extra words that send a question to the moderation queue. Empty by default: keyword lists
 # date badly, so this exists for a conference under a specific ongoing spam campaign.
