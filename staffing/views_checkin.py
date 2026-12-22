@@ -26,14 +26,18 @@ from utils.params import parse_id
 
 from . import services
 from .access import is_volunteer_for, require_volunteer, staffing_admin, staffing_events
-from .duties import Duty, duty_of, sort_duties, with_duty
+from .duties import Duty, HeldDuty, duty_of, sort_duties, with_duty
 from .models import Assignment, Shift
 from .views_availability import resolve_single_event
 
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from events.models import Event
     from users.models import CustomUser
+
+    from .models import StaffRole
 
 
 _DEFAULT_WINDOW_MINUTES = 60
@@ -43,11 +47,38 @@ WINDOW_CHOICES = (30, 60, 120)
 
 
 @dataclass(frozen=True)
+class BoardPerson:
+    """
+    One person expected at a duty, with all their roles there.
+
+    They walk in once, so they are checked in once, for every role they have in the duty.
+    """
+
+    user: CustomUser
+    held: HeldDuty
+
+    @property
+    def assignment(self) -> Assignment:
+        """Return one of their assignments, which stands for all of them in the check-in form."""
+        return self.held.assignments[0]
+
+    @property
+    def checked_in_at(self) -> datetime | None:
+        """Return when they were checked in, or None while any of their roles still waits."""
+        times = [assignment.checked_in_at for assignment in self.held.assignments]
+        return (
+            max((time for time in times if time is not None), default=None) if all(times) else None
+        )
+
+
+@dataclass(frozen=True)
 class BoardDuty:
-    """One duty on the check-in board with its staffed/open role rows and start delta."""
+    """One duty on the check-in board: who is expected, the unfilled roles, and when it starts."""
 
     duty: Duty
-    roles: list[services.RoleSlots]
+    people: list[BoardPerson]
+    # The roles with open slots, one entry per slot.
+    unfilled: list[StaffRole]
     minutes_to_start: int
     is_live: bool
     grid_url: str
@@ -85,44 +116,46 @@ def _window_duties(event: Event, window_minutes: int) -> list[Duty]:
     return sort_duties([*(Duty(t) for t in talks), *(Duty(s) for s in shifts)])
 
 
+def _people(duty: Duty, rows: list[services.RoleSlots]) -> list[BoardPerson]:
+    """Return everyone in *duty*, extra people included, in the order of their first role."""
+    by_user: dict[int, list[Assignment]] = {}
+    for row in rows:
+        for assignment in row.rows:
+            if assignment is not None:
+                # The rows already know the role; without this each name would cost a query.
+                assignment.role = row.role
+                by_user.setdefault(assignment.user_id, []).append(assignment)
+    return [BoardPerson(mine[0].user, HeldDuty(duty, tuple(mine))) for mine in by_user.values()]
+
+
 def _board_context(user: CustomUser, event: Event, window_minutes: int) -> dict[str, Any]:
     """Build context for both the full check-in page and its HTMX refresh fragment."""
     now = timezone.now()
     duties = _window_duties(event, window_minutes)
     staffing = services.staffing_for(duties)
 
-    total_slots = 0
-    checked_in_count = 0
-    waiting_count = 0
-    open_count = 0
     board_duties: list[BoardDuty] = []
 
     for duty in duties:
         rows = staffing[duty.key]
         if not rows:
             continue
-        for row in rows:
-            for slot in row.rows:
-                total_slots += 1
-                if slot is None:
-                    open_count += 1
-                elif slot.checked_in_at is not None:
-                    checked_in_count += 1
-                else:
-                    waiting_count += 1
         delta_minutes = max(0, int((duty.start - now).total_seconds() // 60))
         day_str = timezone.localtime(duty.start).date().isoformat()
         grid_url = f"{reverse('staffing_grid')}?{urlencode({'event': event.pk, 'date': day_str})}"
         board_duties.append(
             BoardDuty(
                 duty=duty,
-                roles=rows,
+                people=_people(duty, rows),
+                unfilled=[row.role for row in rows for _open in range(row.open_count)],
                 minutes_to_start=delta_minutes,
                 is_live=duty.start <= now,
                 grid_url=grid_url,
             ),
         )
 
+    people = [person for item in board_duties for person in item.people]
+    checked_in_count = sum(1 for person in people if person.checked_in_at is not None)
     return {
         "event": event,
         "events": staffing_events(user),
@@ -131,10 +164,10 @@ def _board_context(user: CustomUser, event: Event, window_minutes: int) -> dict[
         "window_minutes": window_minutes,
         "window_choices": WINDOW_CHOICES,
         "board_duties": board_duties,
-        "total_slots": total_slots,
+        "people_count": len(people),
         "checked_in_count": checked_in_count,
-        "waiting_count": waiting_count,
-        "open_count": open_count,
+        "waiting_count": len(people) - checked_in_count,
+        "open_count": sum(len(item.unfilled) for item in board_duties),
     }
 
 
@@ -160,7 +193,8 @@ def toggle_checkin_view(request: HttpRequest, assignment_id: int) -> HttpRespons
 
     The form posts the wanted state (``checked`` is "1" or "0") instead of asking for a flip. Two
     organizers checking in the same person, a double click, or a click on a board that has not
-    refreshed yet would otherwise undo each other.
+    refreshed yet would otherwise undo each other. It counts for every role the person has in the
+    duty.
     """
     user = staffing_admin(request)
     assignment = get_object_or_404(with_duty(Assignment.objects.all()), pk=assignment_id)
@@ -173,12 +207,15 @@ def toggle_checkin_view(request: HttpRequest, assignment_id: int) -> HttpRespons
 
     with transaction.atomic():
         services.lock_staffing(duty.event_id)
-        locked = Assignment.objects.select_for_update().filter(pk=assignment.pk).first()
-        # Already in the wanted state: keep who checked them in, and when.
-        if locked is not None and (locked.checked_in_at is not None) != (wanted == "1"):
-            locked.checked_in_at = timezone.now() if wanted == "1" else None
-            locked.checked_in_by = user if wanted == "1" else None
-            locked.save(update_fields=["checked_in_at", "checked_in_by"])
+        holder = Assignment.objects.filter(pk=assignment.pk).values("user_id")
+        mine = Assignment.objects.filter(user_id__in=holder, **duty.filter())  # type: ignore[misc]
+        # Only the roles not yet in the wanted state: the others keep who checked them in, and when.
+        if wanted == "1":
+            mine.filter(checked_in_at__isnull=True).update(
+                checked_in_at=timezone.now(), checked_in_by=user
+            )
+        else:
+            mine.update(checked_in_at=None, checked_in_by=None)
 
     window_minutes = _parse_window(request)
     if wants_htmx_fragment(request):

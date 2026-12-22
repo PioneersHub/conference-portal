@@ -8,7 +8,7 @@
   <body style="font-family: sans-serif; color: #1f2937; line-height: 1.5;">
     <p>{% blocktranslate with name=user.label %}Hi {{ name }},{% endblocktranslate %}</p>
     <p>
-      {% blocktranslate with role=role.name place=duty.place_name start=local_start|date:"H:i" end=local_end|date:"H:i" %}This is a reminder for your upcoming volunteer duty as <strong>{{ role }}</strong> at <strong>{{ place }}</strong> ({{ start }} - {{ end }}).{% endblocktranslate %}
+      {% blocktranslate with role=role_names place=duty.place_name start=local_start|date:"H:i" end=local_end|date:"H:i" %}This is a reminder for your upcoming volunteer duty as <strong>{{ role }}</strong> at <strong>{{ place }}</strong> ({{ start }} - {{ end }}).{% endblocktranslate %}
     </p>
     <ul>
       <li>
@@ -24,7 +24,9 @@
         <strong>{% trans "Place:" %}</strong> {{ duty.place_name }}
       </li>
     </ul>
-    {% if role.description %}<p>{{ role.description }}</p>{% endif %}
+    {% for role in roles %}
+      {% if role.description %}<p>{{ role.name }}: {{ role.description }}</p>{% endif %}
+    {% endfor %}
     <p>{% trans "Thank you for volunteering!" %}</p>
   </body>
 </html>

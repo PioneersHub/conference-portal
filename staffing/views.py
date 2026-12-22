@@ -22,6 +22,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST, require_safe
 
 from events.session import ALL_EVENTS, event_param, resolve_default_event
@@ -40,7 +41,7 @@ from .access import (
     staffable_talks,
     staffing_events,
 )
-from .duties import Duty, duty_of, get_duty, sort_duties
+from .duties import Duty, HeldDuty, duty_of, get_duty, held_duties, sort_duties
 from .models import Ask, Assignment, GivenUp, Level, Shift, StaffRole, Station, SwapOffer, Wish
 
 
@@ -409,11 +410,36 @@ def _build_grid(
 
 @dataclass(frozen=True)
 class MyDuty:
-    """One of the viewer's own assignments, for the list above the grid."""
+    """One of the viewer's own duties with all their roles in it, for the list above the grid."""
 
-    assignment: Assignment
-    duty: Duty
-    open_swap: SwapOffer | None = None
+    held: HeldDuty
+    # The open swap offers for these roles, by assignment id.
+    offers: dict[int, SwapOffer] = field(default_factory=dict)
+
+    @property
+    def duty(self) -> Duty:
+        """Return the talk or shift."""
+        return self.held.duty
+
+    @property
+    def assignments(self) -> tuple[Assignment, ...]:
+        """Return the viewer's assignments in the duty, one per role."""
+        return self.held.assignments
+
+    @property
+    def flagged(self) -> bool:
+        """Return whether the duty is outside the free time the viewer gave."""
+        return any(assignment.flag for assignment in self.assignments)
+
+    @property
+    def offered(self) -> list[tuple[Assignment, SwapOffer]]:
+        """Return the roles that are offered for swap, each with its offer."""
+        return [(a, self.offers[a.pk]) for a in self.assignments if a.pk in self.offers]
+
+    @property
+    def not_offered(self) -> list[Assignment]:
+        """Return the roles that can still be offered for swap."""
+        return [a for a in self.assignments if a.pk not in self.offers]
 
 
 def _events_of(user: CustomUser, event_id: int | None) -> Any:
@@ -425,11 +451,10 @@ def _events_of(user: CustomUser, event_id: int | None) -> Any:
 def my_duties(user: CustomUser, event_id: int | None) -> list[MyDuty]:
     """Return the viewer's duties that have not ended, in time order."""
     now = timezone.now()
-    active = [(a, duty_of(a)) for a in services.assignments_of(user, event_id)]
-    upcoming = [(a, d) for a, d in active if d.end > now]
-    open_offers = swaps.open_swap_by_assignment([a.pk for a, _d in upcoming])
-    mine = [MyDuty(a, d, open_offers.get(a.pk)) for a, d in upcoming]
-    return sorted(mine, key=lambda item: (item.duty.start, item.duty.place_name))
+    held = held_duties(services.assignments_of(user, event_id))
+    upcoming = [item for item in held if item.duty.end > now]
+    offers = swaps.open_swap_by_assignment([a.pk for item in upcoming for a in item.assignments])
+    return [MyDuty(item, offers) for item in upcoming]
 
 
 @dataclass(frozen=True)
@@ -550,7 +575,7 @@ def _grid_context(
         "my_ask_days": my_asks(
             user,
             selected_event_id,
-            {(item.duty.key, item.assignment.role_id) for item in duties},
+            {(item.duty.key, a.role_id) for item in duties for a in item.assignments},
         ),
         "open_now": services.open_now(user, selected_event_id),
         "open_swaps": swaps.open_swaps_for(user, selected_event_id),
@@ -750,6 +775,28 @@ def _own_assignment(user: CustomUser, assignment_id: int) -> Assignment:
     return found
 
 
+def chosen_spots(
+    request: HttpRequest, user: CustomUser, assignment: Assignment
+) -> list[Assignment]:
+    """
+    Return which of the viewer's roles in one duty a change is about.
+
+    With several roles in a duty the form has a checkbox for each, and says so with ``pick``, so
+    that no checked box means none of them. Without it, the change is about *assignment* alone.
+    """
+    if "pick" not in request.POST:
+        return [assignment]
+    picked = {parse_id(value) for value in request.POST.getlist("spot")}
+    duty = duty_of(assignment)
+    mine = services.assignments_of(user).filter(**duty.filter())  # type: ignore[arg-type]
+    return [spot for spot in mine if spot.pk in picked]
+
+
+def no_role_picked() -> Outcome:
+    """Return the refusal for a form sent with none of its roles checked."""
+    return services.Outcome(error=_("Choose at least one of your roles."))
+
+
 def _back_to_grid(request: HttpRequest, outcome: services.Outcome) -> HttpResponse:
     """Return to the grid with the outcome as a message, keeping the event and the day."""
     # A refused change (giving up a duty that is already over, say) must say so; showing only
@@ -774,7 +821,12 @@ def give_up_view(request: HttpRequest, assignment_id: int) -> HttpResponse:
     user = cast("CustomUser", request.user)
     require_volunteer(user)
     assignment = _own_assignment(user, assignment_id)
-    outcome = services.give_up(user, assignment, request.POST.get("reason", ""))
+    spots = chosen_spots(request, user, assignment)
+    if spots:
+        reason = request.POST.get("reason", "")
+        outcome = services.give_up(user, spots[0], reason, also=spots[1:])
+    else:
+        outcome = no_role_picked()
     return _back_to_grid(request, outcome)
 
 

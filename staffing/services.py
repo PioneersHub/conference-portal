@@ -536,15 +536,25 @@ def _over_already() -> str:
     return _("This is over already.")
 
 
-def give_up(user: CustomUser, assignment: Assignment, reason: str) -> Outcome:
+def give_up(
+    user: CustomUser,
+    assignment: Assignment,
+    reason: str,
+    *,
+    also: Iterable[Assignment] = (),
+) -> Outcome:
     """
     Give up one of *user*'s spots because they cannot make it.
+
+    *also* holds their other roles in the same duty that go with it: someone who chairs a talk and
+    keeps its time usually misses both.
 
     The slot is free at once, so another volunteer can ask for it, or take it shortly before the
     start, without waiting for an administrator. The administrators see who gave it up and why, for
     as long as it stays open. "Declined" is noted, so no automatic run gives the spot back to them.
     """
-    if assignment.user_id != user.pk:
+    spots = {spot.pk: spot for spot in (assignment, *also)}
+    if any(spot.user_id != user.pk for spot in spots.values()):
         raise PermissionDenied
     duty = duty_of(assignment)
     if duty.end <= timezone.now():
@@ -557,21 +567,21 @@ def give_up(user: CustomUser, assignment: Assignment, reason: str) -> Outcome:
         # Read again under the lock. A double submit sends two requests that both loaded the row
         # before either deleted it, and each recorded its own "given up" line. And an accepted swap
         # keeps the row but changes who holds it: deleting it would take the duty from them.
-        holder_id = (
-            Assignment.objects.filter(pk=assignment.pk).values_list("user_id", flat=True).first()
-        )
-        if holder_id is None:
+        current = list(Assignment.objects.filter(pk__in=spots))
+        if not current:
             return done
-        if holder_id != user.pk:
+        still_held = [spot for spot in current if spot.user_id == user.pk]
+        if not still_held:
             return Outcome(error=_("You no longer hold this spot."))
-        GivenUp.objects.create(
-            user=user,
-            role_id=assignment.role_id,
-            slot_index=assignment.slot_index,
-            reason=reason.strip()[:300],
-            **duty.filter(),  # type: ignore[arg-type]
-        )
-        assignment.delete()
+        for spot in still_held:
+            GivenUp.objects.create(
+                user=user,
+                role_id=spot.role_id,
+                slot_index=spot.slot_index,
+                reason=reason.strip()[:300],
+                **duty.filter(),  # type: ignore[arg-type]
+            )
+            spot.delete()
         preferences.note_declined(user, duty)
     return done
 

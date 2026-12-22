@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Literal, cast
 import structlog
 from django.conf import settings
 from django.core.mail import send_mail
+from django.db import transaction
 from django.db.models import Q
 from django.template.loader import render_to_string
 from django.utils import timezone, translation
@@ -24,7 +25,7 @@ from events.models import Event
 from utils.email_utils import email_for_log
 
 from .access import volunteers_of
-from .duties import Duty, duty_of, with_duty
+from .duties import HeldDuty, held_duties, with_duty
 from .models import Assignment, StaffingSettings
 
 
@@ -74,9 +75,21 @@ def _due_assignments(event: Event, now: datetime, cutoff: datetime) -> list[Assi
     )
 
 
-def _send_one_reminder(assignment: Assignment, duty: Duty) -> None:
-    """Render and deliver the reminder email for *assignment* in the volunteer's language."""
-    user = cast("CustomUser", assignment.user)
+def _due_duties(event: Event, now: datetime, cutoff: datetime) -> list[tuple[CustomUser, HeldDuty]]:
+    """Return each due duty once per person, however many roles they have in it."""
+    by_user: dict[int, list[Assignment]] = {}
+    for assignment in _due_assignments(event, now, cutoff):
+        by_user.setdefault(assignment.user_id, []).append(assignment)
+    return [
+        (cast("CustomUser", mine[0].user), held)
+        for mine in by_user.values()
+        for held in held_duties(mine)
+    ]
+
+
+def _send_one_reminder(user: CustomUser, held: HeldDuty) -> None:
+    """Render and deliver one reminder for *held*, all its roles, in the volunteer's language."""
+    duty = held.duty
     lang = getattr(user, "preferred_language", "") or ""
     ctx_manager = translation.override(lang) if lang else nullcontext()
     with ctx_manager:
@@ -85,14 +98,15 @@ def _send_one_reminder(assignment: Assignment, duty: Duty) -> None:
         context = {
             "event": duty.event,
             "duty": duty,
-            "role": assignment.role,
+            "role_names": held.role_names,
+            "roles": [assignment.role for assignment in held.assignments],
             "user": user,
             "local_start": local_start,
             "local_end": local_end,
         }
         subject = _("[%(event)s] Reminder: %(role)s at %(place)s (%(time)s)") % {
             "event": duty.event.name,
-            "role": assignment.role.name,
+            "role": held.role_names,
             "place": duty.place_name,
             "time": local_start.strftime("%H:%M"),
         }
@@ -107,25 +121,34 @@ def _send_one_reminder(assignment: Assignment, duty: Duty) -> None:
         )
 
 
-def _claim_and_send(assignment: Assignment, moment: datetime) -> Outcome:
+def _claim_and_send(user: CustomUser, held: HeldDuty, moment: datetime) -> Outcome:
     """
-    Send the reminder for *assignment*, unless another run or a swap got there first.
+    Send *user* the reminder for one duty, unless another run or a swap got there first.
 
     The claim is atomic and comes before sending, so overlapping cron ticks cannot double-send. It
-    names the person too: a swap accepted while the run is going clears the field for the new
-    holder, who then gets their own reminder on the next tick.
+    names the person and each role too: a swap accepted while the run is going clears the field for
+    the new holder, who then gets their own reminder on the next tick.
     """
-    user = cast("CustomUser", assignment.user)
-    held = Assignment.objects.filter(pk=assignment.pk, user_id=user.pk)
-    if not held.filter(reminder_sent_at__isnull=True).update(reminder_sent_at=moment):
+    theirs = Assignment.objects.filter(user_id=user.pk)
+    # All roles of the duty in one go: claimed one by one, two runs could each get some of them, and
+    # the person would get two emails about one duty.
+    with transaction.atomic():
+        free = theirs.filter(
+            pk__in=[assignment.pk for assignment in held.assignments],
+            reminder_sent_at__isnull=True,
+        )
+        ids = set(free.select_for_update().order_by("pk").values_list("pk", flat=True))
+        theirs.filter(pk__in=ids).update(reminder_sent_at=moment)
+    claimed = tuple(assignment for assignment in held.assignments if assignment.pk in ids)
+    if not claimed:
         return "skipped"
     try:
-        _send_one_reminder(assignment, duty_of(assignment))
+        _send_one_reminder(user, HeldDuty(held.duty, claimed))
     except Exception:
-        held.update(reminder_sent_at=None)
+        theirs.filter(pk__in=[a.pk for a in claimed]).update(reminder_sent_at=None)
         logger.exception(
             "staffing_reminder_send_failed",
-            assignment_id=assignment.pk,
+            assignment_ids=[a.pk for a in claimed],
             email=email_for_log(user.email),
         )
         return "failed"
@@ -139,7 +162,7 @@ def send_due_reminders(
     dry_run: bool = False,
 ) -> ReminderSummary:
     """
-    Send pre-duty reminder emails for all due assignments across active events.
+    Send pre-duty reminder emails for all due duties across active events, one per person and duty.
 
     Returns counts of checked, sent, skipped, and failed reminders.
     """
@@ -156,13 +179,13 @@ def send_due_reminders(
         cutoff = moment + timedelta(minutes=window)
         # Who may still volunteer, asked once per event rather than once per reminder.
         volunteer_ids = {volunteer.pk for volunteer in volunteers_of(event.pk)}
-        for assignment in _due_assignments(event, moment, cutoff):
-            if assignment.user_id not in volunteer_ids:
+        for user, held in _due_duties(event, moment, cutoff):
+            if user.pk not in volunteer_ids:
                 outcomes["skipped"] += 1
             elif dry_run:
                 outcomes["sent"] += 1
             else:
-                outcomes[_claim_and_send(assignment, moment)] += 1
+                outcomes[_claim_and_send(user, held, moment)] += 1
     return ReminderSummary(
         checked=outcomes.total(),
         sent=outcomes["sent"],

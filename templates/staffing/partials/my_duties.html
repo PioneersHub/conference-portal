@@ -3,11 +3,11 @@
 {% comment %}
   Everything the viewer has going on, above the grid, so a volunteer with a phone sees where they
   have to be and what they asked for without scanning every day. First the open spots starting
-  soon that they could take themselves ("Open now"). Then their duties: each can be given up, which
-  frees the spot at once and shows the organizers the reason. Then their asks, one numbered list per day in the volunteer's order, with buttons to
-  move an ask up or down. The order decides between asks that overlap, since only one of those
-  can be granted, so each ask names the others it overlaps. Last, the talks they will watch from
-  the audience. Each entry can be taken back.
+  soon that they could take themselves ("Open now"). Then their duties, one entry for each with all
+  their roles in it (see my_duty.html). Then their asks, one numbered list per day in the volunteer's
+  order, with buttons to move an ask up or down. The order decides between asks that overlap, since
+  only one of those can be granted, so each ask names the others it overlaps. Last, the talks they
+  will watch from the audience. Each entry can be taken back.
 
   Swapped out of band (out_of_band) after every change on the grid, which is why changes made here
   send the day on screen along: the grid stays on that day.
@@ -83,79 +83,7 @@
       <h3 class="font-medium text-heading mt-2 mb-1">{% trans "Duties" %}</h3>
       <ul class="space-y-3 text-sm list-none p-0 m-0">
         {% for entry in my_duties %}
-          {% with duty=entry.duty assignment=entry.assignment %}
-            <li class="border-l-4 pl-3 {% if assignment.flag %}border-red-400{% else %}border-blue-400{% endif %}">
-              <p class="font-medium text-heading">
-                {{ duty.start|date:"D H:i" }} - {{ duty.end|time:"H:i" }} · {{ duty.place_name }}
-              </p>
-              <p class="text-muted">
-                {% if duty.url %}
-                  <a href="{{ duty.url }}" class="hover:underline">{{ duty.title }}</a> ·
-                {% endif %}
-                {{ assignment.role.name }}
-              </p>
-              {% if assignment.flag %}
-                <p class="text-red-700 dark:text-red-300 mt-1">
-                  {% trans "Outside the free time you gave. The organizers will see it." %}
-                </p>
-              {% endif %}
-              {% if entry.open_swap %}
-                <div class="mt-1 flex flex-wrap items-center gap-2">
-                  <span class="badge badge-blue">{% trans "Swap offered" %}</span>
-                  <button type="button"
-                          hx-post="{% url 'staffing_swap_cancel' entry.open_swap.pk %}"
-                          hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
-                          hx-target="#staffing-grid-table"
-                          hx-swap="outerHTML"
-                          class="btn-neutral inline-flex items-center min-h-11 sm:min-h-8 text-sm sm:text-xs px-3 py-2 sm:px-2 sm:py-1">{% trans "Cancel swap offer" %}</button>
-                </div>
-              {% else %}
-                <details class="mt-1">
-                  <summary class="cursor-pointer text-brand-blue py-1">{% trans "Offer to swap" %}</summary>
-                  <form method="post"
-                        action="{% url 'staffing_swap_offer' assignment.pk %}"
-                        class="mt-2 flex flex-wrap items-end gap-2">
-                    {% csrf_token %}
-                    <input type="hidden" name="event" value="{{ selected_event }}">
-                    <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
-                    <p class="basis-full text-subtle">
-                      {% trans "You stay on duty until another volunteer takes the spot." %}
-                    </p>
-                    <div class="grow">
-                      <label for="swap-note-{{ assignment.pk }}"
-                             class="form-label">{% trans "Note (optional)" %}</label>
-                      <input id="swap-note-{{ assignment.pk }}"
-                             name="note"
-                             maxlength="300"
-                             class="form-input w-full">
-                    </div>
-                    <button type="submit" class="btn-primary min-h-11 md:min-h-0">{% trans "Post swap offer" %}</button>
-                  </form>
-                </details>
-              {% endif %}
-              <details class="mt-1">
-                <summary class="cursor-pointer text-subtle py-1">{% trans "I can't make it" %}</summary>
-                <form method="post"
-                      action="{% url 'staffing_give_up' assignment.pk %}"
-                      class="mt-2 flex flex-wrap items-end gap-2">
-                  {% csrf_token %}
-                  <input type="hidden" name="event" value="{{ selected_event }}">
-                  <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
-                  <p class="basis-full text-subtle">
-                    {% trans "The spot becomes free right away, so another volunteer can take it. The organizers see your reason." %}
-                  </p>
-                  <div class="grow">
-                    <label for="reason-{{ assignment.pk }}" class="form-label">{% trans "Reason (optional)" %}</label>
-                    <input id="reason-{{ assignment.pk }}"
-                           name="reason"
-                           maxlength="300"
-                           class="form-input w-full">
-                  </div>
-                  <button type="submit" class="btn-danger min-h-11 md:min-h-0">{% trans "Give up the spot" %}</button>
-                </form>
-              </details>
-            </li>
-          {% endwith %}
+          {% include "staffing/partials/my_duty.html" %}
         {% endfor %}
       </ul>
     {% endif %}

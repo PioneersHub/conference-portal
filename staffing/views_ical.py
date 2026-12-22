@@ -22,7 +22,7 @@ from utils.ical import CalendarEntry, add_event, ical_response, new_calendar
 
 from . import services
 from .access import require_volunteer
-from .duties import duty_of
+from .duties import held_duties
 from .models import VolunteerCalendarToken
 
 
@@ -89,17 +89,16 @@ def calendar_feed_view(request: HttpRequest, signed_token: str) -> HttpResponse:
 
     host = request.get_host().split(":", 1)[0] or "conference-portal"
     cal = new_calendar("Volunteer Duties")
-    pairs = sorted(
-        ((assignment, duty_of(assignment)) for assignment in assignments),
-        key=lambda pair: (pair[1].start, pair[1].place_name),
-    )
-    for assignment, duty in pairs:
+    for held in held_duties(assignments):
+        duty = held.duty
         if duty.talk is not None and not duty.talk.is_scheduled:
             continue
         detail_url = request.build_absolute_uri(duty.url) if duty.url else ""
-        lines = [f"Role: {assignment.role.name}"]
-        if assignment.role.description:
-            lines.append(assignment.role.description.strip())
+        lines = []
+        for assignment in held.assignments:
+            lines.append(f"Role: {assignment.role.name}")
+            if assignment.role.description:
+                lines.append(assignment.role.description.strip())
         if duty.talk is not None and duty.talk.speaker_names:
             lines.append(f"Speakers: {duty.talk.speaker_names}")
         if detail_url:
@@ -108,14 +107,16 @@ def calendar_feed_view(request: HttpRequest, signed_token: str) -> HttpResponse:
         add_event(
             cal,
             CalendarEntry(
-                uid=f"staffing-{assignment.pk}@{host}",
-                summary=f"{assignment.role.name}: {duty.title}",
+                # Named after the duty, not a role in it: with another UID a calendar shows the duty
+                # twice after a role was added or taken away.
+                uid=f"staffing-{duty.kind}-{duty.pk}@{host}",
+                summary=f"{held.role_names}: {duty.title}",
                 start=duty.start,
                 end=duty.end,
                 location=duty.place_name,
                 description="\n\n".join(lines),
                 url=detail_url,
-                categories=(duty.event.name, assignment.role.name),
+                categories=(duty.event.name, *(a.role.name for a in held.assignments)),
             ),
         )
 

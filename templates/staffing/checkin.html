@@ -42,8 +42,8 @@
            data-poll-when-visible>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
           <div class="card-compact">
-            <div class="text-xs text-subtle">{% trans "Total spots" %}</div>
-            <div class="text-2xl font-bold text-heading">{{ total_slots }}</div>
+            <div class="text-xs text-subtle">{% trans "People expected" %}</div>
+            <div class="text-2xl font-bold text-heading">{{ people_count }}</div>
           </div>
           <div class="card-compact">
             <div class="text-xs text-subtle">{% trans "Checked in" %}</div>
@@ -81,49 +81,47 @@
                 </div>
                 <h2 class="text-base font-semibold text-heading mb-3">{{ item.duty.title }}</h2>
                 <ul class="space-y-2 text-sm list-none p-0 m-0">
-                  {% for row in item.roles %}
-                    {% for slot in row.rows %}
-                      <li class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 dark:border-gray-700 pt-2">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span class="font-medium text-muted">{{ row.role.name }}</span>
-                          {% if slot %}
-                            <span class="font-medium text-heading">{{ slot.user.label }}</span>
-                            {% if slot.checked_in_at %}
-                              <span class="badge badge-green">
-                                {% blocktranslate with at=slot.checked_in_at|time:"H:i" %}Checked in {{ at }}{% endblocktranslate %}
-                              </span>
-                            {% else %}
-                              <span class="badge badge-yellow">{% trans "Waiting" %}</span>
-                            {% endif %}
-                          {% else %}
-                            <span class="badge badge-red">{% trans "Unfilled" %}</span>
-                          {% endif %}
-                        </div>
-                        {% if slot %}
-                          <form method="post"
-                                action="{% url 'staffing_checkin_toggle' slot.pk %}"
-                                hx-post="{% url 'staffing_checkin_toggle' slot.pk %}"
-                                hx-vals='{"minutes": "{{ window_minutes }}"}'
-                                hx-target="#checkin-board"
-                                hx-swap="outerHTML"
-                                hx-disable="find button[type='submit']">
-                            {% csrf_token %}
-                            <input type="hidden" name="minutes" value="{{ window_minutes }}" />
-                            <input type="hidden"
-                                   name="checked"
-                                   value="{% if slot.checked_in_at %}0{% else %}1{% endif %}" />
-                            <button type="submit"
-                                    class="{% if slot.checked_in_at %}btn-neutral{% else %}btn-primary{% endif %} inline-flex items-center justify-center min-h-11 sm:min-h-9 text-sm sm:text-xs px-4 py-2 sm:px-3 sm:py-1.5 rounded">
-                              {% if slot.checked_in_at %}
-                                {% trans "Undo check-in" %}
-                              {% else %}
-                                {% trans "Check in" %}
-                              {% endif %}
-                            </button>
-                          </form>
+                  {% for person in item.people %}
+                    <li class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 dark:border-gray-700 pt-2">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-medium text-heading">{{ person.user.label }}</span>
+                        <span class="font-medium text-muted">{{ person.held.role_names }}</span>
+                        {% if person.checked_in_at %}
+                          <span class="badge badge-green">
+                            {% blocktranslate with at=person.checked_in_at|time:"H:i" %}Checked in {{ at }}{% endblocktranslate %}
+                          </span>
+                        {% else %}
+                          <span class="badge badge-yellow">{% trans "Waiting" %}</span>
                         {% endif %}
-                      </li>
-                    {% endfor %}
+                      </div>
+                      <form method="post"
+                            action="{% url 'staffing_checkin_toggle' person.assignment.pk %}"
+                            hx-post="{% url 'staffing_checkin_toggle' person.assignment.pk %}"
+                            hx-vals='{"minutes": "{{ window_minutes }}"}'
+                            hx-target="#checkin-board"
+                            hx-swap="outerHTML"
+                            hx-disable="find button[type='submit']">
+                        {% csrf_token %}
+                        <input type="hidden" name="minutes" value="{{ window_minutes }}" />
+                        <input type="hidden"
+                               name="checked"
+                               value="{% if person.checked_in_at %}0{% else %}1{% endif %}" />
+                        <button type="submit"
+                                class="{% if person.checked_in_at %}btn-neutral{% else %}btn-primary{% endif %} inline-flex items-center justify-center min-h-11 sm:min-h-9 text-sm sm:text-xs px-4 py-2 sm:px-3 sm:py-1.5 rounded">
+                          {% if person.checked_in_at %}
+                            {% trans "Undo check-in" %}
+                          {% else %}
+                            {% trans "Check in" %}
+                          {% endif %}
+                        </button>
+                      </form>
+                    </li>
+                  {% endfor %}
+                  {% for role in item.unfilled %}
+                    <li class="flex flex-wrap items-center gap-2 border-t border-gray-200 dark:border-gray-700 pt-2">
+                      <span class="font-medium text-muted">{{ role.name }}</span>
+                      <span class="badge badge-red">{% trans "Unfilled" %}</span>
+                    </li>
                   {% endfor %}
                 </ul>
               </section>

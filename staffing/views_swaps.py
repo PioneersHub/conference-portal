@@ -13,7 +13,7 @@ from . import swaps
 from .access import is_volunteer_for, require_volunteer
 from .duties import duty_of, with_duty
 from .models import Assignment, SwapOffer
-from .views import duty_or_404, respond_with_grid
+from .views import chosen_spots, duty_or_404, no_role_picked, respond_with_grid
 
 
 if TYPE_CHECKING:
@@ -42,12 +42,12 @@ def offer_swap_view(request: HttpRequest, assignment_id: int) -> HttpResponse:
         if target_user is None or not is_volunteer_for(target_user, duty.event):
             raise Http404
 
-    outcome = swaps.offer_swap(
-        user,
-        assignment,
-        target_user=target_user,
-        note=request.POST.get("note", ""),
-    )
+    note = request.POST.get("note", "")
+    outcomes = [
+        swaps.offer_swap(user, spot, target_user=target_user, note=note)
+        for spot in chosen_spots(request, user, assignment)
+    ] or [no_role_picked()]
+    outcome = next((result for result in outcomes if result.error), outcomes[-1])
     return respond_with_grid(request, duty, outcome)
 
 

@@ -1,10 +1,10 @@
 {% load i18n %}{% autoescape off %}{% blocktranslate with name=user.label %}Hi {{ name }},{% endblocktranslate %}
 
-{% blocktranslate with role=role.name place=duty.place_name start=local_start|date:"H:i" end=local_end|date:"H:i" %}This is a reminder for your upcoming volunteer duty as {{ role }} at {{ place }} ({{ start }} - {{ end }}).{% endblocktranslate %}
+{% blocktranslate with role=role_names place=duty.place_name start=local_start|date:"H:i" end=local_end|date:"H:i" %}This is a reminder for your upcoming volunteer duty as {{ role }} at {{ place }} ({{ start }} - {{ end }}).{% endblocktranslate %}
 
 {% blocktranslate with title=duty.title %}Duty: {{ title }}{% endblocktranslate %}
 {% blocktranslate with event_name=event.name %}Event: {{ event_name }}{% endblocktranslate %}
-{% if role.description %}
-{{ role.description }}
-{% endif %}
+{% for role in roles %}{% if role.description %}
+{{ role.name }}: {{ role.description }}
+{% endif %}{% endfor %}
 {% translate "Thank you for volunteering!" %}{% endautoescape %}

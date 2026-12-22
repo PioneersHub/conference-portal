@@ -143,6 +143,43 @@ def duty_of(assignment: Assignment) -> Duty:
     return Duty(cast("Talk | Shift", assignment.talk or assignment.shift))
 
 
+@dataclass(frozen=True)
+class HeldDuty:
+    """
+    One duty with every role one person has in it.
+
+    Someone who chairs a talk and keeps its time holds two assignments, but has one place to be.
+    Everything shown or sent to people goes by this, so nobody reads about one talk twice.
+    """
+
+    duty: Duty
+    assignments: tuple[Assignment, ...]
+
+    @property
+    def role_names(self) -> str:
+        """Return the names of the roles, as "Session Chair, Timekeeper"."""
+        return ", ".join(assignment.role.name for assignment in self.assignments)
+
+
+def held_duties(assignments: Iterable[Assignment]) -> list[HeldDuty]:
+    """
+    Group the assignments of one person by duty, in time order, the roles in the grid's order.
+
+    Needs the relations ``with_duty`` loads.
+    """
+    found: dict[tuple[DutyKind, int], list[Assignment]] = {}
+    for assignment in assignments:
+        found.setdefault(duty_of(assignment).key, []).append(assignment)
+    held = [
+        HeldDuty(
+            duty_of(group[0]),
+            tuple(sorted(group, key=lambda a: (a.role.order, a.role.name, a.slot_index))),
+        )
+        for group in found.values()
+    ]
+    return sorted(held, key=lambda item: (item.duty.start, item.duty.place_name, item.duty.key))
+
+
 def get_duty(kind: str, pk: int, *, talks: QuerySet[Talk], shifts: QuerySet[Shift]) -> Duty | None:
     """Return the duty of *kind* with *pk* from the given querysets, or None."""
     if kind == "talk":

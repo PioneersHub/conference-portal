@@ -90,7 +90,7 @@ class TestOnSiteCheckInBoard:
         assert "Desk 1" in html
         assert "Ended Talk" not in html
         assert "Later Talk" not in html
-        assert resp.context["total_slots"] == 2  # noqa: PLR2004
+        assert resp.context["people_count"] == 1
         assert resp.context["waiting_count"] == 1
         assert resp.context["open_count"] == 1
         assert resp.context["checked_in_count"] == 0
