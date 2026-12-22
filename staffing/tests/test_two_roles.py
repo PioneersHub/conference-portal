@@ -225,6 +225,30 @@ class TestCheckIn:
         assert checked == len(both)
         assert not Assignment.objects.filter(checked_in_at__isnull=False).exists()
 
+    def test_a_click_on_the_old_name_does_not_check_in_the_new_holder(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        moderator: CustomUser,
+        other_moderator: CustomUser,
+        both: Roles,
+    ) -> None:
+        """The board refreshes every 30 seconds, so a swap can come before the click."""
+        spot = both[0]
+        client.force_login(admin_user)
+        page = client.get(reverse("staffing_checkin")).content.decode()
+        assert f'name="holder" value="{moderator.pk}"' in page
+        Assignment.objects.filter(pk=spot.pk).update(user=other_moderator)
+        url = reverse("staffing_checkin_toggle", args=[spot.pk])
+
+        client.post(url, {"checked": "1", "holder": str(moderator.pk)})
+        spot.refresh_from_db()
+        assert spot.checked_in_at is None
+
+        client.post(url, {"checked": "1", "holder": str(other_moderator.pk)})
+        spot.refresh_from_db()
+        assert spot.checked_in_at is not None
+
     def test_a_role_added_after_the_check_in_waits(
         self,
         client: Client,

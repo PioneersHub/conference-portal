@@ -103,6 +103,7 @@
                             hx-disable="find button[type='submit']">
                         {% csrf_token %}
                         <input type="hidden" name="minutes" value="{{ window_minutes }}" />
+                        <input type="hidden" name="holder" value="{{ person.assignment.user_id }}" />
                         <input type="hidden"
                                name="checked"
                                value="{% if person.checked_in_at %}0{% else %}1{% endif %}" />

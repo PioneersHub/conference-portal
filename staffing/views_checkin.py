@@ -195,6 +195,9 @@ def toggle_checkin_view(request: HttpRequest, assignment_id: int) -> HttpRespons
     organizers checking in the same person, a double click, or a click on a board that has not
     refreshed yet would otherwise undo each other. It counts for every role the person has in the
     duty.
+
+    ``holder`` is the person the organizer saw. After a swap the spot is someone else's, and a click
+    on the old name must not check them in: the board comes back with the new name instead.
     """
     user = staffing_admin(request)
     assignment = get_object_or_404(with_duty(Assignment.objects.all()), pk=assignment_id)
@@ -204,10 +207,13 @@ def toggle_checkin_view(request: HttpRequest, assignment_id: int) -> HttpRespons
     wanted = request.POST.get("checked")
     if wanted not in {"0", "1"}:
         return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+    seen = request.POST.get("holder", "")
 
     with transaction.atomic():
         services.lock_staffing(duty.event_id)
         holder = Assignment.objects.filter(pk=assignment.pk).values("user_id")
+        if seen.isdecimal():
+            holder = holder.filter(user_id=int(seen))
         mine = Assignment.objects.filter(user_id__in=holder, **duty.filter())  # type: ignore[misc]
         # Only the roles not yet in the wanted state: the others keep who checked them in, and when.
         if wanted == "1":
