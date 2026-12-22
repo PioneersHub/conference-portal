@@ -12,7 +12,7 @@
           hx-disable="this"
           title="{% if question.user_voted %}{{ remove_vote_label }}{% else %}{{ add_vote_label }}{% endif %}"
           aria-label="{% if question.user_voted %}{{ remove_vote_label }}{% else %}{{ add_vote_label }}{% endif %}">
-    {% svg 'arrow-up' "h-4 w-4" %}
+    <span aria-hidden="true">{% svg 'arrow-up' "h-4 w-4" %}</span>
   </button>
   <span class="font-bold mt-1">{{ question.vote_count }}</span>
 </div>
