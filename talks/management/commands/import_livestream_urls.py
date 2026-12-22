@@ -1,6 +1,7 @@
 """Management command for filling the live streams from Google Sheets."""
 
 import io
+from datetime import datetime
 from typing import Any
 
 import httpx2
@@ -13,7 +14,6 @@ from django.db import transaction
 
 from events.models import Event
 from talks.models import Room, Streaming
-from talks.validators import validate_video_link
 
 
 logger = structlog.get_logger(__name__)
@@ -23,6 +23,32 @@ COL_START_TIME = "Start Time"
 COL_END_TIME = "End Time"
 COL_EMBED_LINK = "Embed Link"
 COL_VIMEO_RESTREAM = "Vimeo / Restream"
+
+# Accepted spellings of a time that was typed as text. Listed one by one, because a parser that
+# guesses reads 03.04. as March 4th. A date with slashes is ambiguous and is left out on purpose.
+TEXT_TIME_FORMATS = (
+    "%Y-%m-%d %H:%M",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%dT%H:%M",
+    "%Y-%m-%dT%H:%M:%S",
+    "%d.%m.%Y %H:%M",
+    "%d.%m.%Y %H:%M:%S",
+)
+
+
+def parse_time(value: Any) -> datetime | None:
+    """Return the naive local time in a sheet cell, or None when it is empty or not readable."""
+    if pd.isna(value):
+        return None
+    if isinstance(value, datetime):  # pandas' Timestamp is one too
+        return value
+    text = str(value).strip()
+    for time_format in TEXT_TIME_FORMATS:
+        try:
+            return datetime.strptime(text, time_format)  # noqa: DTZ007  # localized by the caller
+        except ValueError:
+            continue
+    return None
 
 
 class Command(BaseCommand):
@@ -83,8 +109,8 @@ class Command(BaseCommand):
         """
         Keep only Vimeo rows with an embed link, a named room, and a usable start/end time.
 
-        Parsing uses ``errors="coerce"`` so a blank or malformed time cell becomes ``NaT`` rather
-        than aborting the whole (atomic) import on one bad spreadsheet row, and the DST arguments
+        A blank or malformed time cell becomes ``NaT`` (see ``parse_time``) rather than aborting the
+        whole (atomic) import on one bad spreadsheet row, and the DST arguments
         keep a wall-clock time in the spring-forward gap / fall-back hour from raising. Rows that
         end up with a missing start or end are then dropped: ``Streaming`` has NOT NULL datetime
         columns and a ``CHECK(start < end)`` constraint, so a ``NaT`` would raise IntegrityError.
@@ -100,7 +126,7 @@ class Command(BaseCommand):
         s_df = s_df[[COL_ROOM, COL_START_TIME, COL_END_TIME, COL_EMBED_LINK]]
 
         for col in (COL_START_TIME, COL_END_TIME):
-            s_df[col] = pd.to_datetime(s_df[col], errors="coerce").dt.tz_localize(
+            s_df[col] = pd.to_datetime(s_df[col].map(parse_time)).dt.tz_localize(
                 "Europe/Berlin",
                 nonexistent="shift_forward",
                 ambiguous="NaT",
@@ -191,7 +217,7 @@ class Command(BaseCommand):
     def _build_streams(
         self, s_df: pd.DataFrame, event: Event | None
     ) -> tuple[list[Streaming], int]:
-        """Return the unsaved streams for the rows whose room exists, and how many rows missed."""
+        """Return the unsaved streams for the usable rows, and how many rows were skipped."""
         streams_to_create: list[Streaming] = []
         skipped_count = 0
 
@@ -205,28 +231,37 @@ class Command(BaseCommand):
                 )
                 skipped_count += 1
                 continue
-            video_link = str(row[COL_EMBED_LINK]).strip()
-            try:
-                validate_video_link(video_link)
-            except ValidationError as exc:
+            stream = Streaming(
+                room=room,
+                start_time=row[COL_START_TIME],
+                end_time=row[COL_END_TIME],
+                video_link=str(row[COL_EMBED_LINK]).strip(),
+            )
+            if problem := self._row_problem(stream):
                 self.stdout.write(
-                    self.style.WARNING(
-                        f"Invalid livestream URL '{video_link}' for room '{room.name}': "
-                        f"{' '.join(exc.messages)}. Skipping this row.",
-                    ),
+                    self.style.WARNING(f"Room '{room.name}': {problem}. Skipping this row."),
                 )
                 skipped_count += 1
                 continue
-            streams_to_create.append(
-                Streaming(
-                    room=room,
-                    start_time=row[COL_START_TIME],
-                    end_time=row[COL_END_TIME],
-                    video_link=video_link,
-                ),
-            )
+            streams_to_create.append(stream)
 
         return streams_to_create, skipped_count
+
+    @staticmethod
+    def _row_problem(stream: Streaming) -> str:
+        """
+        Return why *stream* cannot be stored, or "" when it can.
+
+        The database refuses a wrong time order and a link that is too long as well, but there one
+        bad row stops the whole import.
+        """
+        if stream.end_time <= stream.start_time:
+            return f"the end time {stream.end_time} is not after the start {stream.start_time}"
+        try:
+            stream.clean_fields(exclude={"room", "start_time", "end_time"})
+        except ValidationError as exc:
+            return f"Invalid livestream URL '{stream.video_link}': {' '.join(exc.messages)}"
+        return ""
 
     def _report_dry_run(self, s_df: pd.DataFrame, event: Event | None = None) -> None:
         """

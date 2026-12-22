@@ -50,6 +50,19 @@ def sample_dataframe() -> pd.DataFrame:
     )
 
 
+def _import_sheet(*flags: str) -> str:
+    """Run the command on the mocked sheet and return its output."""
+    stdout = StringIO()
+    call_command(
+        "import_livestream_urls",
+        "--livestreams-sheet-id=test-id",
+        "--livestreams-worksheet-name=Sheet1",
+        *flags,
+        stdout=stdout,
+    )
+    return stdout.getvalue()
+
+
 # ---------------------------------------------------------------------------
 # get_room
 # ---------------------------------------------------------------------------
@@ -267,18 +280,57 @@ class TestHandleCommand:
             end_time=sample_dataframe["End Time"].iloc[0],
             video_link="https://old.link",
         )
-        assert Streaming.objects.count() == 1
-
         mock_fetch.return_value = sample_dataframe
-        stdout = StringIO()
-        call_command(
-            "import_livestream_urls",
-            "--livestreams-sheet-id=test-id",
-            "--livestreams-worksheet-name=Sheet1",
-            stdout=stdout,
-        )
-        output = stdout.getvalue()
-        assert "Deleted" in output
+
+        _import_sheet()
+
+        assert set(Streaming.objects.values_list("video_link", flat=True)) == {
+            "https://youtube.com/live1",
+            "https://youtube.com/live2",
+        }
+
+    @patch.object(Command, "fetch_spreadsheet_data")
+    def test_event_slug_limits_rooms_and_deletes(
+        self, mock_fetch: MagicMock, sample_dataframe: pd.DataFrame
+    ) -> None:
+        """Only the given event's streamings are replaced, on that event's room of the name."""
+        target = Event.objects.create(slug="target", name="Target", year=2025)
+        other = Event.objects.create(slug="other", name="Other", year=2024)
+        for event in (other, target):
+            baker.make(
+                Streaming,
+                room=Room.objects.create(name="Titanium", event=event),
+                start_time=sample_dataframe["Start Time"].iloc[0],
+                end_time=sample_dataframe["End Time"].iloc[0],
+                video_link="https://old.link",
+            )
+        mock_fetch.return_value = sample_dataframe
+
+        _import_sheet("--event-slug=target")
+
+        assert set(Streaming.objects.values_list("room__event__slug", "video_link")) == {
+            ("other", "https://old.link"),
+            ("target", "https://youtube.com/live1"),
+        }
+
+    @patch.object(Command, "fetch_spreadsheet_data")
+    def test_one_unusable_row_does_not_stop_the_import(
+        self, mock_fetch: MagicMock, sample_dataframe: pd.DataFrame
+    ) -> None:
+        """A row the database would refuse is skipped and named; the others are imported."""
+        for name in ("Titanium", "Helium", "Nonexistent"):
+            baker.make(Room, name=name)
+        sample_dataframe.loc[1, "End Time"] = sample_dataframe["Start Time"].iloc[1]
+        sample_dataframe.loc[2, "Embed Link"] = "https://vimeo.com/" + "1" * 200
+        mock_fetch.return_value = sample_dataframe
+
+        output = _import_sheet()
+
+        assert Streaming.objects.get().room.name == "Titanium"
+        assert "Room 'Helium': the end time" in output
+        assert "Room 'Nonexistent': Invalid livestream URL" in output
+        assert "at most 200 characters" in output
+        assert "skipped: 2" in output
 
     @patch.object(Command, "fetch_spreadsheet_data")
     def test_empty_sheet_keeps_existing_streams(
