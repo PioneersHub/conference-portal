@@ -10,9 +10,12 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from staffing import services
+from staffing import preferences, services
 from staffing.duties import Duty
-from staffing.models import Assignment
+from staffing.models import Assignment, Level, VolunteerCalendarToken
+from staffing.tests._helpers import rate
+from staffing.views_ical import sign_calendar_token
+from talks.models import Talk
 
 
 if TYPE_CHECKING:
@@ -24,7 +27,6 @@ if TYPE_CHECKING:
     from staffing.models import StaffRole
     from staffing.tests._helpers import TalkFactory
     from staffing.tests.conftest import Declare
-    from talks.models import Talk
     from users.models import CustomUser
 
 
@@ -157,3 +159,43 @@ def test_the_page_costs_the_same_for_more_duties(
 
     with django_assert_num_queries(len(before)):
         client.get(reverse("staffing_mine"))
+
+
+def test_a_hidden_talk_is_nowhere_to_be_seen(
+    client: Client,
+    moderator: CustomUser,
+    make_talk: TalkFactory,
+    chair_role: StaffRole,
+    put: Callable[..., Assignment],
+) -> None:
+    """
+    Volunteers cannot open it, and the emails call it gone.
+
+    The other asks close the gap.
+    """
+    duty = make_talk("Hidden duty", offset=TOMORROW)
+    watched = make_talk("Hidden to watch", offset=TOMORROW + 60)
+    asked = make_talk("Hidden ask", offset=TOMORROW + 120)
+    rated = make_talk("Hidden rated", offset=TOMORROW + 180)
+    wanted = make_talk("Wanted", offset=TOMORROW + 240)
+    put(moderator, duty)
+    services.watch(moderator, Duty(watched))
+    services.ask(moderator, Duty(asked), chair_role)
+    services.ask(moderator, Duty(wanted), chair_role)
+    profile = preferences.get_or_create_profile(moderator, duty.event)
+    rate(profile, Duty(rated), Level.FAVORITE)
+    Talk.objects.filter(title__startswith="Hidden").update(hide=True)
+    client.force_login(moderator)
+
+    page = client.get(reverse("staffing_mine"))
+    availability = client.get(reverse("staffing_availability"))
+    client.post(reverse("staffing_calendar_rotate"))
+    token = VolunteerCalendarToken.objects.get(user=moderator)
+    signed = sign_calendar_token(token)
+    feed = client.get(reverse("staffing_calendar_feed", kwargs={"signed_token": signed}))
+
+    (day,) = page.context["my_ask_days"]
+    assert [(item.duty.title, item.number) for item in day.asks] == [("Wanted", 1)]
+    for answer in (page, availability, feed):
+        assert answer.status_code == HTTPStatus.OK
+        assert "Hidden" not in answer.content.decode()

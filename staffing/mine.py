@@ -69,9 +69,14 @@ def _events_of(user: CustomUser, event_id: int | None) -> QuerySet[Event]:
 
 
 def my_duties(user: CustomUser, event_id: int | None) -> list[MyDuty]:
-    """Return the viewer's duties that have not ended, in time order."""
+    """
+    Return the viewer's duties that have not ended, in time order.
+
+    Without hidden talks. The emails leave those out as well, and nothing on the page would work for
+    a talk the viewer cannot open.
+    """
     now = timezone.now()
-    held = held_duties(services.assignments_of(user, event_id))
+    held = held_duties(services.assignments_of(user, event_id).exclude(talk__hide=True))
     upcoming = [item for item in held if item.duty.end > now]
     offers = swaps.open_swap_by_assignment([a.pk for item in upcoming for a in item.assignments])
     return [MyDuty(item, offers) for item in upcoming]
@@ -122,13 +127,8 @@ def my_asks(
     """
     events = _events_of(user, event_id)
     by_profile: dict[int, list[Ask]] = defaultdict(list)
-    for ask in Ask.objects.filter(profile__user=user, profile__event__in=events).select_related(
-        "profile__event",
-        "role",
-        "talk__room",
-        "talk__event",
-        "shift__station__event",
-    ):
+    asked = preferences.listed_asks().filter(profile__user=user, profile__event__in=events)
+    for ask in asked.select_related("profile__event"):
         by_profile[ask.profile_id].append(ask)
     now = timezone.now()
     free = preferences.ranges_of(by_profile)
@@ -163,6 +163,7 @@ def my_audience(user: CustomUser, event_id: int | None) -> list[tuple[Wish, Duty
         profile__user=user,
         profile__event__in=events,
         kind=Wish.Kind.ATTEND,
+        talk__hide=False,
     ).select_related("talk__room", "talk__event")
     now = timezone.now()
     plans = [(wish, duty_of(wish)) for wish in found]  # type: ignore[arg-type]

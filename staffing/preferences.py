@@ -44,6 +44,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from datetime import date
 
+    from django.db.models import QuerySet
+
     from events.models import Event
     from users.models import CustomUser
 
@@ -290,10 +292,10 @@ def rated_duties(profile: VolunteerProfile) -> list[tuple[Wish, Duty]]:
     The cards on the grid used to have a menu for that. The levels still count in every plan, so the
     volunteer has to be able to see them and take them back.
     """
-    wishes = Wish.objects.filter(profile=profile, level__isnull=False).select_related(
-        "talk__room",
-        "talk__event",
-        "shift__station__event",
+    wishes = (
+        Wish.objects.filter(profile=profile, level__isnull=False)
+        .exclude(talk__hide=True)
+        .select_related("talk__room", "talk__event", "shift__station__event")
     )
     rated = [(wish, duty_of(wish)) for wish in wishes]  # type: ignore[arg-type]
     now = timezone.now()
@@ -379,14 +381,19 @@ def competing_choice(day_asks: list[Ask], index: int) -> int:
     return 1 + sum(1 for place in overlapping_places(day_asks, index) if place <= index)
 
 
-def _profile_asks(profile: VolunteerProfile) -> list[Ask]:
-    """Return all the volunteer's asks, with what ``duty_of`` and the role names need."""
-    return list(Ask.objects.filter(profile=profile).select_related(*_ASK_DUTY))
+def listed_asks() -> QuerySet[Ask]:
+    """
+    Return the asks that count and have a number, with what ``duty_of`` and the role names need.
+
+    Not those for a hidden talk: volunteers cannot see it and no plan fills it. Such an ask keeps
+    its row and its rank, and is back in its place once the talk is shown again.
+    """
+    return Ask.objects.exclude(talk__hide=True).select_related(*_ASK_DUTY)
 
 
 def _renumber(profile: VolunteerProfile) -> list[list[Ask]]:
     """Give the asks of each day the ranks 1, 2, 3 in their order, and return the days."""
-    days = ask_days(_profile_asks(profile))
+    days = ask_days(listed_asks().filter(profile=profile))
     for day_asks in days:
         for rank, ask in enumerate(day_asks, start=1):
             if ask.rank != rank:
@@ -484,7 +491,7 @@ def choices_of(profile_ids: Iterable[int]) -> AskChoices:
     on. Both are counted from the times as they are now.
     """
     by_profile: dict[int, list[Ask]] = defaultdict(list)
-    for ask in Ask.objects.filter(profile_id__in=list(profile_ids)).select_related(*_ASK_DUTY):
+    for ask in listed_asks().filter(profile_id__in=list(profile_ids)):
         by_profile[ask.profile_id].append(ask)
     found: AskChoices = defaultdict(list)
     for profile_id, asks in by_profile.items():

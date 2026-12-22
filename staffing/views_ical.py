@@ -85,7 +85,9 @@ def calendar_feed_view(request: HttpRequest, signed_token: str) -> HttpResponse:
     if user is None:
         raise Http404
 
-    assignments = services.assignments_of(user).prefetch_related("talk__speakers")
+    # Without hidden talks, like the "My duties" page and the emails.
+    visible = services.assignments_of(user).exclude(talk__hide=True)
+    assignments = visible.prefetch_related("talk__speakers")
 
     host = request.get_host().split(":", 1)[0] or "conference-portal"
     cal = new_calendar("Volunteer Duties")
