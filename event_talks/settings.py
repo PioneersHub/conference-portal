@@ -205,7 +205,8 @@ ASGI_APPLICATION = "event_talks.asgi.application"
 # APPS
 # --------------------------------------------------------------------------------------------------
 DJANGO_APPS = [
-    "django.contrib.admin",
+    # Django's admin, opened to talk editors too.
+    "event_talks.admin_site.PortalAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",

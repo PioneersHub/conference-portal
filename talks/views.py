@@ -47,6 +47,7 @@ from .models import (
     can_answer_officially,
     prefetch_streamings,
     unlock_video_access,
+    user_can_edit_talk,
     user_can_rate,
 )
 from .models_qa import Answer, Question
@@ -136,6 +137,7 @@ class TalkDetailView(DetailView[Talk]):
         context["show_rating_summary"] = show_summary
 
         context["user_can_moderate"] = is_moderator(self.request.user, talk.event)
+        context["can_edit_talk"] = user_can_edit_talk(self.request.user, talk)
         # Only the event's volunteers see who staffs the talk. That is narrower than moderating
         # its Q&A: staff status without membership of the event is not enough.
         can_see_staff = is_volunteer_for(cast("CustomUser", self.request.user), talk.event)

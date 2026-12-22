@@ -529,6 +529,13 @@
             {% svg 'paper-airplane' "h-4 w-4" %}
             <span data-share-label>{% trans "Share" %}</span>
           </button>
+          {% if can_edit_talk %}
+            <a href="{% url 'admin:talks_talk_change' talk.pk %}"
+               class="btn-secondary inline-flex items-center justify-center gap-2 min-h-12 px-4 rounded-lg">
+              {% svg 'pencil-square' "h-4 w-4" %}
+              {% trans "Edit talk" %}
+            </a>
+          {% endif %}
         </div>
         <details class="mt-6 rounded-lg border border-gray-200 dark:border-gray-700 p-4">
           <summary class="cursor-pointer font-medium text-sm text-heading select-none">

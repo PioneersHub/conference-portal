@@ -7,6 +7,7 @@ Q&A admins live in ``talks.admin_qa``, and rating/saved admins in ``talks.admin_
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
 from django.db.models import Avg, Count, Exists, OuterRef
 from django.utils import timezone
 from django.utils.html import format_html
@@ -21,7 +22,7 @@ from .utils import pretalx_code_q
 if TYPE_CHECKING:
     from django.contrib.admin.views.main import ChangeList
     from django.db.models import QuerySet
-    from django.http import HttpRequest
+    from django.http import HttpRequest, HttpResponse
     from django_stubs_ext import StrOrPromise
 
 
@@ -353,9 +354,10 @@ class TalkAdmin(admin.ModelAdmin[Talk]):
         "num_saves",
     )
     list_filter = (
-        "event",
+        # Only what the listed talks use: a talk editor does not learn of other events here.
+        ("event", admin.RelatedOnlyFieldListFilter),
         "presentation_type",
-        "room",
+        ("room", admin.RelatedOnlyFieldListFilter),
         "track",
         "hide",
         "start_time",
@@ -438,6 +440,97 @@ class TalkAdmin(admin.ModelAdmin[Talk]):
         "display_active_streaming",
     )
 
+    @staticmethod
+    def _edited_event_ids(request: HttpRequest) -> frozenset[int]:
+        """Return the events whose talks the user edits by being a talk editor there."""
+        user = request.user
+        return getattr(user, "edited_event_ids", frozenset()) if user.is_active else frozenset()
+
+    def _is_talk_editor(self, request: HttpRequest) -> bool:
+        """
+        Return whether the user is here only as a talk editor, without Django's permission.
+
+        Asks the parent class, because the method of this one says yes to talk editors as well.
+        """
+        return not super().has_view_permission(request)
+
+    def has_view_permission(self, request: HttpRequest, obj: Talk | None = None) -> bool:
+        """Let talk editors see the talks of their events."""
+        return super().has_view_permission(request, obj) or self._edits(request, obj)
+
+    def has_change_permission(self, request: HttpRequest, obj: Talk | None = None) -> bool:
+        """
+        Let talk editors change the talks of their events.
+
+        Adding and deleting stay closed.
+        """
+        return super().has_change_permission(request, obj) or self._edits(request, obj)
+
+    def has_module_permission(self, request: HttpRequest) -> bool:
+        """Show the talks on the admin's front page to talk editors."""
+        return super().has_module_permission(request) or bool(self._edited_event_ids(request))
+
+    def _edits(self, request: HttpRequest, talk: Talk | None) -> bool:
+        """Return whether the user is a talk editor of the talk's event, or of any without one."""
+        event_ids = self._edited_event_ids(request)
+        return bool(event_ids) if talk is None else talk.event_id in event_ids
+
+    def _changes_as_editor(self, request: HttpRequest) -> bool:
+        """
+        Return whether the user may change talks only as a talk editor.
+
+        Differs from ``_is_talk_editor`` for someone who may see all talks by Django's permission,
+        but change only those of the events they edit.
+        """
+        return not super().has_change_permission(request)
+
+    def get_list_display(self, request: HttpRequest) -> Any:
+        """Leave the ratings out for talk editors: those are for the moderators."""
+        if not self._is_talk_editor(request):
+            return self.list_display
+        return [name for name in self.list_display if name not in ("avg_rating", "num_ratings")]
+
+    def get_list_filter(self, request: HttpRequest) -> Any:
+        """Leave out the filter on rating comments for talk editors as well."""
+        if not self._is_talk_editor(request):
+            return self.list_filter
+        return [item for item in self.list_filter if item is not TalkHasRatingCommentsFilter]
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Talk | None = None) -> Any:
+        """
+        Keep talk editors from reaching into other events.
+
+        They cannot move a talk there. Nor can they give it another Pretalx code: short links find a
+        talk by its code across events, so a borrowed code would take over the link.
+        """
+        fields = super().get_readonly_fields(request, obj)
+        if not self._changes_as_editor(request):
+            return fields
+        return [*fields, "event", "pretalx_link"]
+
+    def history_view(
+        self, request: HttpRequest, object_id: str, extra_context: dict[str, Any] | None = None
+    ) -> HttpResponse:
+        """Close the history to talk editors: it names people by their email address."""
+        if self._is_talk_editor(request):
+            raise PermissionDenied
+        return super().history_view(request, object_id, extra_context)
+
+    def render_change_form(
+        self, request: HttpRequest, context: dict[str, Any], *args: Any, **kwargs: Any
+    ) -> HttpResponse:
+        """Tell the page whether to link to the history."""
+        context["show_history"] = not self._is_talk_editor(request)
+        return super().render_change_form(request, context, *args, **kwargs)
+
+    def formfield_for_manytomany(self, db_field: Any, request: HttpRequest, **kwargs: Any) -> Any:
+        """Offer talk editors the speakers of their own events only."""
+        if db_field.name == "speakers" and self._changes_as_editor(request):
+            kwargs["queryset"] = Speaker.objects.filter(
+                talks__event__in=self._edited_event_ids(request)
+            ).distinct()
+        return super().formfield_for_manytomany(db_field, request, **kwargs)
+
     def get_changelist(self, request: HttpRequest, **kwargs: Any) -> type[ChangeList]:  # noqa: ARG002
         """Use the changelist that batch-loads streamings for the "Has Video" column."""
         return _talk_changelist_class()
@@ -457,19 +550,23 @@ class TalkAdmin(admin.ModelAdmin[Talk]):
         super().save_model(request, obj, form, change)
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Talk]:
-        """Prefetch related speakers and room to optimize database queries."""
+        """Prefetch related speakers and room, and keep talk editors to their own events."""
+        talks = super().get_queryset(request)
+        if self._is_talk_editor(request):
+            talks = talks.filter(event__in=self._edited_event_ids(request))
+        else:
+            # Not for talk editors, who do not see ratings. Django accepts a filter on an annotation
+            # in the address, so they could work out a talk's average from which talks remain.
+            talks = talks.annotate(
+                _average_rating=Avg("ratings__score"),
+                _rating_count=Count("ratings", distinct=True),
+            )
         return (
-            super()
-            .get_queryset(request)
-            .prefetch_related("speakers")
+            talks.prefetch_related("speakers")
             # "event" is shown in list_display and is a non-null FK, so without it the
             # changelist runs one extra query per row to render Event.__str__.
             .select_related("room", "event")
-            .annotate(
-                _average_rating=Avg("ratings__score"),
-                _rating_count=Count("ratings", distinct=True),
-                _saved_count=Count("saved_by", distinct=True),
-            )
+            .annotate(_saved_count=Count("saved_by", distinct=True))
         )
 
     def get_search_results(
