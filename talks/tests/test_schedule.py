@@ -582,14 +582,20 @@ class TestScheduleView:
         client: pytest.fixture,  # type: ignore[type-arg,valid-type]
         user: CustomUser,
         rooms: list[Room],
+        event: Event,
     ) -> None:
-        """Rendering a day with many talks must not fan out to per-row queries."""
+        """
+        Rendering a day with many talks must not fan out to per-row queries.
+
+        The talks belong to the user's event, or the page would be empty and prove nothing.
+        """
         now = timezone.now().replace(hour=10, minute=0, second=0, microsecond=0)
         # Two rooms x five talks each = 10 schedule items, plenty to expose an N+1.
         for room in rooms:
             for i in range(5):
                 baker.make(
                     Talk,
+                    event=event,
                     room=room,
                     start_time=now + timedelta(minutes=30 * i),
                     duration=timedelta(minutes=30),
@@ -600,6 +606,7 @@ class TestScheduleView:
         with assert_no_n_plus_one():
             response = client.get(reverse("schedule"))
         assert response.status_code == HTTPStatus.OK
+        assert len(response.context["schedule_items"]) == 10  # noqa: PLR2004
 
     def test_event_param_cannot_bypass_user_event_scope(
         self,

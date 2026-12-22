@@ -504,12 +504,25 @@ class TestTalkListView:
         assert "presentation_types" in context
 
     def test_search_in_scopes(self, client: Client, user: CustomUser, event: Event) -> None:
-        """Test the search_in parameter for scoped search."""
-        baker.make(Talk, event=event, title="Find Me Talk")
+        """Each scope finds the term only in its own field; without a scope it is found in all."""
+        baker.make(Talk, event=event, title="Needle in the title")
+        baker.make(Talk, event=event, title="Described", description="needle")
+        baker.make(Talk, event=event, title="Summarized", abstract="needle")
+        by_author = baker.make(Talk, event=event, title="Presented")
+        by_author.speakers.add(baker.make(Speaker, name="Ann Needle"))
+        baker.make(Talk, event=event, title="Unrelated")
         client.force_login(user)
-        url = reverse("talk_list") + "?q=Find&search_in=title"
-        response = client.get(url)
-        assert response.status_code == HTTPStatus.OK
+
+        def found(*scopes: str) -> set[str]:
+            query = {"q": "needle", "search_in": list(scopes)}
+            return {talk.title for talk in client.get(reverse("talk_list"), query).context["talks"]}
+
+        assert found("title") == {"Needle in the title"}
+        assert found("description") == {"Described", "Summarized"}
+        assert found("author") == {"Presented"}
+        assert found("title", "author") == {"Needle in the title", "Presented"}
+        everything = {"Needle in the title", "Described", "Summarized", "Presented"}
+        assert found("all") == found() == everything
 
     def test_search_in_author_scope(self, client: Client, user: CustomUser, event: Event) -> None:
         """Scope search to the author field when search_in=author is specified."""
