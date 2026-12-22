@@ -1,16 +1,25 @@
 """
 Tests for the sign-in form against bots.
 
-The Turnstile check in front of the form keeps them out.
+Two things keep them out: the Turnstile check in front of the form, and that a typed address leaves
+no account behind until its code comes back.
 """
 
+import re
+from http import HTTPStatus
+from smtplib import SMTPRecipientsRefused
 from typing import TYPE_CHECKING, Any
 
 import pytest
+import structlog
+from allauth.account.models import EmailAddress
 from django.core.cache import cache
+from django.db import IntegrityError
 from django.urls import reverse
 
 from events.models import Event
+from users.login_code import account_for_proven_email
+from users.models import CustomUser
 
 
 if TYPE_CHECKING:
@@ -46,6 +55,178 @@ def _turnstile_on(settings: Settings) -> None:
 def _request_code(client: Client, email: str = EMAIL, **extra: str) -> Any:
     """Submit the sign-in form."""
     return client.post(reverse("account_login"), {"email": email, "event": "open", **extra})
+
+
+def _confirm(client: Client, code: str) -> Any:
+    """Submit the code page."""
+    return client.post(reverse("account_confirm_login_code"), {"code": code})
+
+
+def _code(mail: EmailMessage) -> str:
+    """Return the code in the mail."""
+    match = re.search(r"code is: ([A-Z0-9-]+)", str(mail.body))
+    assert match, mail.body
+    return match.group(1)
+
+
+class TestNoAccountBeforeTheCode:
+    """An account exists only once somebody proved the address."""
+
+    def test_asking_for_a_code_creates_nothing(
+        self, client: Client, mailoutbox: list[EmailMessage]
+    ) -> None:
+        """The mail goes out and the code page opens, but there is no account."""
+        response = _request_code(client)
+
+        assert response["Location"] == reverse("account_confirm_login_code")
+        assert client.get(response["Location"]).status_code == HTTPStatus.OK
+        assert [mail.to for mail in mailoutbox] == [[EMAIL]]
+        assert not CustomUser.objects.exists()
+
+    def test_the_code_creates_the_account_and_signs_in(
+        self, client: Client, mailoutbox: list[EmailMessage]
+    ) -> None:
+        """The new account has a verified address and the event the person picked."""
+        _request_code(client)
+        _confirm(client, _code(mailoutbox[0]))
+
+        user = CustomUser.objects.get(email=EMAIL)
+        assert client.session["_auth_user_id"] == str(user.pk)
+        assert user.emailaddress_set.get().verified
+        assert user.emailaddress_set.get().primary
+        assert [event.slug for event in user.events.all()] == ["open"]
+
+    def test_wrong_codes_create_nothing(
+        self, client: Client, mailoutbox: list[EmailMessage]
+    ) -> None:
+        """Guessing ends the attempt, and the right code is worth nothing after that."""
+        _request_code(client)
+        for _attempt in range(3):
+            _confirm(client, "WRONG")
+        _confirm(client, _code(mailoutbox[0]))
+
+        assert not CustomUser.objects.exists()
+        assert "_auth_user_id" not in client.session
+
+    def test_a_late_code_creates_nothing(
+        self, client: Client, mailoutbox: list[EmailMessage], settings: Settings
+    ) -> None:
+        """A code past its lifetime is refused."""
+        _request_code(client)
+        settings.ACCOUNT_LOGIN_BY_CODE_TIMEOUT = -1
+        _confirm(client, _code(mailoutbox[0]))
+
+        assert not CustomUser.objects.exists()
+
+    def test_an_account_made_in_the_meantime_is_used(
+        self, client: Client, mailoutbox: list[EmailMessage]
+    ) -> None:
+        """A Discord login or a second tab may have made the account first."""
+        _request_code(client)
+        user = CustomUser.objects.create_user(email=EMAIL)
+        _confirm(client, _code(mailoutbox[0]))
+
+        assert client.session["_auth_user_id"] == str(user.pk)
+        assert CustomUser.objects.count() == 1
+
+    def test_an_account_deactivated_in_the_meantime_stays_out(
+        self, client: Client, mailoutbox: list[EmailMessage]
+    ) -> None:
+        """The proven address does not get around a ban."""
+        _request_code(client)
+        CustomUser.objects.create_user(email=EMAIL, is_active=False)
+        response = _confirm(client, _code(mailoutbox[0]))
+
+        assert response["Location"] == f"{reverse('account_login')}?error=inactive"
+        assert "_auth_user_id" not in client.session
+
+    def test_an_account_without_a_code_confirmed_can_still_sign_in(
+        self, client: Client, mailoutbox: list[EmailMessage]
+    ) -> None:
+        """Accounts from before this change that never signed in keep working."""
+        user = CustomUser.objects.create_user(email=EMAIL, email_verified=False)
+        _request_code(client)
+        _confirm(client, _code(mailoutbox[0]))
+
+        assert client.session["_auth_user_id"] == str(user.pk)
+        assert user.emailaddress_set.get().verified
+
+    def test_an_account_the_form_missed_gets_its_code(
+        self,
+        client: Client,
+        mailoutbox: list[EmailMessage],
+        mocker: MockerFixture,
+    ) -> None:
+        """
+        The page must not say that a code was sent when none was.
+
+        The form looks the account up before the ticket check, so it misses one that a second tab
+        creates during that check.
+        """
+        user = CustomUser.objects.create_user(email="old@example.com")
+
+        def _meanwhile(*_args: object) -> bool:
+            EmailAddress.objects.create(user=user, email=EMAIL, verified=True)
+            return True
+
+        mocker.patch("users.adapters.AccountAdapter.is_email_authorized", _meanwhile)
+
+        _request_code(client)
+        _confirm(client, _code(mailoutbox[0]))
+
+        assert client.session["_auth_user_id"] == str(user.pk)
+        assert CustomUser.objects.count() == 1
+
+    def test_losing_the_race_against_a_second_tab(self, mocker: MockerFixture) -> None:
+        """The account that the other tab just created is the answer, not an error."""
+        user = CustomUser.objects.create_user(email=EMAIL)
+        mocker.patch.object(CustomUser.objects, "for_login_email", side_effect=[None, user])
+
+        assert account_for_proven_email(EMAIL) == user
+
+    def test_a_database_error_without_an_account_is_not_hidden(self, mocker: MockerFixture) -> None:
+        """Only a lost race is forgiven."""
+        mocker.patch.object(CustomUser.objects, "create_user", side_effect=IntegrityError)
+
+        with pytest.raises(IntegrityError):
+            account_for_proven_email(EMAIL)
+
+    def test_a_lookalike_address_is_not_the_same_account(self, mocker: MockerFixture) -> None:
+        """PostgreSQL finds gmail.com for a domain with a dotless i, which someone else can own."""
+        user = CustomUser.objects.create_user(email="victim@gmail.com")
+        # SQLite does not fold these letters, so hand out the row that PostgreSQL would find.
+        found = mocker.patch("users.models.EmailAddress.objects.filter")
+        found.return_value.select_related.return_value = list(user.emailaddress_set.all())
+
+        assert (
+            CustomUser.objects.for_login_email("victim@gma\N{LATIN SMALL LETTER DOTLESS I}l.com")
+            is None
+        )
+
+    @pytest.mark.parametrize(
+        "error",
+        [SMTPRecipientsRefused({EMAIL: (550, b"no")}), UnicodeEncodeError("ascii", "", 0, 1, "")],
+    )
+    @pytest.mark.parametrize("known", [True, False])
+    def test_a_mail_that_cannot_be_sent_is_a_form_error(
+        self,
+        client: Client,
+        mocker: MockerFixture,
+        known: bool,  # noqa: FBT001
+        error: Exception,
+    ) -> None:
+        """A mail server that refuses gives a message, not an error page, and logs no address."""
+        if known:
+            CustomUser.objects.create_user(email=EMAIL)
+        mocker.patch("django.core.mail.EmailMessage.send", side_effect=error)
+
+        with structlog.testing.capture_logs() as logs:
+            response = _request_code(client)
+
+        assert response.status_code == HTTPStatus.OK
+        assert "We could not send the login code" in response.content.decode()
+        assert EMAIL not in str(logs)
+        assert not any(entry.get("exc_info") for entry in logs)
 
 
 class TestTurnstileOff:

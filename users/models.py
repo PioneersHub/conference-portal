@@ -73,12 +73,14 @@ class CustomUserManager(BaseUserManager["CustomUser"]):
         email = email.strip().lower()
         if user := self.filter(email=email).first():
             return user
-        address = (
-            EmailAddress.objects.filter(email__iexact=email, verified=True)
-            .select_related("user")
-            .first()
-        )
-        return cast("CustomUser", address.user) if address else None
+        # Compared again in Python, because PostgreSQL also folds letters that only look alike. To
+        # it, "gmail.com" with a dotless i is the real one, but somebody else can own that domain.
+        for address in EmailAddress.objects.filter(
+            email__iexact=email, verified=True
+        ).select_related("user"):
+            if address.email.lower() == email:
+                return cast("CustomUser", address.user)
+        return None
 
     def create_user(
         self,

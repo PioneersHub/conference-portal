@@ -5,19 +5,21 @@ Connection-management views (social connections wrapper and the "add ticket emai
 only users) live in ``users.views_connections``.
 """
 
+from smtplib import SMTPException
 from typing import TYPE_CHECKING, Any, cast
 
 import structlog
 from allauth.account.adapter import get_adapter
-from allauth.account.internal import flows
-from allauth.account.views import RequestLoginCodeView
+from allauth.account.internal.flows.login_by_code import LoginCodeVerificationProcess
+from allauth.account.views import ConfirmLoginCodeView, RequestLoginCodeView
 from allauth.socialaccount.models import SocialAccount
+from anymail.exceptions import AnymailError
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, logout
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError, IntegrityError, transaction
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
@@ -28,7 +30,7 @@ from events.models import Event
 from events.session import set_selected_event_slug
 from talks.views_ical import signed_saved_feed_url
 from users.adapters_social import DISCORD_PROVIDER
-from users.models import InvalidEmailError
+from users.login_code import account_for_proven_email, send_code_to_new_address
 from users.pending_access import remember_login_access
 from users.validators import validate_display_name
 from utils import turnstile
@@ -39,9 +41,10 @@ from .forms import DeleteAccountForm, ProfileForm
 
 
 if TYPE_CHECKING:
-    from allauth.account.forms import LoginForm
+    from allauth.account.forms import ConfirmLoginCodeForm
 
     from .adapters import AccountAdapter
+    from .forms import SignInForm
     from .models import CustomUser
 
 
@@ -64,9 +67,7 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
 
         ``form_valid`` calls the external ticket-validation API before any database write. Under
         ``ATOMIC_REQUESTS=True``, Django would otherwise keep a transaction and database connection
-        open for the entire HTTP call, including retries. The database writes that follow (new user
-        creation and login-code initiation) each run inside their own ``transaction.atomic()``
-        block.
+        open for the entire HTTP call, including retries.
         """
         return transaction.non_atomic_requests(super().as_view(**initkwargs))
 
@@ -84,31 +85,31 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
 
         return event
 
-    def _create_new_user(self, email: str, email_hash: str) -> HttpResponse:
-        """
-        Create a new user and initiate the login-code flow.
-
-        The account starts with an unverified email and no event access: anyone can type any
-        address here. allauth marks the email verified when the code is confirmed, and the event
-        access waits in the session for that moment too (see ``users.pending_access``).
-        """
+    def _send_code(self, form: SignInForm, email: str) -> HttpResponse:
+        """Mail the login code: through allauth for an account, through ours for a new address."""
+        # ``for_login_email`` also finds an account by an older verified address, which is the
+        # account allauth sends the code to.
         UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
-        logger.info("Creating new user account", email=email_hash)
-        user = UserModel.objects.create_user(email=email, is_active=True, email_verified=False)
-        logger.info("Successfully created user account", email=email_hash)
-        flows.login_by_code.LoginCodeVerificationProcess.initiate(
-            request=self.request,
-            user=user,
-            email=email,
-        )
+        account = UserModel.objects.for_login_email(email)
+        if account is not None:
+            # The form looked the account up before the ticket check, so it missed one that a second
+            # tab or a Discord login created since. allauth would then say that it sent a code, and
+            # send none.
+            if form._user is None:  # noqa: SLF001
+                form._user = account  # noqa: SLF001
+            # Explicit transaction: the view opts out of ATOMIC_REQUESTS.
+            with transaction.atomic():
+                return super().form_valid(form)  # type: ignore[return-value]
+        send_code_to_new_address(self.request, email)
         success_url = self.get_success_url() or "/"  # type: ignore[no-untyped-call]
         return HttpResponseRedirect(success_url)
 
-    def form_valid(self, form: LoginForm) -> HttpResponse:
+    def form_valid(self, form: SignInForm) -> HttpResponse:
         """
         Check if the email is authorized before proceeding.
 
-        If authorized but user doesn't exist, create the user.
+        An address without an account gets a code as well. The account is created only when that
+        code comes back (see ``users.login_code``), so a typed address alone leaves nothing behind.
         """
         email = form.cleaned_data["email"].lower()
 
@@ -140,50 +141,21 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
             form.add_error("email", _("This email is not authorized for access."))
             return self.form_invalid(form)  # type: ignore[return-value]
 
-        pending = adapter.pending_access()
-
-        # If the email is authorized, create user if needed. ``for_login_email`` also finds an
-        # account by an older verified address, which is the account allauth sends the code to.
-        UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
-        existing_user = UserModel.objects.for_login_email(email)
-        if existing_user is None:
-            try:
-                # Explicit transaction: the view opts out of ATOMIC_REQUESTS so the ticket-API call
-                # above does not hold a connection open, while user creation stays atomic.
-                with transaction.atomic():
-                    response = self._create_new_user(email, email_hash)
-            except (IntegrityError, ValidationError, InvalidEmailError) as exc:
-                # The class only: PostgreSQL quotes the address in the text of the error.
-                logger.warning(
-                    "Failed to create user", email=email_hash, error_type=type(exc).__name__
-                )
-                form.add_error(
-                    "email",
-                    _("Unable to create account. Please ensure your email is valid."),
-                )
-                return self.form_invalid(form)  # type: ignore[return-value]
-            except DatabaseError:  # pragma: no cover
-                logger.exception("Database error creating user", email=email_hash)
-                form.add_error(
-                    "email",
-                    _("System error while creating account. Please try again later."),
-                )
-                return self.form_invalid(form)  # type: ignore[return-value]
-            except Exception:  # pragma: no cover
-                logger.exception("Unexpected error creating user", email=email_hash)
-                form.add_error("email", _("Error creating user. Please try again later."))
-                return self.form_invalid(form)  # type: ignore[return-value]
-            # Granted when the login completes, not now: only stash once the code was initiated.
-            remember_login_access(self.request, email, pending)
-            return response
+        try:
+            response = self._send_code(form, email)
+        except (AnymailError, SMTPException, OSError, UnicodeError) as exc:
+            # The class only: the text of these errors, and so the traceback, quotes the address.
+            # UnicodeError is an address with a domain that mail servers cannot be given.
+            logger.error(  # noqa: TRY400
+                "Could not send the login code", email=email_hash, error_type=type(exc).__name__
+            )
+            form.add_error("email", _("We could not send the login code. Please try again later."))
+            return self.form_invalid(form)  # type: ignore[return-value]
 
         # Granted when the login completes, not now: so far the email is only typed, not proven.
-        remember_login_access(self.request, email, pending)
-
-        # Proceed with standard login code process inside an explicit transaction.
-        logger.info("Form is valid", email=email_hash)
-        with transaction.atomic():
-            return super().form_valid(form)  # type: ignore[return-value]
+        remember_login_access(self.request, email, adapter.pending_access())
+        logger.info("Login code sent", email=email_hash)
+        return response
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         """
@@ -200,6 +172,20 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
         context["default_event_slug"] = getattr(settings, "DEFAULT_EVENT", "")
         context["turnstile_site_key"] = turnstile.active_site_key()
         return context
+
+
+@login_not_required  # type: ignore[type-var]
+class CustomConfirmLoginCodeView(ConfirmLoginCodeView):  # type: ignore[misc]
+    """The page that takes the login code; it creates the account when the address has none yet."""
+
+    def _verify_form_valid(self, form: ConfirmLoginCodeForm) -> HttpResponse:
+        """Give the login its user first, as allauth can only finish a login that has one."""
+        # No user means a new address: allauth ends a login whose user was deleted since, and never
+        # mails a code for one without a user itself.
+        if self.stage.login.user is None:
+            self.stage.login.user = account_for_proven_email(self._process.state["email"])
+            self._process = LoginCodeVerificationProcess(stage=self.stage)
+        return super()._verify_form_valid(form)  # type: ignore[no-any-return]
 
 
 @login_not_required

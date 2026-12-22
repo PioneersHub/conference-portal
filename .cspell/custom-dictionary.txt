@@ -96,6 +96,7 @@ distroless
 djlint
 docformatter
 docstrings
+dotless
 dropdb
 dtend
 dtstamp
@@ -259,6 +260,7 @@ pytestmark
 pyupgrade
 queryset
 querysets
+reauthentication
 redef
 referer
 refetched

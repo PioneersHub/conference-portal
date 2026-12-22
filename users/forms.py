@@ -6,7 +6,7 @@ have password fields, as they authenticate via email codes only. Admins can logi
 password, so they have password fields.
 """
 
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, cast
 
 from allauth.account.adapter import get_adapter as get_account_adapter
 from allauth.account.forms import RequestLoginCodeForm
@@ -33,6 +33,10 @@ if TYPE_CHECKING:
     from .adapters import AccountAdapter
 
 
+# What the account's own email field can hold.
+MAX_EMAIL_LENGTH: Final = 254
+
+
 class SignInForm(RequestLoginCodeForm):  # type: ignore[misc]
     """
     The form that asks for a login code, with a Turnstile check when that is configured.
@@ -54,6 +58,12 @@ class SignInForm(RequestLoginCodeForm):  # type: ignore[misc]
         email: str = self.cleaned_data["email"]
         if self.has_error(turnstile.RESPONSE_FIELD_NAME):
             return email
+        # Django's form field takes longer addresses than an account can hold. Say so now, and not
+        # after the person has typed the code.
+        if len(email) > MAX_EMAIL_LENGTH:
+            raise forms.ValidationError(
+                _("Unable to create account. Please ensure your email is valid."),
+            )
         return str(super().clean_email())
 
 

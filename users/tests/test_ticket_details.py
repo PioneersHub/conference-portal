@@ -100,19 +100,16 @@ def _log_in_new(client: Any, event: Event) -> CustomUser:
     """
     Log in through the real forms, which creates the account, and return it.
 
-    Requesting the code must leave the account bare: anyone can type any address. The details land
-    only once the code from the email is entered.
+    Requesting the code must create nothing: anyone can type any address. The account and the
+    details arrive only once the code from the email is entered.
     """
     client.post(reverse("account_request_login_code"), {"email": EMAIL, "event": event.slug})
-    user = CustomUser.objects.get(email=EMAIL)
-    assert not user.events.exists()
-    assert user.display_name == ""
-    assert not user.emailaddress_set.filter(verified=True).exists()
+    assert not CustomUser.objects.filter(email=EMAIL).exists()
 
     code = re.search(r"login code is: (\S+)", str(mail.outbox[-1].body))
     assert code, mail.outbox[-1].body
     client.post(reverse("account_confirm_login_code"), {"code": code.group(1)})
-    user.refresh_from_db()
+    user = CustomUser.objects.get(email=EMAIL)
     assert user.emailaddress_set.filter(email=EMAIL, verified=True).exists()
     return user
 

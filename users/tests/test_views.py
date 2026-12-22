@@ -4,12 +4,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 import pytest
-import structlog
 from allauth.account.models import EmailAddress
-from django.contrib.auth.models import AnonymousUser
-from django.contrib.messages.middleware import MessageMiddleware
-from django.contrib.sessions.middleware import SessionMiddleware
-from django.db import IntegrityError
 from django.http import HttpResponse, HttpResponseRedirect
 from django.test import RequestFactory, override_settings
 from django.urls import reverse
@@ -117,8 +112,7 @@ def test_form_valid_authorized_new_user(
     """
     Test form_valid with an authorized email for a new user.
 
-    Verifies that when an authorized email for a non-existing user is submitted, a new user is
-    created and the view proceeds with the login code process.
+    Verifies that an authorized email without an account gets a code, and still no account.
     """
     # Make sure the user is not in the database
     assert not user_model.objects.filter(email=login_form_data["email"].lower()).exists()
@@ -139,10 +133,7 @@ def test_form_valid_authorized_new_user(
     # Patch get_adapter to return our mock adapter
     mocker.patch("users.views.get_adapter", return_value=mock_adapter)
 
-    # Mock the parent class's form_valid method
-    mock_initiate = mocker.patch(
-        "users.views.flows.login_by_code.LoginCodeVerificationProcess.initiate",
-    )
+    mock_send = mocker.patch("users.views.send_code_to_new_address")
     mocker.patch.object(view, "get_success_url", return_value="/success/")
 
     # Call our view's form_valid method
@@ -151,11 +142,11 @@ def test_form_valid_authorized_new_user(
     # Check that the adapter's is_email_authorized was called
     mock_adapter.is_email_authorized.assert_called_once_with(login_form_data["email"].lower())
 
-    # Check that a new user was created
-    assert user_model.objects.filter(email=login_form_data["email"].lower()).exists()
+    # Nobody proved the address yet, so there is no account
+    assert not user_model.objects.filter(email=login_form_data["email"].lower()).exists()
 
-    # Assert the flow was initiated and a redirect returned
-    mock_initiate.assert_called_once()
+    # Assert the code was sent and a redirect returned
+    mock_send.assert_called_once_with(request, login_form_data["email"].lower())
     assert isinstance(response, HttpResponseRedirect)
     assert response.status_code == HTTPStatus.FOUND
     assert response["Location"] == "/success/"
@@ -209,113 +200,6 @@ def test_form_valid_unauthorized_email(
 
 
 @pytest.mark.django_db
-def test_form_valid_user_creation_error(
-    request_factory: RequestFactory,
-    login_form_data: dict[str, str],
-    view: CustomRequestLoginCodeView,
-    mocker: MockerFixture,
-    allauth_settings: None,
-) -> None:
-    """
-    Test form_valid when user creation fails.
-
-    Verifies that when an authorized email is submitted but user creation fails, the view adds an
-    error to the form and calls form_invalid.
-    """
-    # Create form with valid data
-    form = mocker.MagicMock()
-    form.is_valid.return_value = True
-    form.cleaned_data = {"email": login_form_data["email"].lower()}
-    form.add_error = mocker.MagicMock()
-
-    # Mock the request with all necessary attributes
-    request = request_factory.post(reverse("account_login"))
-
-    # Add session using middleware
-    middleware = SessionMiddleware(lambda _: HttpResponse())
-    middleware.process_request(request)
-    request.session.save()
-
-    # Add message middleware
-    message_middleware = MessageMiddleware(lambda _: HttpResponse())
-    message_middleware.process_request(request)
-
-    request.user = AnonymousUser()
-    view.request = request
-
-    # Mock the adapter
-    mock_adapter = mocker.MagicMock()
-    mock_adapter.is_email_authorized.return_value = True
-    mocker.patch("users.views.get_adapter", return_value=mock_adapter)
-
-    # Make sure the user doesn't exist but creation fails
-    mock_user_model = mocker.MagicMock()
-    mock_user_model.objects.for_login_email.return_value = None
-    mock_user_model.objects.create_user.side_effect = Exception("User creation failed")
-
-    # Patch at the exact point it's used in the view
-    mocker.patch("users.views.get_user_model", return_value=mock_user_model)
-
-    # Mock form_invalid
-    mock_form_invalid = mocker.patch.object(view, "form_invalid")
-
-    # Call the method being tested
-    view.form_valid(form)
-
-    # Verify error was added to the form
-    form.add_error.assert_called_once()
-    args = form.add_error.call_args[0]
-    assert args[0] == "email"  # First arg should be field name
-    assert "Error creating user" in args[1]  # Second arg is error message
-
-    # Verify form_invalid was called with the form
-    mock_form_invalid.assert_called_once_with(form)
-
-
-@pytest.mark.django_db
-def test_form_valid_user_creation_integrity_error(
-    request_factory: RequestFactory,
-    login_form_data: dict[str, str],
-    view: CustomRequestLoginCodeView,
-    mocker: MockerFixture,
-    allauth_settings: None,
-) -> None:
-    """Test form_valid when user creation raises IntegrityError (duplicate email)."""
-    form = mocker.MagicMock()
-    form.is_valid.return_value = True
-    form.cleaned_data = {"email": login_form_data["email"].lower()}
-    form.add_error = mocker.MagicMock()
-
-    request = request_factory.post(reverse("account_login"))
-    middleware = SessionMiddleware(lambda _: HttpResponse())
-    middleware.process_request(request)
-    request.session.save()
-    message_middleware = MessageMiddleware(lambda _: HttpResponse())
-    message_middleware.process_request(request)
-    request.user = AnonymousUser()
-    view.request = request
-
-    mock_adapter = mocker.MagicMock()
-    mock_adapter.is_email_authorized.return_value = True
-    mocker.patch("users.views.get_adapter", return_value=mock_adapter)
-
-    mock_user_model = mocker.MagicMock()
-    mock_user_model.objects.for_login_email.return_value = None
-    mock_user_model.objects.create_user.side_effect = IntegrityError("Duplicate email")
-
-    mocker.patch("users.views.get_user_model", return_value=mock_user_model)
-    mock_form_invalid = mocker.patch.object(view, "form_invalid")
-
-    view.form_valid(form)
-
-    form.add_error.assert_called_once()
-    args = form.add_error.call_args[0]
-    assert args[0] == "email"
-    assert "Unable to create account" in args[1]
-    mock_form_invalid.assert_called_once_with(form)
-
-
-@pytest.mark.django_db
 def test_get_context_data_includes_timeout(
     client: Client,
 ) -> None:
@@ -349,14 +233,14 @@ def test_form_valid_secondary_verified_email_logs_into_that_account(
     mock_adapter = mocker.MagicMock()
     mock_adapter.is_email_authorized.return_value = True
     mocker.patch("users.views.get_adapter", return_value=mock_adapter)
-    create = mocker.patch.object(view, "_create_new_user")
+    send = mocker.patch("users.views.send_code_to_new_address")
     mocker.patch(
         "users.views.RequestLoginCodeView.form_valid", return_value=HttpResponse(b"success")
     )
 
     response = view.form_valid(form)
 
-    create.assert_not_called()
+    send.assert_not_called()
     assert response.content == b"success"
     assert user_model.objects.count() == 1
 
@@ -384,23 +268,19 @@ class TestForLoginEmail:
 
 
 @pytest.mark.django_db
-def test_an_address_too_long_for_an_account_is_a_form_error(client: Client) -> None:
-    """The form allows 320 characters and the account 254, which used to be logged as a crash."""
+def test_an_address_too_long_for_an_account_is_a_form_error(
+    client: Client, mailoutbox: list[EmailMessage]
+) -> None:
+    """Django's form field allows 320 characters and the account 254, so say so before the mail."""
     Event.objects.create(
         name="Open", slug="open", is_active=True, visibility=Event.Visibility.PUBLIC
     )
     host = ".".join(["a" * 60] * 4) + ".example.com"
 
-    with structlog.testing.capture_logs() as logs:
-        response = client.post(
-            reverse("account_login"), {"email": f"someone@{host}", "event": "open"}
-        )
+    response = client.post(reverse("account_login"), {"email": f"someone@{host}", "event": "open"})
 
     assert "Unable to create account" in response.content.decode()
-    assert [entry["log_level"] for entry in logs if "user" in entry["event"].lower()][-1] == (
-        "warning"
-    )
-    assert host not in str(logs)
+    assert not mailoutbox
 
 
 @pytest.mark.django_db

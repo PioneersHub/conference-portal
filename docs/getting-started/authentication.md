@@ -39,11 +39,11 @@ sequenceDiagram
         App->>API: Validate email for event
         API-->>App: valid / not valid
     end
-    App->>App: Create user if new, keep event access in session
+    App->>App: Keep event access in session
     App->>Mail: Send one-time login code
     User->>Mail: Read the code
     User->>App: Submit code
-    App->>App: Verify email, link to event
+    App->>App: Create user if new, verify email, link to event
     App-->>User: Logged in
 ```
 
@@ -60,13 +60,15 @@ decide whether an email address can request a code in this order:
 3. Public event: if the selected event visibility is `PUBLIC`, any valid email passes without
     calling an API.
 4. Validation API: the app calls the event's `validation_api_url` (or
-    `EMAIL_VALIDATION_API_URL_FALLBACK`). If valid, the app creates the account if needed and
-    emails the code.
+    `EMAIL_VALIDATION_API_URL_FALLBACK`). If valid, the app emails the code.
 
 Deactivated accounts (`is_active = False`) fail before any API call or event check. If no validation
 API is configured on a non-public event, non-privileged emails are refused.
 
-Submitting the email form does not grant event access right away. The app stores the pending event
+Submitting the email form creates no account and grants no event access. An address without an
+account gets a code too, and the app creates the account when that code comes back
+([`users/login_code.py`](https://github.com/PioneersHub/conference-portal/blob/main/users/login_code.py)).
+So a bot that types in addresses leaves nothing in the database. The app stores the pending event
 link, ticket id, display name, and staff flags in the user session. When the user submits the
 emailed code, the app verifies the email address and applies those pending details. Pending data
 expires with the login code after `ACCOUNT_LOGIN_BY_CODE_TIMEOUT`.

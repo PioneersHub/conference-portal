@@ -80,11 +80,8 @@ class TestFormValidEventSelection:
         mock_adapter.is_email_authorized.return_value = True
         mocker.patch("users.views.get_adapter", return_value=mock_adapter)
 
-        mocker.patch.object(
-            view.__class__.__bases__[0],
-            "form_valid",
-            return_value=HttpResponse("success"),
-        )
+        mocker.patch("users.views.send_code_to_new_address")
+        mocker.patch.object(view, "get_success_url", return_value="/success/")
 
         view.form_valid(form)
 
@@ -115,11 +112,8 @@ class TestFormValidEventSelection:
         mock_adapter.is_email_authorized.return_value = True
         mocker.patch("users.views.get_adapter", return_value=mock_adapter)
 
-        mocker.patch.object(
-            view.__class__.__bases__[0],
-            "form_valid",
-            return_value=HttpResponse("success"),
-        )
+        mocker.patch("users.views.send_code_to_new_address")
+        mocker.patch.object(view, "get_success_url", return_value="/success/")
 
         view.form_valid(form)
         mock_adapter.set_selected_event.assert_called_once_with(None)
@@ -150,15 +144,13 @@ class TestFormValidEventSelection:
         mocker.patch("users.views.get_adapter", return_value=mock_adapter)
 
         # Mock the login code flow so we don't actually send emails
-        mocker.patch("users.views.flows.login_by_code.LoginCodeVerificationProcess.initiate")
+        mocker.patch("users.views.send_code_to_new_address")
         mocker.patch.object(view, "get_success_url", return_value="/success/")
 
         result = view.form_valid(form)
 
-        # Created, but neither linked nor verified: the email is only typed so far.
-        user = user_model.objects.get(email="newuser@example.com")
-        assert not user.events.exists()
-        assert not user.emailaddress_set.filter(verified=True).exists()
+        # Not even an account yet: the email is only typed so far.
+        assert not user_model.objects.filter(email="newuser@example.com").exists()
         remembered.assert_called_once_with(
             request, "newuser@example.com", mock_adapter.pending_access.return_value
         )
@@ -217,7 +209,7 @@ class TestFormValidEventSelection:
         mocker.patch("users.views.get_adapter", return_value=mock_adapter)
 
         mocker.patch(
-            "users.views.flows.login_by_code.LoginCodeVerificationProcess.initiate",
+            "users.views.send_code_to_new_address",
         )
 
         client.post(
@@ -292,7 +284,7 @@ class TestLoginValidationOutsideTransaction:
 
         mocker.patch("users.adapters._post_validation_request", side_effect=fake_post)
         mocker.patch("users.adapters._get_oauth_token", return_value=None)
-        mocker.patch("users.views.flows.login_by_code.LoginCodeVerificationProcess.initiate")
+        mocker.patch("users.views.send_code_to_new_address")
 
         response = client.post(
             reverse("account_login"),
