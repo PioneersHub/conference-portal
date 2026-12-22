@@ -138,6 +138,7 @@ getbuffer
 getcolors
 getdata
 geteuid
+getfixturevalue
 getpixel
 ggpht
 ghaction

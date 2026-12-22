@@ -44,6 +44,12 @@ def _allocation_runs_inline(settings: Settings) -> None:
     }
 
 
+@pytest.fixture(autouse=True)
+def _before_the_talks(request: pytest.FixtureRequest) -> None:
+    """Start every staffing test before the talks that ``make_talk`` puts at 10:00."""
+    request.getfixturevalue("early_in_the_day")
+
+
 # Talks and rooms are event-scoped and access is gated on event membership, so every fixture shares
 # one active event and the volunteers join it.
 @pytest.fixture

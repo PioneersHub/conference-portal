@@ -344,6 +344,7 @@ class TestUpcomingTalks:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("early_in_the_day")
 class TestChairGrid:
     """The staffing grid shows and accepts only the events the user is staff for."""
 

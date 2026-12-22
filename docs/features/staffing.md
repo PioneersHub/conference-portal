@@ -87,6 +87,9 @@ Open Who is where (`/staffing/`) to see every talk and shift of a day with the p
 path `/talks/chairs/` redirects here. On phones, the page shows a single-column agenda by default,
 with a toggle for the full room-and-station grid.
 
+Today's grid leaves out what is over. Select Show what is over to see it. Any other day you pick is
+shown whole.
+
 On each talk or shift card, you can take two actions:
 
 1. Select Ask for this on an open role to request that spot. The app adds the ask to the end of your

@@ -47,6 +47,21 @@
         {% endcomment %}
         <div id="staffing-grid-table">
           {% include "staffing/partials/outcome.html" %}
+          {% if finished %}
+            <p class="mb-3 text-sm text-muted">
+              {% if not has_grid %}
+                {% trans "Everything today is over." %}
+              {% endif %}
+              <a href="{{ finished.url }}"
+                 class="inline-flex items-center min-h-11 md:min-h-0 text-brand-blue hover:underline">
+                {% if finished.shown %}
+                  {% trans "Hide what is over" %}
+                {% else %}
+                  {% blocktranslate with count=finished.count %}Show what is over ({{ count }}){% endblocktranslate %}
+                {% endif %}
+              </a>
+            </p>
+          {% endif %}
           {% if has_grid %}
             {% comment %}
             Two renderings of the same day, as on the schedule. Below md the day is one column of time
@@ -185,7 +200,7 @@
                 {% endfor %}
               </div>
             </div>
-          {% else %}
+          {% elif not finished %}
             <div class="bg-surface p-6 rounded text-center text-subtle">
               {% if selected_date %}
                 {% blocktrans with the_date=selected_date|date:"l, F j, Y" %}No sessions scheduled for {{ the_date }}.{% endblocktrans %}

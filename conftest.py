@@ -5,8 +5,9 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
+import time_machine
 from django.core.cache import cache
-from django.utils import translation
+from django.utils import timezone, translation
 from hypothesis import settings as hypothesis_settings
 
 
@@ -87,3 +88,16 @@ def _no_site_url(settings: Settings) -> None:
     It changes every link in an email, so the tests of those links would depend on that file.
     """
     settings.SITE_URL = ""
+
+
+@pytest.fixture
+def early_in_the_day() -> Generator[None]:
+    """
+    Set the clock to 08:00 today.
+
+    The staffing grid hides what is over, so a test with a talk later today would otherwise depend
+    on the hour the suite runs at.
+    """
+    early = timezone.now().replace(hour=8, minute=0, second=0, microsecond=0)
+    with time_machine.travel(early):
+        yield

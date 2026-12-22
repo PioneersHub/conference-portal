@@ -12,13 +12,13 @@ put people into slots.
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.db.models.functions import TruncDate
-from django.http import Http404
+from django.http import Http404, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -27,7 +27,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from events.session import ALL_EVENTS, event_param, resolve_default_event
 from talks.grid_utils import build_grid_slices, build_time_labels, grid_line_name
-from talks.utils import parse_iso_date, wants_htmx_fragment
+from talks.utils import htmx_details, parse_iso_date, wants_htmx_fragment
 from utils.params import parse_id
 
 from . import notices, preferences, services, views_ical
@@ -168,6 +168,50 @@ def resolve_selected_date(request: HttpRequest, available_dates: list[date]) -> 
     if today in available_dates:
         return today
     return available_dates[0] if available_dates else None
+
+
+def _page_query(request: HttpRequest) -> QueryDict:
+    """
+    Return the query of the grid page the visitor is on, as a copy that can be changed.
+
+    A change made over HTMX goes to another address, but HTMX says which page it came from.
+    """
+    details = htmx_details(request)
+    page = details.current_url_abs_path if details else None
+    if page is None or "past" in request.GET:
+        return request.GET.copy()
+    return QueryDict(urlsplit(page).query, mutable=True)
+
+
+@dataclass(frozen=True)
+class _Finished:
+    """The duties of today that are over: how many, whether they show, and the link to switch."""
+
+    count: int
+    shown: bool
+    url: str
+
+
+def _split_finished(
+    duties: list[Duty],
+    selected_date: date,
+    query: QueryDict,
+) -> tuple[list[Duty], _Finished | None]:
+    """
+    Return the duties the grid shows, and what to say about today's finished ones, if there are any.
+
+    In the afternoon of a conference day the page began with a whole morning nobody can change any
+    more. Another day is one the visitor chose, so it is always shown whole.
+    """
+    now = timezone.now()
+    coming = [duty for duty in duties if duty.end > now]
+    count = len(duties) - len(coming)
+    if not count or selected_date != timezone.localdate():
+        return duties, None
+    shown = query.get("past") == "1"
+    query["past"] = "0" if shown else "1"
+    query["date"] = selected_date.isoformat()
+    return duties if shown else coming, _Finished(count, shown, f"?{query.urlencode()}")
 
 
 def assign_block_ids(talks: list[Talk]) -> None:
@@ -358,18 +402,22 @@ def _build_grid(
     selected_date: date,
     user: CustomUser,
     event_id: int | None,
-) -> tuple[list[Column], list[GridItem], str, list[dict[str, str]]]:
-    """
-    Build the grid data using the same CSS Grid layout as the schedule view.
-
-    Returns ``(columns, grid_items, grid_template_rows, time_labels)``.
-    """
+    query: QueryDict,
+) -> dict[str, Any]:
+    """Build the context of one day, using the same CSS Grid layout as the schedule view."""
     talks = day_talks(user, event_id, selected_date)
     shifts = day_shifts(user, event_id, selected_date)
-    columns = columns_of(talks, shifts)
-    column_of = {column.key: idx + 2 for idx, column in enumerate(columns)}
     assign_block_ids(talks)
-    duties = sort_duties([*(Duty(t) for t in talks), *(Duty(s) for s in shifts)])
+    duties, finished = _split_finished(
+        sort_duties([*(Duty(t) for t in talks), *(Duty(s) for s in shifts)]),
+        selected_date,
+        query,
+    )
+    columns = columns_of(
+        [duty.talk for duty in duties if duty.talk],
+        [duty.shift for duty in duties if duty.shift],
+    )
+    column_of = {column.key: idx + 2 for idx, column in enumerate(columns)}
     spans = [_Span(d.start, d.end - d.start) for d in duties]
     sorted_bounds, grid_template_rows = build_grid_slices(spans)  # type: ignore[arg-type]
     staffing = services.staffing_for(duties)
@@ -394,37 +442,34 @@ def _build_grid(
         )
         item.grid_area = grid_area(duty, column_of)
         items.append(item)
-    return columns, items, grid_template_rows, build_time_labels(sorted_bounds)
+    return {
+        "columns": columns,
+        "grid_items": items,
+        "grid_template_rows": grid_template_rows,
+        "time_labels": build_time_labels(sorted_bounds),
+        "has_grid": bool(items),
+        "finished": finished,
+    }
 
 
 def _grid_context(
-    user: CustomUser,
+    request: HttpRequest,
     selected_event_id: int | None,
     selected_date: date | None,
     outcome: Outcome | None = None,
 ) -> dict[str, Any]:
     """Build the template context shared by the full grid page and the HTMX table fragment."""
+    user = cast("CustomUser", request.user)
     available_dates = grid_dates(user, selected_event_id)
-    columns: list[Column] = []
-    grid_items: list[GridItem] = []
-    grid_template_rows = ""
-    time_labels: list[dict[str, str]] = []
+    day: dict[str, Any] = {"columns": [], "grid_items": [], "has_grid": False}
     if selected_date:
-        columns, grid_items, grid_template_rows, time_labels = _build_grid(
-            selected_date,
-            user,
-            selected_event_id,
-        )
+        day = _build_grid(selected_date, user, selected_event_id, _page_query(request))
 
     return {
+        **day,
         "available_dates": available_dates,
         "selected_date": selected_date,
         "has_multiple_years": len({d.year for d in available_dates}) > 1,
-        "columns": columns,
-        "grid_items": grid_items,
-        "grid_template_rows": grid_template_rows,
-        "time_labels": time_labels,
-        "has_grid": bool(grid_items),
         "events": staffing_events(user),
         "selected_event": str(selected_event_id) if selected_event_id else ALL_EVENTS,
         "current_user_id": user.pk,
@@ -453,7 +498,7 @@ def staffing_grid_view(request: HttpRequest) -> HttpResponse:
     available_dates = grid_dates(user, selected_event_id)
     selected_date = resolve_selected_date(request, available_dates)
 
-    context = _grid_context(user, selected_event_id, selected_date)
+    context = _grid_context(request, selected_event_id, selected_date)
     context["schedule_layout"] = layout_choice(request)
     context["emails_changes"] = context["is_admin"] and any(
         notices.is_on(event) for event in context["events"] if selected_event_id in {None, event.pk}
@@ -581,7 +626,7 @@ def respond(request: HttpRequest, duty: Duty, outcome: Outcome) -> HttpResponse:
     selected_date = on_screen or timezone.localtime(duty.start).date()
     if wants_htmx_fragment(request):
         event_id = parse_id(selected_event)
-        context = _grid_context(user, event_id, selected_date, outcome)
+        context = _grid_context(request, event_id, selected_date, outcome)
         return render(request, GRID_TABLE_TEMPLATE, context)
 
     _flash(request, outcome)
