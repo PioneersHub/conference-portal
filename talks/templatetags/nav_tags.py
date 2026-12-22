@@ -8,15 +8,19 @@ pile of ``{% if %}`` branches in the template.
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from django import template
 from django.urls import reverse
 from django.utils.translation import gettext as _
 
+from staffing.access import staffing_home
+
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
+
+    from users.models import CustomUser
 
 
 register = template.Library()
@@ -99,7 +103,7 @@ def build_nav_items(request: HttpRequest, *, has_public_event: bool) -> list[Nav
         items.append(
             NavItem(
                 _("Staffing"),
-                reverse("staffing_grid"),
+                staffing_home(cast("CustomUser", request.user)),
                 "check-circle",
                 view_name.startswith("staffing_"),
             ),

@@ -64,18 +64,25 @@ range keeps its original meaning. An evening range can cross midnight up to `06:
 If you remove free time that covers an assigned duty, the app keeps the assignment and flags it for
 organizers. If you restore that free time, the flag clears.
 
-### Use the staffing grid
+### See your duties
 
-Open `/staffing/` from the header or from the Staffing tab in the mobile bottom bar. The old path
-`/talks/chairs/` redirects here. On phones, the page shows a single-column agenda by default, with a
-toggle for the full room-and-station grid.
+The Staffing link in the header, and the Staffing tab in the mobile bottom bar, open My duties
+(`/staffing/mine/`). For organizers they open the staffing grid. My duties shows:
 
-At the top of the page, My duties and asks shows four lists:
-
+- A request to enter your free times, as long as you gave none.
 - Open now: open spots that start soon and match your eligibility.
-- Your upcoming duties, each with a button to give up the spot or offer a swap.
+- Swap offers from other volunteers that you could take.
+- Your upcoming duties. If you have two roles in one talk, it is listed once with both. Each duty
+    has a button to give it up or to offer a swap, for all of your roles in it or only some.
 - Your numbered ask list for each day, with up and down arrows to change priority.
 - Talks that you marked to attend in the audience.
+- A private calendar link for your duties.
+
+### Use the staffing grid
+
+Open Who is where (`/staffing/`) to see every talk and shift of a day with the people in it. The old
+path `/talks/chairs/` redirects here. On phones, the page shows a single-column agenda by default,
+with a toggle for the full room-and-station grid.
 
 On each talk or shift card, you can take two actions:
 
@@ -88,7 +95,7 @@ On each talk or shift card, you can take two actions:
 Your daily ask order matters only when two asks overlap in time. Each ask shows which other asks it
 overlaps. If an ask has no overlap, the solver treats it as a first choice.
 
-An ask for a specific duty is valid even outside your declared free time. The grid shows a warning
+An ask for a specific duty is valid even outside your declared free time. The page shows a warning
 so you notice any accidental click. An ask or audience plan that overlaps an existing assignment is
 refused.
 
@@ -114,9 +121,9 @@ When you help at a room door, open the talk page to tap Open, Filling up, or Ful
 capacity. The request posts to `/staffing/rooms/<room-id>/capacity/` and shows a live badge on the
 schedule, talk list, talk detail, and kiosk displays. Stale flags revert to Open after 90 minutes.
 
-To sync your duties into a phone calendar app, create a signed feed link on `/staffing/`. The feed
+To sync your duties into a phone calendar app, create a signed feed link on My duties. The feed
 serves your assigned duties at `/staffing/calendar/<signed-token>.ics`. If a link leaks, reset or
-revoke it on the staffing grid to invalidate older URLs at once.
+revoke it on the same page to invalidate older URLs at once.
 
 ## Organizer guide
 

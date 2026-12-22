@@ -3,7 +3,7 @@
   One of the viewer's duties with all their roles in it. They can offer it for swap, which keeps
   them on duty until someone takes it, or give it up, which frees the spot at once and shows the
   organizers the reason. With several roles in the duty, each form asks which ones it is about, all
-  of them to begin with. Needs entry (a MyDuty), selected_event and selected_date.
+  of them to begin with. Needs entry (a MyDuty) and selected_event.
 {% endcomment %}
 {% with duty=entry.duty first=entry.assignments.0 %}
   <li class="border-l-4 pl-3 {% if entry.flagged %}border-red-400{% else %}border-blue-400{% endif %}">
@@ -27,8 +27,8 @@
         {% if entry.assignments|length > 1 %}<span class="text-muted">{{ assignment.role.name }}</span>{% endif %}
         <button type="button"
                 hx-post="{% url 'staffing_swap_cancel' offer.pk %}"
-                hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
-                hx-target="#staffing-grid-table"
+                hx-vals='{"event": "{{ selected_event }}", "page": "mine"}'
+                hx-target="#my-staffing"
                 hx-swap="outerHTML"
                 class="btn-neutral inline-flex items-center min-h-11 sm:min-h-8 text-sm sm:text-xs px-3 py-2 sm:px-2 sm:py-1">{% trans "Cancel swap offer" %}</button>
       </div>
@@ -42,7 +42,7 @@
                 class="mt-2 flex flex-wrap items-end gap-2">
             {% csrf_token %}
             <input type="hidden" name="event" value="{{ selected_event }}">
-            <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+            <input type="hidden" name="page" value="mine">
             {% include "staffing/partials/pick_roles.html" with spots=entry.not_offered %}
             <p class="basis-full text-subtle">
               {% trans "You stay on duty until another volunteer takes the spot." %}
@@ -66,7 +66,7 @@
             class="mt-2 flex flex-wrap items-end gap-2">
         {% csrf_token %}
         <input type="hidden" name="event" value="{{ selected_event }}">
-        <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+        <input type="hidden" name="page" value="mine">
         {% include "staffing/partials/pick_roles.html" with spots=entry.assignments %}
         <p class="basis-full text-subtle">
           {% trans "The spot becomes free right away, so another volunteer can take it. The organizers see your reason." %}

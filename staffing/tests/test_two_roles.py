@@ -74,7 +74,7 @@ class TestMyDuties:
         """The roles are in the grid's order, and both forms have a checkbox for each of them."""
         client.force_login(moderator)
 
-        response = client.get(reverse("staffing_grid"))
+        response = client.get(reverse("staffing_mine"))
 
         (entry,) = response.context["my_duties"]
         assert entry.held.role_names == ROLES
@@ -148,7 +148,7 @@ class TestMyDuties:
         assert set(SwapOffer.objects.values_list("assignment", "note")) == {
             (spot.pk, "Train") for spot in both
         }
-        (entry,) = client.get(reverse("staffing_grid")).context["my_duties"]
+        (entry,) = client.get(reverse("staffing_mine")).context["my_duties"]
         assert [assignment for assignment, _offer in entry.offered] == list(both)
         assert entry.not_offered == []
 

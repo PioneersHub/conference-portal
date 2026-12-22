@@ -401,6 +401,8 @@ class TestChairGrid:
         mean "every event".
         """
         settings.DEFAULT_EVENT = staffed_event.slug
+        # The filter shows only for someone with more than one event to choose from.
+        event_staff.staff_events.add(baker.make("events.Event", slug="second", name="Second"))
         client.force_login(event_staff)
 
         chosen = client.get(reverse("staffing_grid"), {"event": "all"})
@@ -446,7 +448,7 @@ class TestChairGrid:
         event_staff: CustomUser,
         staffed_talk: Talk,
     ) -> None:
-        """A duty on the staffed event shows in their own list above the grid."""
+        """A duty on the staffed event shows on their own page."""
         # Tomorrow, so it is still to come whatever time the suite runs at.
         staffed_talk.start_time += timedelta(days=1)
         staffed_talk.save()
@@ -455,7 +457,7 @@ class TestChairGrid:
         )
         client.force_login(event_staff)
 
-        response = client.get(reverse("staffing_grid"))
+        response = client.get(reverse("staffing_mine"))
 
         assert [item.duty.obj for item in response.context["my_duties"]] == [staffed_talk]
 
@@ -582,17 +584,28 @@ class TestAdminAssignment:
 class TestChairLinks:
     """The links to the staffing grid are offered to event staff too."""
 
-    def test_header_and_profile_link_to_the_grid(
+    def test_header_and_profile_link_to_their_duties(
         self,
         client: Client,
         event_staff: CustomUser,
     ) -> None:
-        """Event staff find the staffing grid in the header, the tab bar, and the profile page."""
+        """Event staff find their duties in the header, the tab bar, and on the profile page."""
         client.force_login(event_staff)
 
         response = client.get(reverse("user_profile"))
 
-        assert response.content.count(reverse("staffing_grid").encode()) == 3  # noqa: PLR2004
+        assert response.content.count(reverse("staffing_mine").encode()) == 3  # noqa: PLR2004
+
+    def test_administrator_is_sent_to_the_grid(self, client: Client, staffed_event: Event) -> None:
+        """They look after every spot, and have few duties of their own."""
+        client.force_login(
+            CustomUser.objects.create_superuser(email="boss@example.com", password="grid-2099!"),
+        )
+
+        content = client.get(reverse("user_profile")).content
+
+        assert content.count(f'href="{reverse("staffing_grid")}"'.encode()) == 3  # noqa: PLR2004
+        assert reverse("staffing_mine").encode() not in content
 
     def test_attendee_gets_no_link(self, client: Client) -> None:
         """A plain attendee is not shown a link that would only refuse them."""
@@ -600,7 +613,7 @@ class TestChairLinks:
 
         response = client.get(reverse("user_profile"))
 
-        assert reverse("staffing_grid").encode() not in response.content
+        assert reverse("staffing_mine").encode() not in response.content
 
 
 @pytest.mark.django_db

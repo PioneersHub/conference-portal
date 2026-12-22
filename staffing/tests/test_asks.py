@@ -3,8 +3,8 @@ Tests for what a volunteer says on the grid about one talk or shift.
 
 They ask for an open spot right where they see it, rank each duty on its card against the ones at
 the same time, or plan to sit in a talk's audience. One answer per duty, so a card never shows two
-that disagree. The list above the grid shows their asks and audience plans. Administrators see the
-asks on the cards and decide.
+that disagree. The My duties page lists their asks and audience plans. Administrators see the asks
+on the cards and decide.
 """
 
 from datetime import timedelta
@@ -53,11 +53,16 @@ def _take_back(client: Client, duty: Talk | Shift, role: StaffRole) -> Any:
 
 def _move(client: Client, ask: Ask, step: str) -> Any:
     url = reverse("staffing_move_ask", args=[ask.pk])
-    return client.post(url, {"step": step}, HTTP_HX_REQUEST="true")
+    return client.post(url, {"step": step, "page": "mine"}, HTTP_HX_REQUEST="true")
+
+
+def _mine(client: Client) -> Any:
+    """Return the page that lists the volunteer's own duties, asks and audience plans."""
+    return client.get(reverse("staffing_mine"))
 
 
 def _asks(response: Any) -> list[list[tuple[str, str, int, tuple[int, ...]]]]:
-    """Return the list above the grid: per day, each ask as (title, role, number, overlaps)."""
+    """Return the list on My duties: per day, each ask as (title, role, number, overlaps)."""
     return [
         [(e.duty.title, e.ask.role.name, e.number, e.overlaps) for e in day.asks]
         for day in response.context["my_ask_days"]
@@ -95,7 +100,7 @@ class TestAsk:
         make_talk: TalkFactory,
         chair_role: StaffRole,
     ) -> None:
-        """The slot says "You asked · #1", and the list above the grid has it, out of band."""
+        """The slot says "You asked · #1", and My duties lists it."""
         talk = make_talk("Wanted", offset=TOMORROW)
         client.force_login(moderator)
 
@@ -107,9 +112,7 @@ class TestAsk:
         content = response.content.decode()
         assert "You asked · #1" in content
         assert "For the roles you did not ask for." in content
-        assert 'id="my-staffing"' in content
-        assert 'hx-swap-oob="true"' in content
-        assert _asks(response) == [[("Wanted", "Session Chair", 1, ())]]
+        assert _asks(_mine(client)) == [[("Wanted", "Session Chair", 1, ())]]
 
     def test_an_open_slot_offers_to_ask_once_per_role(
         self,
@@ -198,9 +201,11 @@ class TestAsk:
                 ("Reception", "Badge check", 3, (1, 2)),
             ],
         ]
+        assert response.templates[0].name == "staffing/partials/my_duties.html"
+        grid = client.get(reverse("staffing_grid"), {"date": _day(palladium)}).content.decode()
+        assert "You asked · #1" in grid
+        assert "You asked · #2" in grid
         content = response.content.decode()
-        assert "You asked · #1" in content
-        assert "You asked · #2" in content
         assert "Where two asks overlap you can get only one" in content
         assert "Overlaps #1, #2" in content
 
@@ -232,12 +237,12 @@ class TestAsk:
         _choose(client, talk, str(Level.FAVORITE))
         _ask(client, talk, chair_role)
 
-        response = _take_back(client, talk, chair_role)
+        _take_back(client, talk, chair_role)
 
         wish = _wish(moderator, talk)
         assert wish is not None
         assert (wish.kind, wish.level) == ("", Level.FAVORITE)
-        assert response.context["my_ask_days"] == []
+        assert _mine(client).context["my_ask_days"] == []
 
     def test_take_back_without_an_ask_changes_nothing(
         self,
@@ -424,8 +429,8 @@ class TestChoice:
         assert response.context["staffing_warning"] == (
             "This replaces your wish for something at the same time: Parallel (Side Room)"
         )
-        assert [duty.title for _wish, duty in response.context["my_audience"]] == ["Watched"]
-        assert response.context["my_ask_days"] == []
+        assert [duty.title for _wish, duty in _mine(client).context["my_audience"]] == ["Watched"]
+        assert _mine(client).context["my_ask_days"] == []
         # The parallel talk keeps its rank; only the ask went.
         kept = _wish(moderator, parallel)
         assert kept is not None
@@ -574,7 +579,7 @@ class TestWhoSeesAsks:
         content = response.content.decode()
         assert "Asked:" not in content
         assert "You asked" not in content
-        assert response.context["my_ask_days"] == []
+        assert _mine(client).context["my_ask_days"] == []
 
     def test_an_ask_for_a_duty_one_holds_is_marked(
         self,
@@ -590,9 +595,7 @@ class TestWhoSeesAsks:
         put(moderator, talk)
         client.force_login(moderator)
 
-        response = client.get(
-            reverse("staffing_grid"), {"date": talk.start_time.date().isoformat()}
-        )
+        response = _mine(client)
 
         (group,) = response.context["my_ask_days"]
         assert [(entry.duty.title, entry.granted) for entry in group.asks] == [("Granted", True)]
@@ -719,7 +722,7 @@ def test_lists_from_two_events_on_one_date_name_their_event(
     services.ask(moderator, Duty(there), StaffRole.objects.get(event=other, name="Session Chair"))
     client.force_login(moderator)
 
-    days = client.get(reverse("staffing_grid"), {"event": "all"}).context["my_ask_days"]
+    days = client.get(reverse("staffing_mine"), {"event": "all"}).context["my_ask_days"]
 
     assert sorted((day.event_name, [e.duty.title for e in day.asks]) for day in days) == [
         ("Other Conference", ["There"]),
@@ -751,9 +754,10 @@ class TestOutsideFreeTime:
             "This is outside the free time you gave. Your ask still counts."
         )
         assert Ask.objects.filter(talk=afternoon).exists()
-        (day,) = response.context["my_ask_days"]
+        page = _mine(client)
+        (day,) = page.context["my_ask_days"]
         assert [(e.duty.title, e.outside_free_time) for e in day.asks] == [("Afternoon", True)]
-        assert "Outside the free time you gave" in response.content.decode()
+        assert "Outside the free time you gave" in page.content.decode()
 
     def test_no_warning_inside_free_time(
         self,

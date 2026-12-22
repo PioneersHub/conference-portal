@@ -314,7 +314,7 @@ def _send(event: Event, user: CustomUser, changes: Changes, base_url: str) -> No
     context = {
         "event": event,
         "changes": changes,
-        "url": f"{base_url}{reverse('staffing_grid')}?event={event.pk}" if base_url else "",
+        "url": f"{base_url}{reverse('staffing_mine')}?event={event.pk}" if base_url else "",
     }
 
     def subject() -> str:

@@ -143,7 +143,7 @@ def calendar_rotate_view(request: HttpRequest) -> HttpResponse:
             request,
             _("Calendar feed link reset. Any earlier link will no longer work."),
         )
-    return redirect("staffing_grid")
+    return redirect("staffing_mine")
 
 
 @require_POST
@@ -155,4 +155,4 @@ def calendar_revoke_view(request: HttpRequest) -> HttpResponse:
     deleted, _details = VolunteerCalendarToken.objects.filter(user=user).delete()
     if deleted:
         messages.success(request, _("Calendar feed link revoked."))
-    return redirect("staffing_grid")
+    return redirect("staffing_mine")

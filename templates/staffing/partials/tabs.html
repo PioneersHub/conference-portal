@@ -1,8 +1,11 @@
 {% load i18n %}
-{# Links between the staffing pages. Needs active (grid, availability, allocation, or checkin) #}
-{# and is_admin, which shows the allocation and check-in pages to administrators. #}
+{# Links between the staffing pages. Needs active (mine, grid, availability, allocation, or #}
+{# checkin) and is_admin, which shows the allocation and check-in pages to administrators. #}
 <nav class="flex flex-wrap gap-2 mb-4"
      aria-label="{% trans 'Staffing pages' %}">
+  <a href="{% url 'staffing_mine' %}{% if selected_event %}?event={{ selected_event }}{% endif %}"
+     class="day-pill"
+     {% if active == "mine" %}aria-current="page"{% endif %}>{% trans "My duties" %}</a>
   <a href="{% url 'staffing_grid' %}{% if selected_event %}?event={{ selected_event }}{% endif %}"
      class="day-pill"
      {% if active == "grid" %}aria-current="page"{% endif %}>{% trans "Who is where" %}</a>

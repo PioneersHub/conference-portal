@@ -1,8 +1,8 @@
 {% load i18n %}
 {% comment %}
-  One of the viewer's asks in the list above the grid. Needs entry (a MyAsk: the ask, its duty, its
-  number in the day's list, and the numbers of the asks it overlaps), in_order, selected_event and
-  selected_date. In a day with several asks (in_order), it carries its number, the asks it
+  One of the viewer's asks on the My duties page. Needs entry (a MyAsk: the ask, its duty, its
+  number in the day's list, and the numbers of the asks it overlaps), in_order and selected_event.
+  In a day with several asks (in_order), it carries its number, the asks it
   overlaps, and the buttons that move it up or down. Every ask can be taken back. An ask for a role
   the viewer already holds there says so, and the asks that overlap it will most likely not be
   granted. An ask outside the viewer's free time says so too; it counts all the same.
@@ -40,8 +40,8 @@
       {% if in_order %}
         <button type="button"
                 hx-post="{% url 'staffing_move_ask' ask.pk %}"
-                hx-vals='{"step": "up", "event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
-                hx-target="#staffing-grid-table"
+                hx-vals='{"step": "up", "event": "{{ selected_event }}", "page": "mine"}'
+                hx-target="#my-staffing"
                 hx-swap="outerHTML"
                 class="btn-neutral min-h-11 min-w-11 md:min-h-0 md:min-w-0 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
                 {% if entry.number == 1 %}disabled{% endif %}>
@@ -50,8 +50,8 @@
         </button>
         <button type="button"
                 hx-post="{% url 'staffing_move_ask' ask.pk %}"
-                hx-vals='{"step": "down", "event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
-                hx-target="#staffing-grid-table"
+                hx-vals='{"step": "down", "event": "{{ selected_event }}", "page": "mine"}'
+                hx-target="#my-staffing"
                 hx-swap="outerHTML"
                 class="btn-neutral min-h-11 min-w-11 md:min-h-0 md:min-w-0 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
                 {% if forloop.last %}disabled{% endif %}>
@@ -61,8 +61,8 @@
       {% endif %}
       <button type="button"
               hx-post="{% url 'staffing_take_back' duty.kind duty.pk ask.role_id %}"
-              hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
-              hx-target="#staffing-grid-table"
+              hx-vals='{"event": "{{ selected_event }}", "page": "mine"}'
+              hx-target="#my-staffing"
               hx-swap="outerHTML"
               class="btn-neutral min-h-11 md:min-h-0 text-sm">{% trans "Take back" %}</button>
     </span>

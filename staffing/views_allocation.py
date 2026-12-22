@@ -42,7 +42,7 @@ from .models import (
     Station,
     VolunteerProfile,
 )
-from .views import respond_with_grid
+from .views import respond
 from .views_availability import resolve_single_event
 
 
@@ -675,4 +675,4 @@ def toggle_lock_view(request: HttpRequest, assignment_id: int) -> HttpResponse:
             raise Http404
         current.locked = not current.locked
         current.save(update_fields=["locked"])
-    return respond_with_grid(request, duty, services.Outcome())
+    return respond(request, duty, services.Outcome())

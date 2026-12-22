@@ -13,7 +13,7 @@ from . import swaps
 from .access import is_volunteer_for, require_volunteer
 from .duties import duty_of, with_duty
 from .models import Assignment, SwapOffer
-from .views import chosen_spots, duty_or_404, no_role_picked, respond_with_grid
+from .views import chosen_spots, duty_or_404, no_role_picked, respond
 
 
 if TYPE_CHECKING:
@@ -48,7 +48,7 @@ def offer_swap_view(request: HttpRequest, assignment_id: int) -> HttpResponse:
         for spot in chosen_spots(request, user, assignment)
     ] or [no_role_picked()]
     outcome = next((result for result in outcomes if result.error), outcomes[-1])
-    return respond_with_grid(request, duty, outcome)
+    return respond(request, duty, outcome)
 
 
 @require_POST
@@ -71,7 +71,7 @@ def accept_swap_view(request: HttpRequest, swap_id: int) -> HttpResponse:
     duty = duty_or_404(user, duty.kind, duty.pk)
 
     outcome = swaps.accept_swap(user, offer)
-    return respond_with_grid(request, duty, outcome)
+    return respond(request, duty, outcome)
 
 
 @require_POST
@@ -93,4 +93,4 @@ def cancel_swap_view(request: HttpRequest, swap_id: int) -> HttpResponse:
         raise Http404
 
     outcome = swaps.cancel_swap(user, offer)
-    return respond_with_grid(request, duty, outcome)
+    return respond(request, duty, outcome)

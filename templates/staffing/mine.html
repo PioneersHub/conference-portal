@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load svg_tags %}
+{% block content %}
+  <div class="w-full max-w-3xl mx-auto pb-2">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <h1 class="text-2xl font-bold text-heading">{% trans "Staffing" %}</h1>
+      <a href="{% url 'schedule' %}"
+         class="btn-secondary inline-flex items-center px-3 min-h-11 md:min-h-0 md:py-1 rounded">
+        {% svg 'calendar' "h-4 w-4 mr-1" %}
+        {% trans "Schedule" %}
+      </a>
+    </div>
+    {% include "staffing/partials/tabs.html" with active="mine" %}
+    {% include "staffing/partials/messages.html" %}
+    {% if events|length > 1 %}
+      {% include "staffing/partials/event_filter.html" %}
+    {% endif %}
+    {% include "staffing/partials/my_duties.html" %}
+    {% include "staffing/partials/calendar_feed.html" %}
+  </div>
+{% endblock content %}

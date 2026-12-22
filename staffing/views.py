@@ -1,14 +1,14 @@
 """
-Staffing grid views (volunteers only).
+Staffing views (volunteers only): "My duties" and the day grid.
 
-Renders a day grid (times on the left, rooms and then stations across the top) showing who fills
-each staff role of each talk and shift. Volunteers ask for an open spot right where they see it, and
-rank each duty on its card against the others at the same time. Their duties, asks, and audience
-plans are listed above the grid, with the open spots they could take now; they can give up a duty
-they cannot make, which frees it at once. Administrators put people into slots.
+"My duties" lists what the volunteer does, asked for, and will watch, with the open spots they could
+take now. They can give up a duty they cannot make, which frees it at once.
+
+The day grid (times on the left, rooms and then stations across the top) shows who fills each staff
+role of each talk and shift. Volunteers ask for an open spot right where they see it. Administrators
+put people into slots.
 """
 
-from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
@@ -30,7 +30,7 @@ from talks.grid_utils import build_grid_slices, build_time_labels, grid_line_nam
 from talks.utils import parse_iso_date, wants_htmx_fragment
 from utils.params import parse_id
 
-from . import notices, preferences, services, swaps, views_ical
+from . import notices, preferences, services, views_ical
 from .access import (
     event_volunteers,
     is_staffing_admin,
@@ -41,8 +41,9 @@ from .access import (
     staffable_talks,
     staffing_events,
 )
-from .duties import Duty, HeldDuty, duty_of, get_duty, held_duties, sort_duties
-from .models import Ask, Assignment, GivenUp, Level, Shift, StaffRole, Station, SwapOffer, Wish
+from .duties import Duty, duty_of, get_duty, sort_duties
+from .mine import my_context
+from .models import Ask, Assignment, GivenUp, Level, Shift, StaffRole, Station, Wish
 
 
 if TYPE_CHECKING:
@@ -55,6 +56,7 @@ if TYPE_CHECKING:
 
 
 GRID_TABLE_TEMPLATE = "staffing/grid.html#grid-table"
+MINE_TEMPLATE = "staffing/partials/my_duties.html"
 # The value of the event filter that asks for every event. An empty value cannot mean that: it is
 # what a link without a filter sends, which shows the default event.
 
@@ -408,148 +410,6 @@ def _build_grid(
     return columns, items, grid_template_rows, build_time_labels(sorted_bounds)
 
 
-@dataclass(frozen=True)
-class MyDuty:
-    """One of the viewer's own duties with all their roles in it, for the list above the grid."""
-
-    held: HeldDuty
-    # The open swap offers for these roles, by assignment id.
-    offers: dict[int, SwapOffer] = field(default_factory=dict)
-
-    @property
-    def duty(self) -> Duty:
-        """Return the talk or shift."""
-        return self.held.duty
-
-    @property
-    def assignments(self) -> tuple[Assignment, ...]:
-        """Return the viewer's assignments in the duty, one per role."""
-        return self.held.assignments
-
-    @property
-    def flagged(self) -> bool:
-        """Return whether the duty is outside the free time the viewer gave."""
-        return any(assignment.flag for assignment in self.assignments)
-
-    @property
-    def offered(self) -> list[tuple[Assignment, SwapOffer]]:
-        """Return the roles that are offered for swap, each with its offer."""
-        return [(a, self.offers[a.pk]) for a in self.assignments if a.pk in self.offers]
-
-    @property
-    def not_offered(self) -> list[Assignment]:
-        """Return the roles that can still be offered for swap."""
-        return [a for a in self.assignments if a.pk not in self.offers]
-
-
-def _events_of(user: CustomUser, event_id: int | None) -> Any:
-    """Return the events *user* staffs, narrowed to one when the grid is filtered."""
-    events = staffing_events(user)
-    return events.filter(pk=event_id) if event_id else events
-
-
-def my_duties(user: CustomUser, event_id: int | None) -> list[MyDuty]:
-    """Return the viewer's duties that have not ended, in time order."""
-    now = timezone.now()
-    held = held_duties(services.assignments_of(user, event_id))
-    upcoming = [item for item in held if item.duty.end > now]
-    offers = swaps.open_swap_by_assignment([a.pk for item in upcoming for a in item.assignments])
-    return [MyDuty(item, offers) for item in upcoming]
-
-
-@dataclass(frozen=True)
-class MyAsk:
-    """One of the viewer's asks, with its number in their list for the day, for the list above."""
-
-    ask: Ask
-    duty: Duty
-    number: int
-    # Whether they already hold this very role in this duty.
-    granted: bool = False
-    # The numbers of the other asks of the day that overlap this one.
-    overlaps: tuple[int, ...] = ()
-    # Whether the duty falls outside the free time the viewer gave. The ask counts anyway.
-    outside_free_time: bool = False
-
-
-@dataclass(frozen=True)
-class AskDay:
-    """The viewer's asks of one day at one event, most wanted first."""
-
-    asks: list[MyAsk]
-    # The event's name, shown only when the lists cover more than one event: two events can share
-    # a date, and each keeps its own list.
-    event_name: str = ""
-
-    @property
-    def day(self) -> date:
-        """Return the day the asks are on."""
-        return timezone.localtime(self.asks[0].duty.start).date()
-
-
-def my_asks(
-    user: CustomUser,
-    event_id: int | None,
-    held: set[tuple[tuple[str, int], int]],
-) -> list[AskDay]:
-    """
-    Return the viewer's asks, one list per day that has not ended, in date order.
-
-    Each ask names the asks of its day that overlap it, since only one of those can be granted and
-    the order decides which. An ask for a role the viewer already holds there (*held* holds (duty
-    key, role id) pairs) stays, marked, so the numbers of the others still read right.
-    """
-    events = _events_of(user, event_id)
-    by_profile: dict[int, list[Ask]] = defaultdict(list)
-    for ask in Ask.objects.filter(profile__user=user, profile__event__in=events).select_related(
-        "profile__event",
-        "role",
-        "talk__room",
-        "talk__event",
-        "shift__station__event",
-    ):
-        by_profile[ask.profile_id].append(ask)
-    now = timezone.now()
-    free = preferences.ranges_of(by_profile)
-    days = []
-    for profile_id, asks in by_profile.items():
-        for day_asks in preferences.ask_days(asks):
-            items = []
-            for index, ask in enumerate(day_asks):
-                duty = duty_of(ask)  # type: ignore[arg-type]
-                items.append(
-                    MyAsk(
-                        ask,
-                        duty,
-                        index + 1,
-                        (duty.key, ask.role_id) in held,
-                        tuple(preferences.overlapping_places(day_asks, index)),
-                        not preferences.covers(free.get(profile_id, []), duty.start, duty.end),
-                    ),
-                )
-            if any(item.duty.end > now for item in items):
-                days.append(AskDay(items, day_asks[0].profile.event.name))
-    if len({day.event_name for day in days}) <= 1:
-        days = [AskDay(day.asks) for day in days]
-    return sorted(days, key=lambda day: (day.day, day.event_name))
-
-
-def my_audience(user: CustomUser, event_id: int | None) -> list[tuple[Wish, Duty]]:
-    """Return the talks the viewer will watch from the audience that have not ended."""
-    events = _events_of(user, event_id)
-    found = Wish.objects.filter(
-        profile__user=user,
-        profile__event__in=events,
-        kind=Wish.Kind.ATTEND,
-    ).select_related("talk__room", "talk__event")
-    now = timezone.now()
-    plans = [(wish, duty_of(wish)) for wish in found]  # type: ignore[arg-type]
-    return sorted(
-        ((wish, duty) for wish, duty in plans if duty.end > now),
-        key=lambda plan: (plan[1].start, plan[1].place_name),
-    )
-
-
 def _grid_context(
     user: CustomUser,
     selected_event_id: int | None,
@@ -569,17 +429,7 @@ def _grid_context(
             selected_event_id,
         )
 
-    duties = my_duties(user, selected_event_id)
     return {
-        "my_duties": duties,
-        "my_ask_days": my_asks(
-            user,
-            selected_event_id,
-            {(item.duty.key, a.role_id) for item in duties for a in item.assignments},
-        ),
-        "open_now": services.open_now(user, selected_event_id),
-        "open_swaps": swaps.open_swaps_for(user, selected_event_id),
-        "my_audience": my_audience(user, selected_event_id),
         "levels": Level.choices,
         "audience_choice": services.AUDIENCE,
         "available_dates": available_dates,
@@ -620,11 +470,48 @@ def staffing_grid_view(request: HttpRequest) -> HttpResponse:
 
     context = _grid_context(user, selected_event_id, selected_date)
     context["schedule_layout"] = layout_choice(request)
-    context["calendar_feed_url"] = views_ical.signed_feed_url(request, user)
     context["emails_changes"] = context["is_admin"] and any(
         notices.is_on(event) for event in context["events"] if selected_event_id in {None, event.pk}
     )
     return render(request, "staffing/grid.html", context)
+
+
+def _mine_context(
+    user: CustomUser,
+    event_id: int | None,
+    outcome: Outcome | None = None,
+) -> dict[str, Any]:
+    """Build the context shared by the "My duties" page and the fragment HTMX swaps in."""
+    return {
+        **my_context(user, event_id),
+        "selected_event": str(event_id) if event_id else ALL_EVENTS,
+        "staffing_error": outcome.error if outcome else None,
+        "staffing_warning": outcome.warning if outcome else None,
+    }
+
+
+@require_safe
+def mine_view(request: HttpRequest) -> HttpResponse:
+    """
+    Render the viewer's own duties and asks: the page volunteers land on.
+
+    Most of them only want to know where they have to be next, which on the grid means looking for
+    their own name in every room of every day.
+    """
+    user = cast("CustomUser", request.user)
+    require_volunteer(user)
+    context = _mine_context(user, resolve_event_id(request))
+    context["events"] = staffing_events(user)
+    context["calendar_feed_url"] = views_ical.signed_feed_url(request, user)
+    return render(request, "staffing/mine.html", context)
+
+
+def mine_url(selected_event: str) -> str:
+    """Return the address of "My duties", keeping the event filter when there is a valid one."""
+    url = reverse("staffing_mine")
+    if parse_id(selected_event) is None and selected_event != ALL_EVENTS:
+        return url
+    return f"{url}?{urlencode({'event': selected_event})}"
 
 
 def staffing_grid_url(duty: Duty) -> str:
@@ -677,24 +564,38 @@ def duty_and_role(
     return duty, role
 
 
-def respond_with_grid(request: HttpRequest, duty: Duty, outcome: Outcome) -> HttpResponse:
-    """Answer a change: the refreshed grid table for HTMX, a redirect to the grid otherwise."""
+def _flash(request: HttpRequest, outcome: Outcome) -> None:
+    """Keep the outcome of a change as messages, for the page the visitor is sent to next."""
+    if outcome.error:
+        messages.error(request, outcome.error)
+    if outcome.warning:
+        messages.warning(request, outcome.warning)
+
+
+def respond(request: HttpRequest, duty: Duty, outcome: Outcome) -> HttpResponse:
+    """
+    Answer a change: the refreshed part of the page for HTMX, a redirect to the page otherwise.
+
+    Most changes can be made both on the grid and on "My duties". The latter sends ``page=mine``.
+    """
     user = cast("CustomUser", request.user)
     selected_event = request.POST.get("event", "")
-    # The day on screen, so a change made from the list above the grid does not jump to another.
+    if request.POST.get("page") == "mine":
+        if wants_htmx_fragment(request):
+            context = _mine_context(user, parse_id(selected_event), outcome)
+            return render(request, MINE_TEMPLATE, context)
+        _flash(request, outcome)
+        return redirect(mine_url(selected_event))
+
+    # The day on screen, so the grid does not jump to another one.
     on_screen = parse_iso_date(request.POST.get("date"))
     selected_date = on_screen or timezone.localtime(duty.start).date()
     if wants_htmx_fragment(request):
         event_id = parse_id(selected_event)
         context = _grid_context(user, event_id, selected_date, outcome)
-        # The list above the grid changes too, so it comes along and HTMX swaps it out of band.
-        context["refresh_my_list"] = True
         return render(request, GRID_TABLE_TEMPLATE, context)
 
-    if outcome.error:
-        messages.error(request, outcome.error)
-    if outcome.warning:
-        messages.warning(request, outcome.warning)
+    _flash(request, outcome)
     params = {"date": selected_date.isoformat()}
     if parse_id(selected_event) is not None or selected_event == ALL_EVENTS:
         params["event"] = selected_event
@@ -724,7 +625,7 @@ def assign_view(
     if target_id is not None:
         UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
         target = get_object_or_404(UserModel, pk=target_id)
-    return respond_with_grid(request, duty, services.assign(user, duty, role, slot_index, target))
+    return respond(request, duty, services.assign(user, duty, role, slot_index, target))
 
 
 @require_safe
@@ -800,24 +701,6 @@ def no_role_picked() -> Outcome:
     return services.Outcome(error=_("Choose at least one of your roles."))
 
 
-def _back_to_grid(request: HttpRequest, outcome: services.Outcome) -> HttpResponse:
-    """Return to the grid with the outcome as a message, keeping the event and the day."""
-    # A refused change (giving up a duty that is already over, say) must say so; showing only
-    # warnings left the volunteer back on the grid with nothing changed and no reason given.
-    if outcome.error:
-        messages.error(request, outcome.error)
-    if outcome.warning:
-        messages.info(request, outcome.warning)
-    event, day = request.POST.get("event", ""), request.POST.get("date", "")
-    params = {}
-    if parse_id(event) is not None or event == ALL_EVENTS:
-        params["event"] = event
-    if parse_iso_date(day):
-        params["date"] = day
-    url = reverse("staffing_grid")
-    return redirect(f"{url}?{urlencode(params)}" if params else url)
-
-
 @require_POST
 def give_up_view(request: HttpRequest, assignment_id: int) -> HttpResponse:
     """Give up one of the volunteer's own spots: it is free at once, and the organizers see why."""
@@ -830,7 +713,7 @@ def give_up_view(request: HttpRequest, assignment_id: int) -> HttpResponse:
         outcome = services.give_up(user, spots[0], reason, also=spots[1:])
     else:
         outcome = no_role_picked()
-    return _back_to_grid(request, outcome)
+    return respond(request, duty_of(assignment), outcome)
 
 
 @require_POST
@@ -845,7 +728,7 @@ def take_view(
     user = cast("CustomUser", request.user)
     require_volunteer(user)
     duty, role = duty_and_role(user, kind, duty_id, role_id)
-    return respond_with_grid(request, duty, services.take(user, duty, role, slot_index))
+    return respond(request, duty, services.take(user, duty, role, slot_index))
 
 
 # --------------------------------------------------------------------------------------------------
@@ -861,7 +744,7 @@ def ask_view(request: HttpRequest, kind: str, duty_id: int, role_id: int) -> Htt
     user = cast("CustomUser", request.user)
     require_volunteer(user)
     duty, role = duty_and_role(user, kind, duty_id, role_id)
-    return respond_with_grid(request, duty, services.ask(user, duty, role))
+    return respond(request, duty, services.ask(user, duty, role))
 
 
 @require_POST
@@ -875,7 +758,7 @@ def take_back_view(request: HttpRequest, kind: str, duty_id: int, role_id: int) 
     require_volunteer(user)
     duty = duty_or_404(user, kind, duty_id)
     role = get_object_or_404(StaffRole, pk=role_id, event_id=duty.event_id)
-    return respond_with_grid(request, duty, services.take_back(user, duty, role))
+    return respond(request, duty, services.take_back(user, duty, role))
 
 
 @require_POST
@@ -890,7 +773,7 @@ def move_ask_view(request: HttpRequest, ask_id: int) -> HttpResponse:
         profile__event__in=staffing_events(user),
     )
     step = -1 if request.POST.get("step") == "up" else 1
-    return respond_with_grid(request, duty_of(ask), services.move(user, ask, step))  # type: ignore[arg-type]
+    return respond(request, duty_of(ask), services.move(user, ask, step))  # type: ignore[arg-type]
 
 
 @require_POST
@@ -905,4 +788,4 @@ def choice_view(request: HttpRequest, kind: str, duty_id: int) -> HttpResponse:
         allowed.add(services.AUDIENCE)
     if choice not in allowed:
         raise Http404
-    return respond_with_grid(request, duty, services.choose(user, duty, choice))
+    return respond(request, duty, services.choose(user, duty, choice))

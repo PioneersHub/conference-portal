@@ -37,6 +37,7 @@ register_converter(DutyKindConverter, "duty")
 
 urlpatterns = [
     path("", views.staffing_grid_view, name="staffing_grid"),
+    path("mine/", views.mine_view, name="staffing_mine"),
     path(
         "<duty:kind>/<int:duty_id>/roles/<int:role_id>/slots/<int:slot_index>/edit/",
         views.slot_editor_view,

@@ -1,0 +1,47 @@
+{% load i18n %}
+{% load svg_tags %}
+{# The private calendar link for the viewer's duties. Needs calendar_feed_url, empty without a link. #}
+<details class="card-compact mb-4">
+  <summary class="cursor-pointer font-medium text-heading inline-flex items-center gap-2">
+    {% svg 'calendar' "h-4 w-4 text-subtle" %}
+    <span>{% trans "Calendar feed for my duties (.ics)" %}</span>
+  </summary>
+  <div class="mt-3 space-y-3 text-sm">
+    {% if calendar_feed_url %}
+      <p class="text-muted">
+        {% trans "Subscribe to this private link in your calendar app to keep your assigned duties up to date. Treat it like a password: anyone with the link can read your duties." %}
+      </p>
+      <div>
+        <label for="staffing-calendar-feed-url" class="sr-only">{% trans "Calendar feed URL" %}</label>
+        <input id="staffing-calendar-feed-url"
+               type="url"
+               readonly
+               value="{{ calendar_feed_url }}"
+               class="form-input w-full font-mono text-xs" />
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a href="{{ calendar_feed_url }}"
+           class="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded">
+          {% svg 'calendar' "h-4 w-4" %}
+          {% trans "Download .ics" %}
+        </a>
+        <form method="post" action="{% url 'staffing_calendar_rotate' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-neutral px-3 py-1.5 rounded">{% trans "Reset link" %}</button>
+        </form>
+        <form method="post" action="{% url 'staffing_calendar_revoke' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-danger px-3 py-1.5 rounded">{% trans "Revoke link" %}</button>
+        </form>
+      </div>
+    {% else %}
+      <p class="text-muted">
+        {% trans "Create a private signed link so your calendar app can subscribe to your assigned duties. You can reset or revoke it at any time." %}
+      </p>
+      <form method="post" action="{% url 'staffing_calendar_rotate' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-primary px-3 py-1.5 rounded">{% trans "Create calendar feed link" %}</button>
+      </form>
+    {% endif %}
+  </div>
+</details>

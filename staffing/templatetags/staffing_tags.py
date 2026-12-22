@@ -1,9 +1,11 @@
-"""Template filters for the staffing pages."""
+"""Template tags and filters for the staffing pages and the menus that lead to them."""
 
 from typing import TYPE_CHECKING
 
 from django import template
 from django.utils.translation import gettext as _
+
+from staffing import access
 
 
 if TYPE_CHECKING:
@@ -11,6 +13,12 @@ if TYPE_CHECKING:
 
 
 register = template.Library()
+
+
+@register.simple_tag(takes_context=True)
+def staffing_home(context: template.Context) -> str:
+    """Return the staffing page the menus lead the visitor to."""
+    return access.staffing_home(context["request"].user)
 
 
 @register.filter

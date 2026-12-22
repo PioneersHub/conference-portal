@@ -51,7 +51,7 @@ class TestVolunteerSwaps:
         client: Client,
         swap_setup: tuple[Event, StaffRole, Room, Talk, CustomUser, CustomUser],
     ) -> None:
-        """Alice offers her spot, Bob sees it on the grid and accepts, assignment transfers."""
+        """Alice offers her spot, Bob sees it on My duties and accepts, assignment transfers."""
         event, role, _room, talk, alice, bob = swap_setup
         assignment = Assignment.objects.create(
             talk=talk,
@@ -75,18 +75,18 @@ class TestVolunteerSwaps:
         assignment.refresh_from_db()
         assert assignment.user_id == alice.pk
 
-        # Bob sees the open swap on the grid and takes it via HTMX.
+        # Bob sees the open swap there and takes it via HTMX.
         client.force_login(bob)
-        grid_html = client.get(f"{reverse('staffing_grid')}?event={event.pk}").content.decode()
-        assert "Train delayed" in grid_html
-        assert "Take swap" in grid_html
+        html = client.get(f"{reverse('staffing_mine')}?event={event.pk}").content.decode()
+        assert "Train delayed" in html
+        assert "Take swap" in html
 
         accept_resp = client.post(
             reverse("staffing_swap_accept", kwargs={"swap_id": offer.pk}),
-            {"event": str(event.pk)},
+            {"event": str(event.pk), "page": "mine"},
             headers={"HX-Request": "true"},
         )
-        assert accept_resp.status_code == HTTPStatus.OK
+        assert [item.duty.talk for item in accept_resp.context["my_duties"]] == [talk]
 
         assignment.refresh_from_db()
         offer.refresh_from_db()
@@ -320,7 +320,7 @@ class TestSwapOfferVisibility:
         SwapOffer.objects.create(assignment=assignment, offered_by=nameless)
 
         client.force_login(bob)
-        html = client.get(f"{reverse('staffing_grid')}?event={event.pk}").content.decode()
+        html = client.get(f"{reverse('staffing_mine')}?event={event.pk}").content.decode()
 
         assert "Take swap" in html
         assert "nameless@example.com" not in html
@@ -337,10 +337,11 @@ class TestSwapOfferVisibility:
         Talk.objects.filter(pk=talk.pk).update(hide=True)
 
         client.force_login(bob)
-        html = client.get(f"{reverse('staffing_grid')}?event={event.pk}").content.decode()
+        response = client.get(f"{reverse('staffing_mine')}?event={event.pk}")
         accept = client.post(reverse("staffing_swap_accept", kwargs={"swap_id": offer.pk}))
 
-        assert "Swappable Talk" not in html
+        assert response.context["open_swaps"] == []
+        assert "Swappable Talk" not in response.content.decode()
         assert accept.status_code == HTTPStatus.NOT_FOUND
         assignment.refresh_from_db()
         assert assignment.user_id == alice.pk

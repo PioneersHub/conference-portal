@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, cast
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
+from django.urls import reverse
 
 from talks.models import Talk, TalkQuerySet
 
@@ -35,6 +36,15 @@ def require_volunteer(user: CustomUser) -> None:
     """
     if not getattr(user, "moderates_any_event", False):
         raise PermissionDenied
+
+
+def staffing_home(user: CustomUser) -> str:
+    """
+    Return the staffing page a menu link leads to.
+
+    A volunteer wants to know where they have to be, an administrator whether every spot is filled.
+    """
+    return reverse("staffing_grid" if user.is_superuser else "staffing_mine")
 
 
 def is_staffing_admin(user: CustomUser) -> bool:

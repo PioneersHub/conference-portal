@@ -1,94 +1,112 @@
 {% load i18n %}
 {% load staffing_tags %}
 {% comment %}
-  Everything the viewer has going on, above the grid, so a volunteer with a phone sees where they
-  have to be and what they asked for without scanning every day. First the open spots starting
-  soon that they could take themselves ("Open now"). Then their duties, one entry for each with all
-  their roles in it (see my_duty.html). Then their asks, one numbered list per day in the volunteer's
-  order, with buttons to move an ask up or down. The order decides between asks that overlap, since
-  only one of those can be granted, so each ask names the others it overlaps. Last, the talks they
-  will watch from the audience. Each entry can be taken back.
+  Everything the viewer has going on, on the My duties page, so a volunteer with a phone sees where
+  they have to be without scanning a whole day. Swapped in place by HTMX after every change made
+  here.
 
-  Swapped out of band (out_of_band) after every change on the grid, which is why changes made here
-  send the day on screen along: the grid stays on that day.
+  First what they could still act on: say when they can help, if they never did, and take an open
+  spot that starts soon ("Open now") or one that someone wants to swap. Then their duties, one entry
+  for each with all their roles in it (see my_duty.html). Then their asks, one numbered list per day
+  in the volunteer's order, with buttons to move an ask up or down. The order decides between asks
+  that overlap, since only one of those can be granted, so each ask names the others it overlaps.
+  Last, the talks they will watch from the audience. Each entry can be taken back.
 {% endcomment %}
-<section id="my-staffing"
-         class="card-compact mb-4"
-         aria-labelledby="my-staffing-heading"
-         {% if out_of_band %}hx-swap-oob="true"{% endif %}>
-  <h2 id="my-staffing-heading"
-      class="text-lg font-semibold text-heading mb-2">{% trans "My duties and asks" %}</h2>
-  {% if open_now or open_swaps or my_duties or my_ask_days or my_audience %}
-    {% if open_now %}
-      <div class="mb-4 rounded-lg border-2 border-yellow-400 bg-yellow-50 dark:bg-yellow-900/30 p-3">
-        <h3 class="font-medium text-heading mb-1">{% trans "Open now" %}</h3>
-        <p class="text-sm text-muted mb-2">
-          {% trans "These spots start soon and nobody has them. You are free then, so you can take one yourself." %}
-        </p>
-        <ul class="space-y-2 text-sm list-none p-0 m-0">
-          {% for spot in open_now %}
-            <li class="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                <span class="block font-medium text-heading">
-                  {{ spot.role.name }} · {{ spot.duty.place_name }} ·
-                  {% if spot.minutes_to_start %}
-                    {% blocktranslate with time=spot.minutes_to_start|duration %}starts in {{ time }}{% endblocktranslate %}
-                  {% else %}
-                    {% trans "has started" %}
-                  {% endif %}
-                </span>
-                <span class="block text-muted">{{ spot.duty.title }}</span>
+<div id="my-staffing">
+  {% include "staffing/partials/outcome.html" %}
+  {% if not gave_free_times and not is_admin %}
+    <div class="mb-4 rounded-lg border-2 border-blue-400 bg-blue-50 dark:bg-blue-900/30 p-3">
+      <h2 class="font-medium text-heading mb-1">{% trans "When can you help?" %}</h2>
+      <p class="text-sm text-muted mb-2">
+        {% trans "Mark the times you are free. The organizers then plan you only when you can make it." %}
+      </p>
+      <a href="{% url 'staffing_availability' %}?event={{ selected_event }}"
+         class="btn-primary inline-flex items-center min-h-11 md:min-h-0">{% trans "Enter my free times" %}</a>
+    </div>
+  {% endif %}
+  {% if open_now %}
+    <div class="mb-4 rounded-lg border-2 border-yellow-400 bg-yellow-50 dark:bg-yellow-900/30 p-3">
+      <h2 class="font-medium text-heading mb-1">{% trans "Open now" %}</h2>
+      <p class="text-sm text-muted mb-2">
+        {% trans "These spots start soon and nobody has them. You are free then, so you can take one yourself." %}
+      </p>
+      <ul class="space-y-2 text-sm list-none p-0 m-0">
+        {% for spot in open_now %}
+          <li class="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <span class="block font-medium text-heading">
+                {{ spot.role.name }} · {{ spot.duty.place_name }} ·
+                {% if spot.minutes_to_start %}
+                  {% blocktranslate with time=spot.minutes_to_start|duration %}starts in {{ time }}{% endblocktranslate %}
+                {% else %}
+                  {% trans "has started" %}
+                {% endif %}
               </span>
-              <button type="button"
-                      hx-post="{% url 'staffing_take' spot.duty.kind spot.duty.pk spot.role.pk spot.slot_index %}"
-                      hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
-                      hx-target="#staffing-grid-table"
-                      hx-swap="outerHTML"
-                      class="btn-primary min-h-11 md:min-h-0 text-sm">{% trans "Take it" %}</button>
-            </li>
-          {% endfor %}
-        </ul>
-      </div>
-    {% endif %}
-    {% if open_swaps %}
-      <div class="mb-4 rounded-lg border-2 border-blue-400 bg-blue-50 dark:bg-blue-900/30 p-3">
-        <h3 class="font-medium text-heading mb-1">{% trans "Swap offers from other volunteers" %}</h3>
-        <p class="text-sm text-muted mb-2">
-          {% trans "Another volunteer is looking for someone to take one of these spots." %}
-        </p>
-        <ul class="space-y-2 text-sm list-none p-0 m-0">
-          {% for item in open_swaps %}
-            <li class="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                <span class="block font-medium text-heading">
-                  {{ item.duty.start|date:"D H:i" }} - {{ item.duty.end|time:"H:i" }} · {{ item.duty.place_name }} · {{ item.offer.assignment.role.name }}
-                </span>
-                <span class="block text-muted">
-                  {{ item.duty.title }} · {% blocktranslate with who=item.offer.offered_by|staff_name:is_admin %}offered by {{ who }}{% endblocktranslate %}
-                  {% if item.offer.note %}({{ item.offer.note }}){% endif %}
-                </span>
+              <span class="block text-muted">{{ spot.duty.title }}</span>
+            </span>
+            <button type="button"
+                    hx-post="{% url 'staffing_take' spot.duty.kind spot.duty.pk spot.role.pk spot.slot_index %}"
+                    hx-vals='{"event": "{{ selected_event }}", "page": "mine"}'
+                    hx-target="#my-staffing"
+                    hx-swap="outerHTML"
+                    class="btn-primary min-h-11 md:min-h-0 text-sm">{% trans "Take it" %}</button>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+  {% if open_swaps %}
+    <div class="mb-4 rounded-lg border-2 border-blue-400 bg-blue-50 dark:bg-blue-900/30 p-3">
+      <h2 class="font-medium text-heading mb-1">{% trans "Swap offers from other volunteers" %}</h2>
+      <p class="text-sm text-muted mb-2">
+        {% trans "Another volunteer is looking for someone to take one of these spots." %}
+      </p>
+      <ul class="space-y-2 text-sm list-none p-0 m-0">
+        {% for item in open_swaps %}
+          <li class="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <span class="block font-medium text-heading">
+                {{ item.duty.start|date:"D H:i" }} - {{ item.duty.end|time:"H:i" }} · {{ item.duty.place_name }} · {{ item.offer.assignment.role.name }}
               </span>
-              <button type="button"
-                      hx-post="{% url 'staffing_swap_accept' item.offer.pk %}"
-                      hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
-                      hx-target="#staffing-grid-table"
-                      hx-swap="outerHTML"
-                      class="btn-primary min-h-11 md:min-h-0 text-sm">{% trans "Take swap" %}</button>
-            </li>
-          {% endfor %}
-        </ul>
-      </div>
-    {% endif %}
+              <span class="block text-muted">
+                {{ item.duty.title }} · {% blocktranslate with who=item.offer.offered_by|staff_name:is_admin %}offered by {{ who }}{% endblocktranslate %}
+                {% if item.offer.note %}({{ item.offer.note }}){% endif %}
+              </span>
+            </span>
+            <button type="button"
+                    hx-post="{% url 'staffing_swap_accept' item.offer.pk %}"
+                    hx-vals='{"event": "{{ selected_event }}", "page": "mine"}'
+                    hx-target="#my-staffing"
+                    hx-swap="outerHTML"
+                    class="btn-primary min-h-11 md:min-h-0 text-sm">{% trans "Take swap" %}</button>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+  <section class="card-compact mb-4" aria-labelledby="my-duties-heading">
+    <h2 id="my-duties-heading"
+        class="text-lg font-semibold text-heading mb-2">{% trans "Where you have to be" %}</h2>
     {% if my_duties %}
-      <h3 class="font-medium text-heading mt-2 mb-1">{% trans "Duties" %}</h3>
       <ul class="space-y-3 text-sm list-none p-0 m-0">
         {% for entry in my_duties %}
           {% include "staffing/partials/my_duty.html" %}
         {% endfor %}
       </ul>
+    {% elif is_admin %}
+      <p class="text-sm text-subtle">{% trans "You have no coming duties." %}</p>
+    {% else %}
+      <p class="text-sm text-subtle">
+        {% trans "Nothing yet. The organizers assign the duties. To ask for a talk or shift you would like, choose it on" %}
+        <a href="{% url 'staffing_grid' %}?event={{ selected_event }}"
+           class="text-brand-blue hover:underline">{% trans "Who is where" %}</a>.
+      </p>
     {% endif %}
-    {% if my_ask_days %}
-      <h3 class="font-medium text-heading mt-4 mb-1">{% trans "Asks waiting for the organizers" %}</h3>
+  </section>
+  {% if my_ask_days %}
+    <section class="card-compact mb-4" aria-labelledby="my-asks-heading">
+      <h2 id="my-asks-heading"
+          class="text-lg font-semibold text-heading mb-2">{% trans "Asks waiting for the organizers" %}</h2>
       <div class="space-y-3 text-sm">
         {% for day in my_ask_days %}
           <div class="border-l-4 border-gray-300 pl-3">
@@ -112,22 +130,17 @@
           </div>
         {% endfor %}
       </div>
-    {% endif %}
-    {% if my_audience %}
-      <h3 class="font-medium text-heading mt-4 mb-1">{% trans "In the audience" %}</h3>
+    </section>
+  {% endif %}
+  {% if my_audience %}
+    <section class="card-compact mb-4" aria-labelledby="my-audience-heading">
+      <h2 id="my-audience-heading"
+          class="text-lg font-semibold text-heading mb-2">{% trans "In the audience" %}</h2>
       <ul class="space-y-2 text-sm list-none p-0 m-0">
         {% for wish, duty in my_audience %}
           {% include "staffing/partials/my_wish.html" %}
         {% endfor %}
       </ul>
-    {% endif %}
-  {% elif is_admin %}
-    <p class="text-sm text-subtle">{% trans "You have no coming duties." %}</p>
-  {% else %}
-    <p class="text-sm text-subtle">
-      {% trans "Nothing yet. Choose “Ask for this” on an open spot below, or" %}
-      <a href="{% url 'staffing_availability' %}{% if selected_event %}?event={{ selected_event }}{% endif %}"
-         class="text-brand-blue hover:underline">{% trans "tell us when and where you can help." %}</a>
-    </p>
+    </section>
   {% endif %}
-</section>
+</div>

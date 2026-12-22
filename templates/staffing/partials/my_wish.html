@@ -1,8 +1,8 @@
 {% load i18n %}
 {% comment %}
-  One talk the viewer will watch from the audience, in the list above the grid, with the button
+  One talk the viewer will watch from the audience, on the My duties page, with the button
   that takes the plan back. That clears the answer on the talk's card, so its menu shows "Not set"
-  again. Needs wish, duty, selected_event and selected_date.
+  again. Needs wish, duty and selected_event.
 {% endcomment %}
 <li class="flex flex-wrap items-center justify-between gap-2 border-l-4 border-gray-300 pl-3">
   <span>
@@ -16,11 +16,11 @@
   <form method="post"
         action="{% url 'staffing_choice' duty.kind duty.pk %}"
         hx-post="{% url 'staffing_choice' duty.kind duty.pk %}"
-        hx-target="#staffing-grid-table"
+        hx-target="#my-staffing"
         hx-swap="outerHTML">
     {% csrf_token %}
     <input type="hidden" name="event" value="{{ selected_event }}">
-    <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+    <input type="hidden" name="page" value="mine">
     <input type="hidden" name="choice" value="">
     <button type="submit" class="btn-neutral min-h-11 md:min-h-0 text-sm">{% trans "Take back" %}</button>
   </form>

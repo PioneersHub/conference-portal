@@ -133,17 +133,17 @@ class TestVolunteerView:
         make_shift: ShiftFactory,
         put: Callable[..., Assignment],
     ) -> None:
-        """The volunteer's own coming duties are listed above the grid, a phone's first stop."""
+        """The volunteer's own coming duties are listed on the page they land on."""
         # Tomorrow, so that both are still to come whatever time the suite runs at.
         put(moderator, make_shift(offset=24 * 60 - 120, minutes=60))
         put(moderator, make_talk("Later talk", offset=24 * 60 + 60))
         client.force_login(moderator)
 
-        response = client.get(reverse("staffing_grid"))
+        response = client.get(reverse("staffing_mine"))
 
         duties = [item.duty for item in response.context["my_duties"]]
         assert [d.kind for d in duties] == ["shift", "talk"]
-        assert b"My duties" in response.content
+        assert b"Where you have to be" in response.content
         assert b"I can't make it" in response.content
 
     def test_no_duties_points_to_the_availability_page(
@@ -152,13 +152,13 @@ class TestVolunteerView:
         moderator: CustomUser,
         talk: Talk,
     ) -> None:
-        """Without duties the list says so and offers the way to declare availability."""
+        """Without duties the list says so and asks when they can help."""
         client.force_login(moderator)
 
-        response = client.get(reverse("staffing_grid"))
+        response = client.get(reverse("staffing_mine"))
 
         assert response.context["my_duties"] == []
-        assert reverse("staffing_availability").encode() in response.content
+        assert b"Enter my free times" in response.content
 
     def test_old_address_redirects(self, client: Client, moderator: CustomUser) -> None:
         """The former chair grid address still works and keeps its query string."""
@@ -476,7 +476,7 @@ class TestGiveUp:
 
         response = client.post(
             reverse("staffing_give_up", args=[assignment.pk]),
-            {"reason": "Train delayed", "event": str(talk.event_id)},
+            {"reason": "Train delayed", "event": str(talk.event_id), "page": "mine"},
             follow=True,
         )
 
@@ -489,7 +489,7 @@ class TestGiveUp:
             "Train delayed",
         )
         assert Wish.objects.get(profile__user=moderator).kind == Wish.Kind.DECLINED
-        assert response.redirect_chain[0][0] == f"{reverse('staffing_grid')}?event={talk.event_id}"
+        assert response.redirect_chain[0][0] == f"{reverse('staffing_mine')}?event={talk.event_id}"
         assert b"Your spot is free again." in response.content
 
     def test_double_give_up_is_recorded_once(
@@ -588,7 +588,7 @@ class TestGiveUp:
         make_talk: TalkFactory,
         put: Callable[..., Assignment],
     ) -> None:
-        """Giving up from the list above the grid keeps the day and the event filter."""
+        """A change made without HTMX keeps the day and the event filter of the grid."""
         assignment = put(moderator, make_talk("Tomorrow", offset=24 * 60))
         on_screen = timezone.localdate().isoformat()
         client.force_login(moderator)
@@ -599,7 +599,7 @@ class TestGiveUp:
         )
 
         assert response.headers["Location"] == (
-            f"{reverse('staffing_grid')}?event=all&date={on_screen}"
+            f"{reverse('staffing_grid')}?date={on_screen}&event=all"
         )
 
     def test_only_the_holder_can_give_up(
@@ -794,9 +794,9 @@ class TestTake:
         put(other_moderator, busy_with)
 
         client.force_login(moderator)
-        mine = client.get(reverse("staffing_grid")).context["open_now"]
+        mine = client.get(reverse("staffing_mine")).context["open_now"]
         client.force_login(other_moderator)
-        theirs = client.get(reverse("staffing_grid")).context["open_now"]
+        theirs = client.get(reverse("staffing_mine")).context["open_now"]
 
         assert [(spot.duty.title, spot.role, spot.slot_index) for spot in mine] == [
             ("Soon", chair_role, 0),
@@ -1670,7 +1670,8 @@ class TestOpenNowOffersOnlyWhatOneCanTake:
         client.force_login(moderator)
 
         with assert_no_n_plus_one():
-            response = client.get(reverse("staffing_grid"))
+            client.get(reverse("staffing_grid"))
+            response = client.get(reverse("staffing_mine"))
 
         assert len(response.context["open_now"]) > 1
 

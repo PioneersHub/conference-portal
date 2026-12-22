@@ -1,0 +1,15 @@
+{% load svg_tags %}
+{# What came of a change made over HTMX. Needs staffing_error and staffing_warning, either empty. #}
+{% if staffing_error %}
+  <div class="sticky top-0 z-30 mb-3 rounded-lg bg-red-100 border-2 border-red-400 px-4 py-3 text-sm font-medium text-red-800 shadow-md"
+       role="alert">
+    {% svg 'exclamation-triangle' "h-5 w-5 inline mr-1 -mt-0.5" %}
+    {{ staffing_error }}
+  </div>
+{% endif %}
+{% if staffing_warning %}
+  <output class="sticky top-0 z-30 mb-3 block rounded-lg bg-yellow-50 border-2 border-yellow-400 px-4 py-3 text-sm font-medium text-yellow-800 shadow-md">
+    {% svg 'exclamation-triangle' "h-5 w-5 inline mr-1 -mt-0.5" %}
+    {{ staffing_warning }}
+  </output>
+{% endif %}

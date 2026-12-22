@@ -2,6 +2,7 @@
 {% load svg_tags %}
 {% load i18n %}
 {% load nav_tags %}
+{% load staffing_tags %}
 {% get_current_language as LANGUAGE_CODE %}
 <!DOCTYPE html>
 <html lang="{{ LANGUAGE_CODE }}">
@@ -162,7 +163,7 @@
                 <a href="{% url 'open_spaces_board' %}" class="hover:underline">{% trans "Open Spaces" %}</a>
               {% endif %}
               {% if user.moderates_any_event %}
-                <a href="{% url 'staffing_grid' %}" class="hover:underline">{% trans "Staffing" %}</a>
+                <a href="{% staffing_home %}" class="hover:underline">{% trans "Staffing" %}</a>
               {% endif %}
               <span>
                 <a href="{% url 'user_profile' %}" class="hover:underline">{% trans "Profile" %}</a> |

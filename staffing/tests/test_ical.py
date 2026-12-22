@@ -100,9 +100,8 @@ class TestVolunteerCalendarFeed:
         first_signed = sign_calendar_token(token_row)
         first_url = reverse("staffing_calendar_feed", kwargs={"signed_token": first_signed})
 
-        # Grid shows the signed URL.
-        grid_html = client.get(reverse("staffing_grid")).content.decode()
-        assert first_url in grid_html
+        # The volunteer's own page shows the signed URL.
+        assert first_url in client.get(reverse("staffing_mine")).content.decode()
 
         # Calendar apps poll without cookies: log out and fetch anonymously.
         client.logout()

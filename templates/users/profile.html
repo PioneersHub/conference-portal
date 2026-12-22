@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% load i18n %}
+{% load staffing_tags %}
 {% block content %}
   <div class="container-narrow page-section">
     <h1 class="page-title">{% trans "Edit Profile" %}</h1>
@@ -58,9 +59,9 @@
     {% if user.moderates_any_event %}
       <div class="section-gap mt-8 pt-6 border-strong">
         <h2 class="text-lg font-semibold mb-2">{% trans "Staffing" %}</h2>
-        <p class="text-sm text-subtle mb-2">{% trans "See who is where, ask for open spots, and tell the organizers when you can help." %}</p>
-        <a href="{% url 'staffing_grid' %}"
-           class="btn-secondary inline-flex items-center justify-center min-h-11 rounded">{% trans "Open staffing grid" %}</a>
+        <p class="text-sm text-subtle mb-2">{% trans "See your duties, ask for open spots, and tell the organizers when you can help." %}</p>
+        <a href="{% staffing_home %}"
+           class="btn-secondary inline-flex items-center justify-center min-h-11 rounded">{% trans "Open staffing" %}</a>
       </div>
     {% endif %}
     <div id="saved-calendar-feed" class="section-gap mt-8 pt-6 border-strong">

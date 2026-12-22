@@ -142,7 +142,7 @@ class TestTabList:
 
         assert _tab_labels(items) == ["Talks", "Schedule", "Staffing", "Saved", "Profile"]
         assert len(items) == 5  # noqa: PLR2004
-        assert items[2].url == reverse("staffing_grid")
+        assert items[2].url == reverse("staffing_mine")
         assert _active_label(items) is None
         assert _active_label(build_nav_items(on_availability, has_public_event=False)) == "Staffing"
 
