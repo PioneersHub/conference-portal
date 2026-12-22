@@ -130,7 +130,7 @@ class Question(models.Model):
     # Use our custom QuerySet manager
     objects: ClassVar[QuestionQuerySet] = QuestionQuerySet.as_manager()  # type: ignore[assignment]
 
-    user_voted: bool  # Set in build_question_list_context
+    user_voted: bool  # Set in _question_list_context
     votes_count: int  # Set by with_vote_count() queryset annotation
     votes: RelatedManager[QuestionVote]
     answers: RelatedManager[Answer]

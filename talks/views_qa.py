@@ -224,25 +224,12 @@ class QuestionListView(LoginRequiredMixin, ListView[Question]):
         """Enhance the template context with additional data."""
         context = super().get_context_data(**kwargs)
 
-        # Annotate user_voted on the already-fetched object_list instead of re-querying
-        questions = context["questions"]
-        if self.request.user.is_authenticated:
-            user_voted_questions = set(
-                QuestionVote.objects.filter(
-                    user=self.request.user,
-                    question__talk=self.talk,
-                ).values_list("question_id", flat=True),
-            )
-            for q in questions:
-                q.user_voted = q.pk in user_voted_questions
-
-        context["talk"] = self.talk
-        context["user_can_moderate"] = is_moderator(self.request.user, self.talk.event)
-        context["user_can_answer"] = can_answer_officially(self.request.user, self.talk)
+        context |= _question_list_context(
+            self.request, self.talk, self.status_filter, context["questions"]
+        )
         # Reading the thread is open to anyone who can see the talk; taking part is not. Without
         # this the form would be offered to a visitor whose submission is then refused.
         context["user_can_join_qa"] = user_can_join_qa(self.request.user, self.talk.event)
-        context["status_filter"] = self.status_filter
         # Only this page needs the key, so it goes in the view rather than a context processor
         # that would run on every request including the ten-second poll.
         context["turnstile_site_key"] = settings.TURNSTILE_SITE_KEY
@@ -538,7 +525,20 @@ def build_question_list_context(
 ) -> dict[str, Any]:
     """Build context for rendering the question list partial."""
     questions = get_filtered_questions(request, talk, status_filter)
+    return _question_list_context(request, talk, status_filter, questions)
 
+
+def _question_list_context(
+    request: HttpRequest,
+    talk: Talk,
+    status_filter: str,
+    questions: QuestionQuerySet,
+) -> dict[str, Any]:
+    """
+    Return what the question list partial needs, marking the *questions* the viewer voted for.
+
+    One place for the full page and the HTMX fragments, so both render the list the same way.
+    """
     if request.user.is_authenticated:
         user_voted_questions = set(
             QuestionVote.objects.filter(

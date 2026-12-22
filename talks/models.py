@@ -374,6 +374,18 @@ def _talk_image_upload_path(instance: Talk, filename: str) -> str:
     return f"talk_images/{filename}"
 
 
+def _is_open_to(user: AbstractBaseUser | AnonymousUser | None, event: Event | None) -> bool:
+    """Return whether *event* is active and either public or one *user* holds a ticket for."""
+    if event is None or not event.is_active:
+        return False
+    if event.visibility == event.Visibility.PUBLIC:
+        return True
+    if user is None or not user.is_authenticated:
+        return False
+    member_events = getattr(user, "events", None)
+    return member_events is not None and member_events.filter(pk=event.pk).exists()
+
+
 def user_can_watch_videos(
     user: AbstractBaseUser | AnonymousUser | None,
     event: Event | None,
@@ -391,14 +403,7 @@ def user_can_watch_videos(
     """
     if getattr(user, "is_superuser", False):
         return True
-    if event is None or not event.is_active:
-        return False
-    if event.visibility == event.Visibility.PUBLIC:
-        return True
-    if user is None or not user.is_authenticated:
-        return False
-    member_events = getattr(user, "events", None)
-    return member_events is not None and member_events.filter(pk=event.pk).exists()
+    return _is_open_to(user, event)
 
 
 def user_can_join_qa(
@@ -417,16 +422,9 @@ def user_can_join_qa(
     """
     if is_qa_moderator(user, event):
         return True
-    if event is None or not event.is_active:
-        return False
-    if event.visibility == event.Visibility.PUBLIC:
-        # Registration is open on a public event, so requiring a ticket here would only mean
-        # "whoever happened to register through this event", which protects nothing.
-        return True
-    if user is None or not user.is_authenticated:
-        return False
-    member_events = getattr(user, "events", None)
-    return member_events is not None and member_events.filter(pk=event.pk).exists()
+    # Registration is open on a public event, so requiring a ticket there would only mean "whoever
+    # happened to register through this event", which protects nothing.
+    return _is_open_to(user, event)
 
 
 def user_can_rate(user: AbstractBaseUser | AnonymousUser | None, talk: Talk) -> bool:
