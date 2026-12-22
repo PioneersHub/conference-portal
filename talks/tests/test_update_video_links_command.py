@@ -59,6 +59,23 @@ class TestFetchSingleFolder:
         }
 
     @patch("httpx2.get")
+    def test_a_video_without_embed_url_is_left_out(
+        self, mock_get: MagicMock, command: Command
+    ) -> None:
+        """Vimeo sends null while a video is processed; that must not reach the talks."""
+        mock_get.return_value.json.return_value = {
+            "data": [
+                {"name": "ABC123-Uploading", "player_embed_url": None},
+                {"name": "DEF456-Ready", "player_embed_url": "https://player.vimeo.com/video/222"},
+            ],
+        }
+
+        result = command.fetch_single_folder("token", "proj1")
+
+        assert result == {"DEF456-Ready": "https://player.vimeo.com/video/222"}
+        assert "ABC123-Uploading" in command.stdout.getvalue()  # type: ignore[attr-defined]
+
+    @patch("httpx2.get")
     def test_empty_folder(self, mock_get: MagicMock, command: Command) -> None:
         """Return an empty dict when the Vimeo folder contains no videos."""
         mock_response = MagicMock()

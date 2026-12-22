@@ -71,7 +71,9 @@ class Command(BaseCommand):
         """
         Fetch information about all videos inside a single Vimeo folder.
 
-        Returns a map between the video names and their embed URL.
+        Returns a map between the video names and their embed URL. A video without one (still being
+        uploaded, or not embeddable) is left out: with ``--overwrite`` the empty value replaced the
+        link the talk already had.
         """
         url = f"https://api.vimeo.com/me/projects/{project_id}/videos"
         headers = {
@@ -83,7 +85,7 @@ class Command(BaseCommand):
             "per_page": 100,
             "page": 1,
         }
-        videos: list[dict[str, str]] = []
+        videos: list[dict[str, str | None]] = []
         while True:
             response = httpx2.get(url, headers=headers, params=params, timeout=VIMEO_TIMEOUT)
             response.raise_for_status()
@@ -93,7 +95,14 @@ class Command(BaseCommand):
                 break
             params["page"] = int(params["page"]) + 1
         self.stdout.write(f"Fetched {len(videos)} videos from folder {project_id}")
-        return {video["name"]: video["player_embed_url"] for video in videos}
+        embeds: dict[str, str] = {}
+        for video in videos:
+            name, embed_url = video.get("name") or "", video.get("player_embed_url")
+            if embed_url:
+                embeds[name] = embed_url
+            else:
+                self.stdout.write(self.style.WARNING(f"No embed URL yet, skipped: {name}"))
+        return embeds
 
     def fetch_vimeo_data(self, access_token: str, project_ids: list[str]) -> dict[str, str]:
         """Fetch video data from Vimeo."""
