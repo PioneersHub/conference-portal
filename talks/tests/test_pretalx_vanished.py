@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 from django.core import mail
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from model_bakery import baker
 
 from events.models import Event
@@ -352,6 +353,42 @@ class TestImportFlagsVanishedTalks:
         )
         assert reopened.pk != dismissed.pk
         assert len(mail.outbox) == sent_before + 1
+
+
+def test_unreadable_submission_fails_the_run_and_keeps_its_talk(
+    httpx2_mock: respx.Router, event: Event
+) -> None:
+    """Pretalx still lists the talk, so it is not vanished, but cron must hear it was not synced."""
+    event.pretalx_url = URL
+    event.save(update_fields=["pretalx_url"])
+    _talk(event, "BAD001")
+    httpx2_mock.get(host="pretalx.com", path="/api/events/evt/submissions/").respond(
+        json={
+            "count": 2,
+            "next": None,
+            "results": [
+                {"code": "KEEP01", "title": "T", "state": "withdrawn", "speakers": []},
+                {"code": "BAD001", "title": None, "state": "confirmed"},
+            ],
+        },
+    )
+    out, err = StringIO(), StringIO()
+
+    with pytest.raises(CommandError, match="1 of 2 submissions failed"):
+        call_command(
+            "import_pretalx_talks",
+            "--event-slug=evt",
+            "--api-token=tok",
+            "--skip-images",
+            "--no-use-cache",
+            stdout=out,
+            stderr=err,
+        )
+
+    assert "1 failed" in out.getvalue()
+    assert "BAD001" in err.getvalue()
+    assert Talk.objects.filter(pretalx_code="BAD001").exists()
+    assert not PendingPretalxChange.objects.exists()
 
 
 def test_command_runs_the_check_on_a_live_fetch(httpx2_mock: respx.Router, event: Event) -> None:

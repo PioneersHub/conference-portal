@@ -176,14 +176,23 @@ class ProcessingMixin(LoggingMixin):
         Pass *unparsable_codes* (the client's list, possibly empty) only when *submissions* is the
         complete live list for the event. Only then are talks missing from it flagged as vanished;
         the default ``None`` skips that check, so a caller with a partial list cannot flag every
-        other talk.
+        other talk. Each of these codes also counts as a failed submission: its talk was not synced.
         """
-        stats = _new_stats(len(submissions))
+        unparsable = unparsable_codes or ()
+        stats = _new_stats(len(submissions) + len(unparsable))
+        stats["failed"] = len(unparsable)
         # Fresh per-run buffer so a re-run doesn't email last run's diffs.
         self._detected_changes = []
         self._failed_cards = 0
 
         self._log_mode_banners(ctx)
+        if unparsable:
+            ctx.log(
+                f"Could not read {len(unparsable)} submission(s) from Pretalx: "
+                f"{', '.join(unparsable)}. Their talks are left as they are",
+                VerbosityLevel.NORMAL,
+                "ERROR",
+            )
         self._prefetch_avatars(submissions, ctx)
         self._run_bulk_upserts(submissions, ctx)
         # Cache the template mtime once so each talk can compare against it without
@@ -192,7 +201,7 @@ class ProcessingMixin(LoggingMixin):
 
         for idx, submission in enumerate(submissions):
             ctx.log(
-                f"Processing {idx + 1}/{stats['total']}: {submission.title}",
+                f"Processing {idx + 1}/{len(submissions)}: {submission.title}",
                 VerbosityLevel.DETAILED,
             )
             self._process_one_with_stats(submission, ctx, stats)
