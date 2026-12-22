@@ -107,17 +107,14 @@ class Command(BaseCommand):
 
         return {str(code).strip(): str(video_id).strip() for code, video_id in raw.items()}
 
-    def resolve_event(self, event_slug: str) -> Event | None:
-        """Return the event to scope the update to, or None for an unscoped update."""
-        return resolve_event(event_slug)
-
     def talks_by_code(self, event: Event | None) -> dict[str, list[Talk]]:
         """
         Group the talks that have a Pretalx link by their Pretalx code.
 
         One query for the whole event, instead of one per entry in the map. Codes are kept in a list
         rather than collapsed to a single talk so an ambiguous code can be reported and skipped
-        instead of overwriting an arbitrary one of its matches.
+        instead of overwriting an arbitrary one of its matches. The keys are upper-cased: every
+        other lookup ignores the case of a code, and a map typed in lower case matched nothing.
         """
         talks = Talk.objects.exclude(pretalx_link="")
         if event is not None:
@@ -126,7 +123,7 @@ class Command(BaseCommand):
         by_code: dict[str, list[Talk]] = defaultdict(list)
         for talk in talks:
             if code := talk.pretalx_code:
-                by_code[code].append(talk)
+                by_code[code.upper()].append(talk)
         return by_code
 
     def update_video_links(
@@ -138,6 +135,7 @@ class Command(BaseCommand):
         """Point every talk named in *video_ids* at its YouTube recording."""
         plan = plan or UpdatePlan()
         stats = UpdateStats()
+        mapped_codes = {code.upper() for code in video_ids}
 
         for code, video_id in video_ids.items():
             if not YOUTUBE_ID_PATTERN.match(video_id):
@@ -153,7 +151,7 @@ class Command(BaseCommand):
         stats.missing_codes = sorted(
             code
             for code, talks in by_code.items()
-            if code not in video_ids and any(not talk.video_link for talk in talks)
+            if code not in mapped_codes and any(not talk.video_link for talk in talks)
         )
         return stats
 
@@ -164,7 +162,7 @@ class Command(BaseCommand):
         stats: UpdateStats,
     ) -> Talk | None:
         """Return the one talk with this Pretalx code, or None when there is no single match."""
-        matches = by_code.get(code, [])
+        matches = by_code.get(code.upper(), [])
         if not matches:
             stats.not_found += 1
             self.stdout.write(self.style.WARNING(f"{code}: no talk with this Pretalx code"))
@@ -243,7 +241,7 @@ class Command(BaseCommand):
         if dry_run:
             self.stdout.write(self.style.NOTICE("DRY RUN: No database changes will be made"))
 
-        event = self.resolve_event(options.get("event_slug", ""))
+        event = resolve_event(options.get("event_slug", ""))
         path = Path(options["json_file"])
         video_ids = self.load_map(path)
         scope = f"event '{event.slug}'" if event else "all events"

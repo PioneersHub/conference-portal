@@ -14,6 +14,7 @@ from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
+from talks.management.commands._event_scope import resolve_event
 from talks.management.commands.update_youtube_links import Command, UpdatePlan
 from talks.models import Talk
 
@@ -102,19 +103,19 @@ class TestLoadMap:
 class TestResolveEvent:
     """Verify resolve_event scopes the run and rejects unknown slugs."""
 
-    def test_known_slug(self, command: Command) -> None:
+    def test_known_slug(self) -> None:
         """Return the event matching the slug."""
         event = baker.make(Event, slug="pyconde-2026")
-        assert command.resolve_event("pyconde-2026") == event
+        assert resolve_event("pyconde-2026") == event
 
-    def test_empty_slug_is_unscoped(self, command: Command) -> None:
+    def test_empty_slug_is_unscoped(self) -> None:
         """Return None when no slug is given, meaning talks of every event."""
-        assert command.resolve_event("") is None
+        assert resolve_event("") is None
 
-    def test_unknown_slug_aborts(self, command: Command) -> None:
+    def test_unknown_slug_aborts(self) -> None:
         """Abort on a slug that does not resolve rather than updating every event."""
         with pytest.raises(CommandError, match="not found"):
-            command.resolve_event("typo")
+            resolve_event("typo")
 
 
 # ---------------------------------------------------------------------------
@@ -159,6 +160,20 @@ class TestUpdateVideoLinks:
         assert talk.video_link == f"https://youtu.be/{VIDEO_ID}?enablejsapi=1"
         assert talk.video_start_time == 0
         assert stats.updated == 1
+
+    def test_case_of_the_code_does_not_matter(self, command: Command) -> None:
+        """A lower-case code in the map finds its talk, and the talk is not listed as absent."""
+        talk = make_talk("KFPNUA")
+        by_code = command.talks_by_code(None)
+        plan = UpdatePlan(dry_run=True)
+
+        stats = command.update_video_links({"kfpnua": VIDEO_ID}, by_code, plan)
+
+        assert (stats.updated, stats.not_found, stats.missing_codes) == (1, 0, [])
+
+        command.update_video_links({"kfpnua": VIDEO_ID}, by_code)
+        talk.refresh_from_db()
+        assert VIDEO_ID in talk.video_link
 
     def test_stored_link_is_playable(self, command: Command) -> None:
         """The short URL that lands in the database renders as an embeddable one."""
