@@ -607,9 +607,13 @@ class TestCustomUserAdminViews:
             "is_active": "on",
             "is_staff": "on",
         }
+        for inline in ("emailaddress_set", "tickets", "event_access_grants"):
+            data |= {f"{inline}-TOTAL_FORMS": "0", f"{inline}-INITIAL_FORMS": "0"}
         response = client.post(url, data)
-        # Should redirect on success (302) or show form (200) if validation fails
-        assert response.status_code in (HTTPStatus.OK, HTTPStatus.FOUND)
+        assert response.status_code == HTTPStatus.FOUND, response.context["errors"]
+        created = CustomUser.objects.get(email="newsuperadmin@example.com")
+        assert created.is_superuser
+        assert created.check_password(SUPERUSER_FORM_SECRET)
 
     def test_changelist_uses_queryset(
         self,
@@ -708,10 +712,14 @@ class TestCustomUserAdminViews:
         request._messages = FallbackStorage(request)  # type: ignore[attr-defined]
 
         admin = CustomUserAdmin(CustomUser, site)
-        admin.save_model(request, user, form=SimpleNamespace(changed_data=["email"]), change=True)
+        form = SimpleNamespace(changed_data=["email"], initial={"email": "old@example.com"})
+        kept = EmailAddress.objects.create(user=user, email="ticket@example.com", verified=True)
+        admin.save_model(request, user, form=form, change=True)
 
-        old_ea.refresh_from_db()
-        assert old_ea.primary is False
+        # The corrected address may belong to somebody else, who could otherwise still log in.
+        assert not EmailAddress.objects.filter(pk=old_ea.pk).exists()
+        assert CustomUser.objects.for_login_email("old@example.com") is None
+        assert EmailAddress.objects.filter(pk=kept.pk).exists()
         new_ea = EmailAddress.objects.get(user=user, email="new@example.com")
         assert new_ea.primary is True
         assert new_ea.verified is True

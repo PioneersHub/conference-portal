@@ -592,15 +592,27 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
                 defaults={"primary": True, "verified": True},
             )
         elif form is not None and "email" in form.changed_data:
-            self._sync_primary_email_address(request, obj)
+            self._sync_primary_email_address(request, obj, form.initial.get("email") or "")
 
     @staticmethod
-    def _sync_primary_email_address(request: HttpRequest, user: CustomUser) -> None:
-        """Keep allauth's primary EmailAddress aligned when an admin edits ``user.email``."""
+    def _sync_primary_email_address(
+        request: HttpRequest,
+        user: CustomUser,
+        replaced: str,
+    ) -> None:
+        """
+        Keep allauth's primary EmailAddress aligned when an admin edits ``user.email``.
+
+        The *replaced* address goes. An admin edits it because it was wrong or belongs to somebody
+        else, and a verified address that stays behind can still log in to the account.
+        """
         if not user.email:
             return
         try:
             promote_primary_email(user, user.email, sync_user_email=False)
+            EmailAddress.objects.filter(user=user, email__iexact=replaced).exclude(
+                email__iexact=user.email,
+            ).delete()
         except IntegrityError:
             messages.warning(
                 request,
