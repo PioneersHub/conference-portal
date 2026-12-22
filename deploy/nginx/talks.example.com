@@ -18,6 +18,12 @@ limit_req_status 429;
 limit_conn_zone $binary_remote_addr zone=conn:10m;
 limit_conn_status 429;
 
+# Media files get zones of their own. The speaker page shows a photo per speaker, well over a hundred
+# at once, and nginx sends them from disk at little cost. In the shared zones they would use up the
+# allowance for the pages themselves, for everyone behind the same address.
+limit_req_zone $binary_remote_addr zone=media:10m rate=300r/s;
+limit_conn_zone $binary_remote_addr zone=media_conn:10m;
+
 # Access log without secrets.
 # The iCalendar feed URLs carry a bearer token in the path (calendar clients cannot log in), so the
 # log line shows <token> in its place. The format is "combined" with that one substitution.
@@ -156,8 +162,8 @@ server {
 
     # ── Media files ───────────────────────────────────────────────────────────────────────────────
     location ^~ /media/ {
-        limit_conn conn 100;
-        limit_req zone=general burst=20 nodelay;
+        limit_conn media_conn 500;
+        limit_req zone=media burst=600 nodelay;
         alias /var/opt/talks.example.com/media/;
         expires 30d;
         # Uploaded files: never sniffed into another type, and never run as a page. The sandbox CSP

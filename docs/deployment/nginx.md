@@ -83,27 +83,33 @@ with the nonce.
 
 ### Rate limiting and connection caps
 
-Two zones are defined in the `http{}` context (they must live there, not inside `server{}`):
+Four zones are defined in the `http{}` context (they must live there, not inside `server{}`):
 
 ```nginx
 limit_req_zone $binary_remote_addr zone=general:10m rate=30r/s;
 limit_conn_zone $binary_remote_addr zone=conn:10m;
+limit_req_zone $binary_remote_addr zone=media:10m rate=300r/s;
+limit_conn_zone $binary_remote_addr zone=media_conn:10m;
 ```
 
-The request-rate zone allows 30 requests per second per IP, with a per-location burst. It cannot be
-much lower, because many attendees share the venue's NAT IP address:
+The `general` request-rate zone allows 30 requests per second per IP, with a per-location burst. It
+cannot be much lower, because many attendees share the venue's NAT IP address:
 
-| Location   | Burst              | Notes                                           |
-| ---------- | ------------------ | ----------------------------------------------- |
-| `/`        | `burst=10`         | The app; queued bursts are delayed, not dropped |
-| `/static/` | `burst=30 nodelay` | Assets; a page load fetches many at once        |
-| `/media/`  | `burst=20 nodelay` | Uploaded images                                 |
+| Location   | Burst                          | Notes                                           |
+| ---------- | ------------------------------ | ----------------------------------------------- |
+| `/`        | `burst=10`                     | The app; queued bursts are delayed, not dropped |
+| `/static/` | `burst=30 nodelay`             | Assets; a page load fetches many at once        |
+| `/media/`  | `zone=media burst=600 nodelay` | Speaker photos and uploaded images              |
 
-Every proxied and file-serving location also sets `limit_conn conn 100`, a cap on the requests one
-IP address has in flight at the same time. Over HTTP/2, nginx counts each request, not each TCP
-connection, so one browser loading a page already uses several. Hundreds of attendees can share the
-venue's NAT address, so the cap is high. It stops one client from taking every worker. Requests over
-the limit get a `429`.
+The speaker page shows a photo per speaker, well over a hundred at once. Media files therefore have
+zones of their own (300 requests per second), so that they do not use up the allowance for the
+pages.
+
+The app and `/static/` also set `limit_conn conn 100`, and `/media/` sets
+`limit_conn media_conn 500`: a cap on the requests one IP address has in flight at the same time.
+Over HTTP/2, nginx counts each request, not each TCP connection, so one browser loading a page
+already uses several. Hundreds of attendees can share the venue's NAT address, so the cap is high.
+It stops one client from taking every worker. Requests over the limit get a `429`.
 
 ### Blocking scanner traffic early
 
