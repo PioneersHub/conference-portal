@@ -577,6 +577,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     # Near the top, so that it also marks the responses that later middleware returns early.
     "event_talks.middleware.VaryOnHtmxMiddleware",
+    "event_talks.middleware.HtmxLoginMiddleware",
     # Sends SECURE_CSP with a fresh nonce per response (see SECURITY above).
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

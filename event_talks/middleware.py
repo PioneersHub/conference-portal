@@ -1,9 +1,16 @@
 """Project-wide middleware that does not belong to one app."""
 
+from http import HTTPStatus
 from typing import TYPE_CHECKING
+from urllib.parse import parse_qs, urlsplit
 
+from django.conf import settings
+from django.contrib.auth import REDIRECT_FIELD_NAME
+from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import BadRequest
+from django.shortcuts import resolve_url
 from django.utils.cache import patch_cache_control, patch_vary_headers
+from django_htmx.middleware import HtmxDetails
 
 
 if TYPE_CHECKING:
@@ -44,6 +51,47 @@ class VaryOnHtmxMiddleware:
             and not response.has_header("Cache-Control")
         ):
             patch_cache_control(response, private=True, no_store=True)
+        return response
+
+
+class HtmxLoginMiddleware:
+    """
+    Send the whole page to the login when an HTMX request turns out to need one.
+
+    When a session ends, the next poll of an open page is redirected to the login. The browser
+    follows that on its own, so HTMX received the login page and put it into the small fragment it
+    was refreshing. ``HX-Redirect`` makes HTMX load the login page itself.
+    """
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        """Store the next callable in the middleware chain."""
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        """Turn a redirect to the login into one that HTMX applies to the page."""
+        response = self.get_response(request)
+        login_url = resolve_url(settings.LOGIN_URL)
+        target = response.get("Location", "")
+        parts = urlsplit(target)
+        if (
+            request.headers.get("HX-Request") != "true"
+            or parts.netloc
+            or parts.path != login_url
+            or request.path == login_url
+        ):
+            return response
+        # A fragment's own URL is no page to come back to, so return to the one it is part of. A
+        # full page load through HTMX keeps the page that was asked for, and a redirect that carries
+        # something else, such as the reason of an error, stays as it is.
+        page = HtmxDetails(request).current_url_abs_path
+        returns = REDIRECT_FIELD_NAME in parse_qs(parts.query)
+        if page and returns and request.headers.get("HX-Request-Type") != "full":
+            target = redirect_to_login(page, login_url).url
+        # Changed in place: a new response would lose the cookies and the security headers that
+        # other middleware has already put on this one.
+        response.status_code = HTTPStatus.OK
+        del response["Location"]
+        response["HX-Redirect"] = target
         return response
 
 
