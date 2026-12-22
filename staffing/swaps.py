@@ -114,8 +114,11 @@ def accept_swap(user: CustomUser, offer: SwapOffer) -> services.Outcome:
     with transaction.atomic():
         services.lock_staffing(duty.event_id)
         services.lock_users([offer.offered_by_id, user.pk])
+        # of=("self",): the joins below are nullable (a duty is a talk or a shift), and PostgreSQL
+        # refuses to lock the nullable side of an outer join. SQLite ignores row locks, so only the
+        # PostgreSQL test run notices.
         locked = (
-            SwapOffer.objects.select_for_update()
+            SwapOffer.objects.select_for_update(of=("self",))
             .select_related(
                 "assignment",
                 "assignment__role",
