@@ -39,6 +39,7 @@ from .models import (
     Shift,
     StaffingSettings,
     StaffRole,
+    SwapOffer,
     VolunteerProfile,
 )
 
@@ -254,9 +255,31 @@ class _ProblemBuilder:
             for row in staffing[duty.key]
         ]
 
+    def _given_up_roles(self) -> dict[tuple[int, tuple[str, int]], set[int]]:
+        """Return the roles people gave up or swapped away, by user id and duty key."""
+        spots = [
+            *GivenUp.objects.filter(role__event=self.event).values_list(
+                "user_id", "talk_id", "shift_id", "role_id"
+            ),
+            *SwapOffer.objects.filter(
+                status=SwapOffer.Status.ACCEPTED, assignment__role__event=self.event
+            ).values_list(
+                "offered_by_id",
+                "assignment__talk_id",
+                "assignment__shift_id",
+                "assignment__role_id",
+            ),
+        ]
+        found: dict[tuple[int, tuple[str, int]], set[int]] = defaultdict(set)
+        for user_id, talk_id, shift_id, role_id in spots:
+            key = ("talk", talk_id) if talk_id else ("shift", shift_id)
+            found[user_id, key].add(role_id)
+        return found
+
     def _candidates(self) -> list[solver.CandidateIn]:
         """Return every coming duty each volunteer may be placed in, from what they declared."""
         active_roles = {role.pk for role in self.roles if role.is_active}
+        given_up = self._given_up_roles()
         candidates = []
         for profile in self.profiles:
             for duty in self.coming:
@@ -276,6 +299,7 @@ class _ProblemBuilder:
                         place_level=fit.level if free_here else None,
                         asks=asks,
                         listed=listed,
+                        given_up=frozenset(given_up.get((profile.user_id, duty.key), ())),
                     ),
                 )
         return sorted(candidates, key=lambda c: (c.volunteer_id, c.talk_id))

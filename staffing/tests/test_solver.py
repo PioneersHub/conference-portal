@@ -161,6 +161,15 @@ class TestHardRules:
 
         assert plan(solution) == set()
 
+    def test_a_role_given_up_here_is_not_given_back(self) -> None:
+        """Someone who kept their other role in the talk may still do that one, unless they ask."""
+        roles = [RoleIn(CHAIR), RoleIn(TIMER)]
+        given_up = CandidateIn(ANN, 1, given_up=frozenset({TIMER}))
+        asked_again = CandidateIn(ANN, 1, given_up=frozenset({TIMER}), asks=((TIMER, 1),))
+
+        assert plan(run(problem([talk(1, 0)], [given_up], roles=roles))) == {(ANN, 1, CHAIR)}
+        assert (ANN, 1, TIMER) in plan(run(problem([talk(1, 0)], [asked_again], roles=roles)))
+
     def test_role_asked_for_by_name_beats_never(self) -> None:
         """A request for one role in one talk is allowed, even for a role ruled out in general."""
         volunteers = [VolunteerIn(ANN, role_levels=((TIMER, NEVER),))]

@@ -128,7 +128,8 @@ class CandidateIn:
     this duty. ``asks`` holds the roles they asked for here, each as (role id, choice), where the
     choice is 1 when no ask they put above it overlaps it, 2 when one does, and so on. ``listed``
     holds the number of each ask in their list for the day, (role id, number), which the scoring
-    ignores: it is there so that explanations can use the number the volunteer sees.
+    ignores: it is there so that explanations can use the number the volunteer sees. ``given_up``
+    holds the roles they gave up or swapped away here while they kept another one.
     """
 
     volunteer_id: int
@@ -136,6 +137,7 @@ class CandidateIn:
     place_level: int | None = HAPPY
     asks: tuple[tuple[int, int], ...] = ()
     listed: tuple[tuple[int, int], ...] = ()
+    given_up: frozenset[int] = frozenset()
 
     @property
     def wants(self) -> bool:
@@ -313,7 +315,8 @@ def _eligible_roles(
         if candidate.place_level is None and not asked_by_name:
             # Not free in general: only here for the roles they asked for.
             continue
-        if asked_by_name or volunteer.role_level(role.id) != NEVER:
+        ruled_out = role.id in candidate.given_up or volunteer.role_level(role.id) == NEVER
+        if asked_by_name or not ruled_out:
             result.append(role.id)
     return result
 

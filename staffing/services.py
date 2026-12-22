@@ -582,7 +582,7 @@ def give_up(
                 **duty.filter(),  # type: ignore[arg-type]
             )
             spot.delete()
-        preferences.note_declined(user, duty)
+        preferences.note_declined(user, duty, [spot.role_id for spot in still_held])
         notices.acknowledge(user, duty)
     return done
 

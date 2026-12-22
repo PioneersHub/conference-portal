@@ -170,7 +170,7 @@ def accept_swap(user: CustomUser, offer: SwapOffer) -> services.Outcome:
 
         # Both made up their minds about this duty: the one who swapped it away must not be planned
         # back into it, and an old "declined" of the one who takes it no longer holds.
-        preferences.note_declined(offer.offered_by, duty)
+        preferences.note_declined(offer.offered_by, duty, [assignment.role_id])
         preferences.forget_declined(user, duty)
         # The one who offered it gets an email that someone took it: they were waiting for that.
         notices.acknowledge(user, duty)

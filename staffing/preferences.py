@@ -305,14 +305,19 @@ def rated_duties(profile: VolunteerProfile) -> list[tuple[Wish, Duty]]:
     )
 
 
-def note_declined(user: CustomUser, duty: Duty) -> None:
+def note_declined(user: CustomUser, duty: Duty, role_ids: Iterable[int] = ()) -> None:
     """
     Remember that *user* could not do *duty*, so the allocation does not put them back.
 
-    Written when a volunteer gives a spot up or swaps it away. Without it, a later automatic run
-    could assign the same duty to the same person.
+    Written after a volunteer gave a spot up or swapped it away. Without it, a later automatic run
+    could assign the same duty to the same person. Someone who keeps another role in the duty did
+    not decline it: only their asks for *role_ids*, the roles they gave away, are taken back.
     """
-    set_wish(get_or_create_profile(user, duty.event), duty, Wish.Kind.DECLINED)
+    profile = get_or_create_profile(user, duty.event)
+    if Assignment.objects.filter(user=user, **duty.filter()).exists():
+        _take_back_asks(profile, Q(role_id__in=list(role_ids), **duty.filter()))
+        return
+    set_wish(profile, duty, Wish.Kind.DECLINED)
 
 
 def forget_declined(user: CustomUser, duty: Duty) -> None:

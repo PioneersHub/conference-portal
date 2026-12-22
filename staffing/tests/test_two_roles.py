@@ -17,8 +17,20 @@ from django.utils import timezone
 from icalendar import Calendar
 from model_bakery import baker
 
-from staffing.models import Assignment, GivenUp, SwapOffer, VolunteerCalendarToken
+from staffing import preferences
+from staffing.allocation import build_problem
+from staffing.duties import Duty
+from staffing.models import (
+    AllocationRun,
+    Ask,
+    Assignment,
+    GivenUp,
+    SwapOffer,
+    VolunteerCalendarToken,
+    Wish,
+)
 from staffing.reminders import send_due_reminders
+from staffing.swaps import accept_swap
 from staffing.views_ical import sign_calendar_token
 from users.models import CustomUser
 
@@ -29,7 +41,7 @@ if TYPE_CHECKING:
     from django.test import Client
 
     from events.models import Event
-    from staffing.models import StaffRole
+    from staffing.models import StaffRole, VolunteerProfile
     from staffing.tests._helpers import TalkFactory
     from talks.models import Talk
 
@@ -110,6 +122,41 @@ class TestMyDuties:
         assert GivenUp.objects.filter(reason="Ill").count() == len(picked)
         refused = "Choose at least one of your roles." in response.content.decode()
         assert refused == (not picked)
+
+    @pytest.mark.parametrize("swapped", [False, True])
+    def test_giving_one_role_away_does_not_decline_the_duty(
+        self,
+        client: Client,
+        event: Event,
+        moderator: CustomUser,
+        other_moderator: CustomUser,
+        both: Roles,
+        declare: Callable[..., VolunteerProfile],
+        soon: Talk,
+        *,
+        swapped: bool,
+    ) -> None:
+        """The next plan may keep them in the role they kept, but not put them in the other one."""
+        chair, timekeeper = both
+        profile = declare(moderator, soon)
+        preferences.add_ask(profile, Duty(soon), timekeeper.role)
+
+        if swapped:
+            offer = SwapOffer.objects.create(assignment=timekeeper, offered_by=moderator)
+            assert not accept_swap(other_moderator, offer).error
+        else:
+            client.force_login(moderator)
+            client.post(
+                reverse("staffing_give_up", args=[chair.pk]),
+                {"pick": "1", "spot": [str(timekeeper.pk)]},
+            )
+
+        assert Assignment.objects.get(user=moderator) == chair
+        assert not Wish.objects.filter(kind=Wish.Kind.DECLINED).exists()
+        assert not Ask.objects.exists()
+        problem = build_problem(event, AllocationRun.Mode.FULL)
+        (candidate,) = (c for c in problem.candidates if c.volunteer_id == moderator.pk)
+        assert candidate.given_up == {timekeeper.role_id}
 
     def test_a_forged_spot_of_someone_else_is_ignored(
         self,
