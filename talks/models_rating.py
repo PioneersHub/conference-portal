@@ -7,7 +7,7 @@ with ``talks.models``.
 """
 
 import secrets
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, Final
 
 from django.conf import settings
 from django.db import models
@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from users.models import CustomUser
 
 
+# The talk model by name, so that this module does not import it
+_TALK_MODEL: Final = "talks.Talk"
 # Rating score bounds (inclusive)
 MIN_RATING_SCORE = 1
 MAX_RATING_SCORE = 5
@@ -32,7 +34,7 @@ class Rating(models.Model):
     """Represents a user's rating of a talk, with an optional comment visible only to admins."""
 
     talk = models.ForeignKey(
-        "talks.Talk",
+        _TALK_MODEL,
         on_delete=models.CASCADE,
         related_name="ratings",
         help_text=_("The talk being rated"),
@@ -96,7 +98,7 @@ class SavedTalk(models.Model):
         help_text=_("The user who saved the talk"),
     )
     talk = models.ForeignKey(
-        "talks.Talk",
+        _TALK_MODEL,
         on_delete=models.CASCADE,
         related_name="saved_by",
         help_text=_("The saved talk"),
@@ -189,7 +191,7 @@ class TalkNote(models.Model):
         help_text=_("Attendee who wrote this private note"),
     )
     talk = models.ForeignKey(
-        "talks.Talk",
+        _TALK_MODEL,
         on_delete=models.CASCADE,
         related_name="notes",
         help_text=_("Talk this private note belongs to"),

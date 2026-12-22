@@ -12,7 +12,7 @@ from typing import Final
 import structlog
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 
 
 logger = structlog.get_logger(__name__)
@@ -71,7 +71,7 @@ def generate_event_icons(slug: str, icon_name: str) -> bool:
     try:
         with default_storage.open(icon_name, "rb") as handle, Image.open(handle) as raw:
             square = _square_rgba(raw)
-    except OSError, UnidentifiedImageError, Image.DecompressionBombError:
+    except OSError, Image.DecompressionBombError:
         logger.warning("event_icon_generation_failed", slug=slug, icon=icon_name, exc_info=True)
         return False
 

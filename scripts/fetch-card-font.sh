@@ -19,10 +19,11 @@ readonly FONT_SHA256="ae80a5e79e4afbf493e9f4684ec4988e6a861b3598102ee48950b4b7a7
 destination="${1:-assets/fonts/NotoSans.ttf}"
 
 sha256_of() {
+    local file="$1"
     if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$1" | cut -d' ' -f1
+        sha256sum "$file" | cut -d' ' -f1
     else
-        shasum -a 256 "$1" | cut -d' ' -f1
+        shasum -a 256 "$file" | cut -d' ' -f1
     fi
 }
 

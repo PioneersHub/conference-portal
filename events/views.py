@@ -17,13 +17,16 @@ if TYPE_CHECKING:
     from django.http import HttpRequest
 
 
+_PNG = "image/png"
+
+
 def _manifest_icons(ctx: dict[str, Any]) -> list[dict[str, str]]:
     """Build manifest icon entries from uploaded media icons or verified static icons."""
     media_icons: dict[str, str] = ctx.get("brand_media_icons") or {}
     if "icon_192" in media_icons and "icon_512" in media_icons:
         return [
-            {"src": media_icons["icon_192"], "sizes": "192x192", "type": "image/png"},
-            {"src": media_icons["icon_512"], "sizes": "512x512", "type": "image/png"},
+            {"src": media_icons["icon_192"], "sizes": "192x192", "type": _PNG},
+            {"src": media_icons["icon_512"], "sizes": "512x512", "type": _PNG},
         ]
 
     subdir: str = ctx.get("brand_assets_subdir") or ""
@@ -38,7 +41,7 @@ def _manifest_icons(ctx: dict[str, Any]) -> list[dict[str, str]]:
                 {
                     "src": staticfiles_storage.url(path),
                     "sizes": f"{size}x{size}",
-                    "type": "image/png",
+                    "type": _PNG,
                 },
             )
     return icons

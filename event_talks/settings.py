@@ -471,7 +471,7 @@ ALLAUTH_TRUSTED_PROXY_COUNT = env.int("ALLAUTH_TRUSTED_PROXY_COUNT", default=0)
 # obvious way for an operator to say "no IP ceiling", so it has to mean that.
 # What allauth accepts: "<amount>/<period><unit>/<scope>", e.g. "60/5m/ip". The unit is one of
 # s, m, h or d.
-_LOGIN_CODE_IP_RATE_LIMIT_RE = re.compile(r"^\d+/\d+(?:s|m|h|d)/(?:ip|key|user)$")
+_LOGIN_CODE_IP_RATE_LIMIT_RE = re.compile(r"^\d+/\d+[smhd]/(?:ip|key|user)$")
 _LOGIN_CODE_IP_RATE_LIMIT = env("LOGIN_CODE_IP_RATE_LIMIT", default="60/5m/ip").strip()
 if _LOGIN_CODE_IP_RATE_LIMIT and not _LOGIN_CODE_IP_RATE_LIMIT_RE.fullmatch(
     _LOGIN_CODE_IP_RATE_LIMIT,

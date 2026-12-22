@@ -66,8 +66,7 @@ def export_notes_markdown(request: HttpRequest) -> HttpResponse:
     lines: list[str] = ["# My Conference Notes", ""]
     note_list = list(notes)
     if not note_list:
-        lines.append("_No notes saved yet._")
-        lines.append("")
+        lines.extend(["_No notes saved yet._", ""])
     for note in note_list:
         talk = note.talk
         talk_url = request.build_absolute_uri(reverse("talk_detail", kwargs={"pk": talk.pk}))
@@ -78,13 +77,17 @@ def export_notes_markdown(request: HttpRequest) -> HttpResponse:
             meta_parts.append(timezone.localtime(talk.start_time).strftime("%Y-%m-%d %H:%M"))
         if talk.room:
             meta_parts.append(talk.room.name)
-        lines.append(f"## {talk.title}")
-        lines.append("")
-        lines.append(f"- {' | '.join(meta_parts)}")
-        lines.append(f"- {talk_url}")
-        lines.append("")
-        lines.append(note.content.strip())
-        lines.append("")
+        lines.extend(
+            [
+                f"## {talk.title}",
+                "",
+                f"- {' | '.join(meta_parts)}",
+                f"- {talk_url}",
+                "",
+                note.content.strip(),
+                "",
+            ],
+        )
 
     response = HttpResponse(
         "\n".join(lines),

@@ -242,8 +242,10 @@ class TestGenerate:
 
     def test_without_a_template_it_raises(self) -> None:
         """There is nothing to draw on, and the caller has to know."""
+        generator, talk, ctx = TalkImageGenerator(), self._talk(), self._ctx()
+
         with pytest.raises(FileNotFoundError, match="No template PNGs"):
-            TalkImageGenerator().generate(self._talk(), self._ctx())
+            generator.generate(talk, ctx)
 
 
 @pytest.mark.django_db
