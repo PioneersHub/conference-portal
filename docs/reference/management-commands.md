@@ -27,16 +27,16 @@ Every command that imports from an external source (`import_pretalx_talks`,
 `send_staffing_reminders` support `--dry-run`, which computes and reports without writing or sending
 email. Use it to preview a run before letting it touch live data.
 
-| Command                                               | Source                     | Writes to                           |
-| ----------------------------------------------------- | -------------------------- | ----------------------------------- |
-| [`import_pretalx_talks`](#import_pretalx_talks)       | Pretalx REST API           | Talks, Speakers, Rooms, Events      |
-| [`import_livestream_urls`](#import_livestream_urls)   | Google Sheet (xlsx export) | Streamings                          |
-| [`update_video_links`](#update_video_links)           | Vimeo API                  | Talk video links                    |
-| [`update_youtube_links`](#update_youtube_links)       | Local JSON map             | Talk video links                    |
-| [`generate_fake_talks`](#generate_fake_talks)         | Faker (local generator)    | Talks, Speakers, Rooms, Streamings  |
-| [`allocate_staff`](#allocate_staff)                   | Volunteer preferences      | Allocation runs, staff assignments  |
-| [`send_staffing_reminders`](#send_staffing_reminders) | Upcoming assignments       | Reminder emails, `reminder_sent_at` |
-| [`createuser`](#createuser)                           | CLI `--email`              | `CustomUser` (passwordless)         |
+| Command                                               | Source                     | Writes to                                |
+| ----------------------------------------------------- | -------------------------- | ---------------------------------------- |
+| [`import_pretalx_talks`](#import_pretalx_talks)       | Pretalx REST API           | Talks, Speakers, Rooms, Events           |
+| [`import_livestream_urls`](#import_livestream_urls)   | Google Sheet (xlsx export) | Streamings                               |
+| [`update_video_links`](#update_video_links)           | Vimeo API                  | Talk video links                         |
+| [`update_youtube_links`](#update_youtube_links)       | Local JSON map             | Talk video links                         |
+| [`generate_fake_talks`](#generate_fake_talks)         | Faker (local generator)    | Talks, Speakers, Rooms, Streamings       |
+| [`allocate_staff`](#allocate_staff)                   | Volunteer preferences      | Allocation runs, staff assignments       |
+| [`send_staffing_reminders`](#send_staffing_reminders) | Upcoming assignments       | Emails, `reminder_sent_at`, `DutyNotice` |
+| [`createuser`](#createuser)                           | CLI `--email`              | `CustomUser` (passwordless)              |
 
 !!! info "Where the env defaults come from"
 
@@ -516,7 +516,7 @@ Plans the staffing of one event from what its volunteers declared. It does the s
 - Optionally restrict the run to a single day (`--date`) or room (`--room`) while keeping other days
     or rooms fixed.
 - Store the plan as a preview that a superuser can open and apply on the allocation page.
-- With `--apply`, assign the plan at once.
+- With `--apply`, assign the plan at once, and email the volunteers whose duties changed.
 
 ### Usage
 
@@ -567,6 +567,10 @@ Sends pre-duty reminder emails to assigned volunteers whose talk or shift starts
 a host cron job (for example, every 5 minutes). Safe to run repeatedly: each assignment is stamped
 with `reminder_sent_at` when claimed so volunteers receive at most one reminder per duty.
 
+The command also tells volunteers whose duties are new or changed since they were last told, once
+their duties stayed the same for 10 minutes. See
+[Emails about new and changed duties](../features/staffing.md#emails-about-new-and-changed-duties).
+
 ### Usage
 
 ```bash
@@ -575,10 +579,10 @@ uv run python manage.py send_staffing_reminders
 
 ### Flags
 
-| Flag        | Default | What it does                                                      |
-| ----------- | ------- | ----------------------------------------------------------------- |
-| `--event`   | all     | Limit reminders to one active event by slug.                      |
-| `--dry-run` | off     | Count due reminders without sending emails or setting timestamps. |
+| Flag        | Default | What it does                                                       |
+| ----------- | ------- | ------------------------------------------------------------------ |
+| `--event`   | all     | Limit the emails to one active event by slug.                      |
+| `--dry-run` | off     | Count the emails that are due without sending or storing anything. |
 
 ### Example invocations
 

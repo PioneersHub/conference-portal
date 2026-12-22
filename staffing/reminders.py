@@ -7,18 +7,14 @@ runs never double-email a volunteer; if delivery raises, the timestamp is cleare
 """
 
 from collections import Counter
-from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal, cast
 
 import structlog
-from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Q
-from django.template.loader import render_to_string
-from django.utils import timezone, translation
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from events.models import Event
@@ -26,6 +22,7 @@ from utils.email_utils import email_for_log
 
 from .access import volunteers_of
 from .duties import HeldDuty, held_duties, with_duty
+from .mail import send_to_volunteer
 from .models import Assignment, StaffingSettings
 
 
@@ -88,37 +85,27 @@ def _due_duties(event: Event, now: datetime, cutoff: datetime) -> list[tuple[Cus
 
 
 def _send_one_reminder(user: CustomUser, held: HeldDuty) -> None:
-    """Render and deliver one reminder for *held*, all its roles, in the volunteer's language."""
+    """Send *user* the reminder for one duty, naming all their roles in it."""
     duty = held.duty
-    lang = getattr(user, "preferred_language", "") or ""
-    ctx_manager = translation.override(lang) if lang else nullcontext()
-    with ctx_manager:
-        local_start = timezone.localtime(duty.start)
-        local_end = timezone.localtime(duty.end)
-        context = {
-            "event": duty.event,
-            "duty": duty,
-            "role_names": held.role_names,
-            "roles": [assignment.role for assignment in held.assignments],
-            "user": user,
-            "local_start": local_start,
-            "local_end": local_end,
-        }
-        subject = _("[%(event)s] Reminder: %(role)s at %(place)s (%(time)s)") % {
+    local_start = timezone.localtime(duty.start)
+    context = {
+        "event": duty.event,
+        "duty": duty,
+        "role_names": held.role_names,
+        "roles": [assignment.role for assignment in held.assignments],
+        "local_start": local_start,
+        "local_end": timezone.localtime(duty.end),
+    }
+
+    def subject() -> str:
+        return _("[%(event)s] Reminder: %(role)s at %(place)s (%(time)s)") % {
             "event": duty.event.name,
             "role": held.role_names,
             "place": duty.place_name,
             "time": local_start.strftime("%H:%M"),
         }
-        body = render_to_string("staffing/email/duty_reminder.txt", context)
-        html_body = render_to_string("staffing/email/duty_reminder.html", context)
-        send_mail(
-            subject,
-            body,
-            settings.DEFAULT_FROM_EMAIL,
-            [user.email],
-            html_message=html_body,
-        )
+
+    send_to_volunteer(user, "duty_reminder", context, subject)
 
 
 def _claim_and_send(user: CustomUser, held: HeldDuty, moment: datetime) -> Outcome:

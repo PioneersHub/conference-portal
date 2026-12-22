@@ -252,7 +252,7 @@ class TestStaffingReminders:
         user.staff_events.add(event)
         assignment = Assignment.objects.create(talk=talk, role=role, user=user)
 
-        mocker.patch("staffing.reminders.send_mail", side_effect=OSError("SMTP down"))
+        mocker.patch("staffing.mail.send_mail", side_effect=OSError("SMTP down"))
         summary = send_due_reminders(now=now)
         assert summary.failed == 1
         assert summary.sent == 0
@@ -280,7 +280,8 @@ class TestStaffingReminders:
         assert assignment.reminder_sent_at is None
 
         call_command("send_staffing_reminders", event=event.slug)
-        assert len(mail.outbox) == 1
+        # The same command also tells volunteers about duties they have not heard of yet.
+        assert sum("Reminder" in message.subject for message in mail.outbox) == 1
 
         with pytest.raises(CommandError, match="No event with the slug"):
             call_command("send_staffing_reminders", event="missing-event")

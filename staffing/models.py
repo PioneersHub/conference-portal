@@ -863,6 +863,14 @@ class StaffingSettings(models.Model):
         ),
     )
 
+    notify_changes = models.BooleanField(
+        default=True,
+        help_text=_(
+            "Email volunteers their duties when a plan is applied, and again when their duties "
+            "change.",
+        ),
+    )
+
     class Meta:
         """Metadata for the StaffingSettings model."""
 
@@ -1019,6 +1027,47 @@ class VolunteerCalendarToken(models.Model):
         self.token = _new_calendar_token()
         self.save(update_fields=["token", "rotated_at"])
         return self.token
+
+
+class DutyNotice(models.Model):
+    """
+    What one volunteer was last told about their duties at one event.
+
+    A duty can change in many ways: a plan is applied, an organizer moves someone by hand, the
+    schedule import moves a talk. Comparing what the volunteer was told with what is true now finds
+    all of them, without each of those places having to remember to send an email. See ``notices``.
+    """
+
+    event = models.ForeignKey(_EVENT_MODEL, on_delete=models.CASCADE, related_name="duty_notices")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="duty_notices",
+    )
+    # Per duty ("talk:12"), what the volunteer knows: title, place, times and roles.
+    told = models.JSONField(default=dict, blank=True)
+    # The duties at the last look, while they differ from ``told``. An email goes out once they have
+    # stayed the same for a while, so someone moved three times in five minutes gets one.
+    pending = models.JSONField(null=True, blank=True)
+    pending_since = models.DateTimeField(null=True, blank=True)
+    # The duties named by an email that is being sent right now. They become ``told`` once it is
+    # out, so an email lost because the server stopped is sent again.
+    sending = models.JSONField(null=True, blank=True)
+    sending_since = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        """Metadata for the DutyNotice model."""
+
+        verbose_name = _("Duty notice")
+        verbose_name_plural = _("Duty notices")
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["event", "user"], name="one_duty_notice_per_event"),
+        ]
+
+    def __str__(self) -> str:
+        """Return who was told about which event."""
+        return f"Duties of {self.user} at {self.event}"
 
 
 class SwapOffer(models.Model):

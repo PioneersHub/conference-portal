@@ -29,7 +29,7 @@ from talks.models import Room, Talk
 from talks.utils import parse_iso_date, wants_htmx_fragment
 from utils.params import parse_id
 
-from . import allocation, preferences, services
+from . import allocation, notices, preferences, services
 from .access import staffing_admin, staffing_events, volunteers_of
 from .duties import Duty, duty_of, with_duty
 from .models import (
@@ -579,6 +579,7 @@ def _run_context(run: AllocationRun) -> dict[str, Any]:
         "timed_out": allocation.has_timed_out(run),
         "is_preview": is_preview,
         "is_stale": is_preview and allocation.is_stale(run),
+        "emails_changes": is_preview and notices.is_on(run.event),
         "changes": _changes(run, lookup),
         "added": len(run.proposal.get("add", [])),
         "removed": len(run.proposal.get("remove", [])),
@@ -630,6 +631,9 @@ def apply_run_view(request: HttpRequest, run_id: int) -> HttpResponse:
         )
     else:
         messages.success(request, _("The plan is applied."))
+        if notices.is_on(run.event):
+            notices.send_changes_task.enqueue(run.event_id, request.build_absolute_uri("/"))
+            messages.info(request, _("Everyone whose duties changed gets an email."))
     return redirect("staffing_allocation_detail", run_id=run.pk)
 
 

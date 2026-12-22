@@ -1,0 +1,68 @@
+{% load i18n %}
+{% get_current_language as language %}
+<!DOCTYPE html>
+<html lang="{{ language }}">
+  <head>
+    <meta charset="utf-8" />
+    <title>{% translate "Your duties" %}</title>
+  </head>
+  <body style="font-family: sans-serif; color: #1f2937; line-height: 1.5;">
+    <p>{% blocktranslate with name=user.label %}Hi {{ name }},{% endblocktranslate %}</p>
+    <p>
+      {% if changes.first %}
+        {% blocktranslate with event_name=event.name %}Thank you for helping at {{ event_name }}! These are your duties.{% endblocktranslate %}
+      {% else %}
+        {% blocktranslate with event_name=event.name %}Your duties at {{ event_name }} changed.{% endblocktranslate %}
+      {% endif %}
+    </p>
+    {% if changes.new %}
+      {% if not changes.first %}
+        <h2 style="font-size: 1.1em;">{% translate "New" %}</h2>
+      {% endif %}
+      <ul>
+        {% for line in changes.new %}
+          <li>{% include "staffing/email/_duty_line.html" %}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if changes.changed %}
+      <h2 style="font-size: 1.1em;">{% translate "Changed" %}</h2>
+      <ul>
+        {% for line, before in changes.changed %}
+          <li>
+            {% include "staffing/email/_duty_line.html" %}
+            <br />
+            <span style="color: #6b7280;">{% translate "Before:" %} {{ before.start|date:"D, M j, H:i" }} - {{ before.end|date:"H:i" }}, {{ before.place }}, {{ before.roles }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if changes.gone %}
+      <h2 style="font-size: 1.1em;">{% translate "No longer yours" %}</h2>
+      <ul>
+        {% for line in changes.gone %}
+          <li>{% include "staffing/email/_duty_line.html" %}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if changes.everything and not changes.first %}
+      <h2 style="font-size: 1.1em;">{% translate "All your duties now" %}</h2>
+      <ul>
+        {% for line in changes.everything %}
+          <li>{% include "staffing/email/_duty_line.html" %}</li>
+        {% endfor %}
+      </ul>
+    {% elif not changes.first %}
+      <p>{% translate "You have no duties right now." %}</p>
+    {% endif %}
+    {% if changes.everything %}
+      <p>{% translate "Can't make one of them? Offer it for swap or give it up on your duties page." %}</p>
+    {% endif %}
+    {% if url %}
+      <p>
+        <a href="{{ url }}">{% translate "Open my duties" %}</a>
+      </p>
+    {% endif %}
+    <p>{% translate "Thank you for volunteering!" %}</p>
+  </body>
+</html>

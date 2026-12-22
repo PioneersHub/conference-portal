@@ -41,6 +41,7 @@ erDiagram
     VolunteerProfile ||--o{ Wish : "wishes"
     VolunteerProfile ||--o{ Ask : "asks"
     CustomUser ||--o{ GivenUp : "gave up"
+    CustomUser ||--o{ DutyNotice : "was told"
     Event ||--o{ Station : "has"
     Station ||--o{ Shift : "has"
     Shift ||--o{ Assignment : "staffed by"
@@ -425,7 +426,20 @@ How one event wants its staffing planned. One optional row per event.
 
 Key fields: `transition_minutes`, `forbid_tight_changes`, `fairness` (50, 100, or 300 percent), and
 `take_window_minutes` (how long before a duty starts a volunteer may take an open spot in it; 0
-turns that off).
+turns that off), `reminder_minutes_before` (0 turns reminders off), and `notify_changes` (whether
+volunteers are emailed about new and changed duties).
+
+### DutyNotice
+
+What one volunteer was last told about their duties at one event, one row per event and user.
+
+Key fields:
+
+- `told` - per duty (`talk:12`, `shift:3`), the title, place, times, and roles as JSON. Whatever
+    differs from this now is news to the volunteer and goes into the next email.
+- `pending`, `pending_since` - their duties at the last look, and since when they are like that. The
+    cron job writes once they stayed the same for 10 minutes.
+- `sent_at` - when the last email went out.
 
 ### AllocationRun
 

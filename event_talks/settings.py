@@ -730,6 +730,9 @@ MAILERS = {"default": {"BACKEND": email_backend, "OPTIONS": email_options}}
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="webmaster@localhost")
 # https://docs.djangoproject.com/en/dev/ref/settings/#std-setting-SERVER_EMAIL
 SERVER_EMAIL = env("SERVER_EMAIL", default="root@localhost")
+# The address people open this site at, for links in emails sent by cron jobs: without a request
+# there is no other way to know it. When empty, those emails leave the link out.
+SITE_URL = env("SITE_URL", default="").rstrip("/")
 
 # https://anymail.dev/en/stable/esps/
 # https://anymail.dev/en/stable/esps/mailgun/

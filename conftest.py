@@ -77,3 +77,13 @@ def _clear_cache(settings: Settings) -> Generator[None]:
     cache.clear()
     yield
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_site_url(settings: Settings) -> None:
+    """
+    Run without ``SITE_URL``, whatever the developer's own ``django-vars.env`` says.
+
+    It changes every link in an email, so the tests of those links would depend on that file.
+    """
+    settings.SITE_URL = ""

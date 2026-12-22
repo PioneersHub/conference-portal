@@ -1,0 +1,23 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=user.label %}Hi {{ name }},{% endblocktranslate %}
+
+{% if changes.first %}{% blocktranslate with event_name=event.name %}Thank you for helping at {{ event_name }}! These are your duties.{% endblocktranslate %}{% else %}{% blocktranslate with event_name=event.name %}Your duties at {{ event_name }} changed.{% endblocktranslate %}{% endif %}
+{% if changes.new %}{% if not changes.first %}
+{% translate "New" %}
+{% endif %}{% for line in changes.new %}
+- {% include "staffing/email/_duty_line.txt" %}{% endfor %}{% endif %}{% if changes.changed %}
+{% translate "Changed" %}
+{% for line, before in changes.changed %}
+- {% include "staffing/email/_duty_line.txt" %}  {% translate "Before:" %} {{ before.start|date:"D, M j, H:i" }} - {{ before.end|date:"H:i" }}, {{ before.place }}, {{ before.roles }}
+{% endfor %}{% endif %}{% if changes.gone %}
+{% translate "No longer yours" %}
+{% for line in changes.gone %}
+- {% include "staffing/email/_duty_line.txt" %}{% endfor %}{% endif %}{% if changes.everything and not changes.first %}
+{% translate "All your duties now" %}
+{% for line in changes.everything %}
+- {% include "staffing/email/_duty_line.txt" %}{% endfor %}{% elif not changes.first %}
+{% translate "You have no duties right now." %}
+{% endif %}
+{% if changes.everything %}{% translate "Can't make one of them? Offer it for swap or give it up on your duties page." %}{% endif %}{% if url %}
+{{ url }}{% endif %}
+
+{% translate "Thank you for volunteering!" %}{% endautoescape %}

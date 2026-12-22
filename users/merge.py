@@ -17,7 +17,14 @@ from django.db.models import Exists, OuterRef, Q
 from django.db.models.functions import Lower
 
 from staffing import services
-from staffing.models import AllocationRun, Assignment, GivenUp, SwapOffer, VolunteerProfile
+from staffing.models import (
+    AllocationRun,
+    Assignment,
+    DutyNotice,
+    GivenUp,
+    SwapOffer,
+    VolunteerProfile,
+)
 from talks.models import Speaker, Talk
 from talks.models_open_spaces import OpenSpaceSession
 from talks.models_pretalx import PendingPretalxChange
@@ -58,6 +65,8 @@ _OWNED_ROWS: tuple[tuple[type[Model], str, tuple[tuple[str, ...], ...]], ...] = 
     (SwapOffer, "accepted_by", ()),
     # The volunteer's preferences hang off the profile, so they move with it.
     (VolunteerProfile, "user", (("event",),)),
+    # What they were told about their duties. The kept account hears about the duties it gains.
+    (DutyNotice, "user", (("event",),)),
     # A Discord role can make the orphan staff, so it may have reviewed imports and edited data in
     # the admin. Keep that history pointing at a real person instead of losing it.
     (PendingPretalxChange, "applied_by", ()),

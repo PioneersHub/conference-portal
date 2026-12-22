@@ -161,6 +161,7 @@ In production, it goes through Mailgun with [django-anymail].
 | `EMAIL_TIMEOUT`         | `10`                                          | SMTP socket timeout in seconds.                              |
 | `DEFAULT_FROM_EMAIL`    | `webmaster@localhost`                         | Default `From` address.                                      |
 | `SERVER_EMAIL`          | `root@localhost`                              | `From` address for error mail to admins.                     |
+| `SITE_URL`              | empty                                         | Address of this site, for links in emails from cron jobs.    |
 | `MAILGUN_API_KEY`       | empty                                         | Mailgun API key. The Anymail backend requires it.            |
 | `MAILGUN_API_URL`       | `https://api.eu.mailgun.net/v3`               | Mailgun API base URL.                                        |
 | `MAILGUN_SENDER_DOMAIN` | empty                                         | Mailgun sending domain. The Anymail backend requires it.     |

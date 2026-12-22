@@ -5,7 +5,7 @@ from typing import Any
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from events.models import Event
-from staffing import allocation
+from staffing import allocation, notices
 from staffing.models import AllocationRun
 from talks.models import Room
 from talks.utils import parse_iso_date
@@ -49,7 +49,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--apply",
             action="store_true",
-            help="Assign the plan at once instead of storing it as a preview",
+            help="Assign the plan at once, and email the volunteers whose duties change",
         )
 
     def handle(self, *args: Any, **options: Any) -> None:  # noqa: ARG002
@@ -100,6 +100,8 @@ class Command(BaseCommand):
                 )
                 raise CommandError(msg) from error
             self.stdout.write(self.style.SUCCESS("The plan is applied."))
+            told = notices.send_changes(event)
+            self.stdout.write(f"Emailed {told['sent']} volunteers, {told['failed']} failed.")
         else:
             self.stdout.write("Stored as a preview. Nothing is assigned yet.")
 

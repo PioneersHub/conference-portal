@@ -17,6 +17,9 @@
     <p class="text-sm text-muted mb-4">
       {% if is_admin %}
         {% trans "Pick a day to see who staffs each talk and shift. Choose “Assign” or “Change” on a spot to put someone there." %}
+        {% if emails_changes %}
+          {% trans "Volunteers get an email about a change once their duties have stayed the same for 10 minutes." %}
+        {% endif %}
       {% else %}
         {% trans "Pick a day to see who staffs each talk and shift. Choose “Ask for this” on an open spot, and use “For me” to rank a talk against the ones at the same time. The organizers decide who goes where." %}
       {% endif %}

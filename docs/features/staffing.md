@@ -170,6 +170,30 @@ To send automatic pre-duty reminder emails, run
 cron job every 5 minutes. Each assignment stores `reminder_sent_at` when claimed, so volunteers
 receive at most one reminder per duty.
 
+### Emails about new and changed duties
+
+Volunteers do not have to reload the page to learn what they are doing. The app remembers what each
+volunteer was last told (`DutyNotice`), compares it with their duties now, and emails what is new,
+what changed, and what is no longer theirs, followed by their full list.
+
+- **When you apply a plan**, everyone whose duties changed gets the email right away.
+- **After any other change** (an assignment by hand, an edit in the admin, a talk moved by the
+    Pretalx import), the cron job `send_staffing_reminders` sends it once that volunteer's duties
+    stayed the same for 10 minutes. A change to something that starts within the hour does not wait.
+- **A volunteer's own changes** are not emailed to them. When someone accepts a swap, the volunteer
+    who offered it is told.
+
+Only the time, the place, and the roles count as a change. A corrected title does not. Hidden talks
+and talks without a time are left out.
+
+To turn these emails off for one event, clear Notify changes in its staffing settings. Set
+[`SITE_URL`](../getting-started/configuration.md) so that emails sent by the cron job can link to
+the site.
+
+!!! note "The first run after an upgrade"
+
+    Nobody was told anything yet, so each volunteer with upcoming duties gets one email that lists them.
+
 ### The automatic allocation
 
 Open `/staffing/allocation/` as a superuser to review coverage counts, volunteer declarations, and
@@ -184,7 +208,8 @@ held by deactivated users).
     page when the preview is ready.
 5. Inspect the preview: added and removed assignments, reasons for unfilled spots, asks not granted,
     and per-volunteer hours.
-6. Select Apply this plan to commit the assignments, or Discard to drop the preview.
+6. Select Apply this plan to commit the assignments and email everyone whose duties changed, or
+    Discard to drop the preview.
 
 Nothing changes in the live schedule until you apply the preview. If the schedule, assignments, or
 volunteer availability change after computation, the input fingerprint no longer matches and the app

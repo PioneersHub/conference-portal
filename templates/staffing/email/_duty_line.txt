@@ -1,0 +1,2 @@
+{{ line.start|date:"D, M j, H:i" }} - {{ line.end|date:"H:i" }}, {{ line.place }}
+  {{ line.roles }}{% if line.title != line.place %}: {{ line.title }}{% endif %}

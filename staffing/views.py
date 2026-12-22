@@ -30,7 +30,7 @@ from talks.grid_utils import build_grid_slices, build_time_labels, grid_line_nam
 from talks.utils import parse_iso_date, wants_htmx_fragment
 from utils.params import parse_id
 
-from . import preferences, services, swaps, views_ical
+from . import notices, preferences, services, swaps, views_ical
 from .access import (
     event_volunteers,
     is_staffing_admin,
@@ -621,6 +621,9 @@ def staffing_grid_view(request: HttpRequest) -> HttpResponse:
     context = _grid_context(user, selected_event_id, selected_date)
     context["schedule_layout"] = layout_choice(request)
     context["calendar_feed_url"] = views_ical.signed_feed_url(request, user)
+    context["emails_changes"] = context["is_admin"] and any(
+        notices.is_on(event) for event in context["events"] if selected_event_id in {None, event.pk}
+    )
     return render(request, "staffing/grid.html", context)
 
 

@@ -16,7 +16,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from . import preferences, services
+from . import notices, preferences, services
 from .access import (
     is_staffing_admin,
     is_volunteer_for,
@@ -172,6 +172,8 @@ def accept_swap(user: CustomUser, offer: SwapOffer) -> services.Outcome:
         # back into it, and an old "declined" of the one who takes it no longer holds.
         preferences.note_declined(offer.offered_by, duty)
         preferences.forget_declined(user, duty)
+        # The one who offered it gets an email that someone took it: they were waiting for that.
+        notices.acknowledge(user, duty)
 
         locked.status = SwapOffer.Status.ACCEPTED
         locked.accepted_by = user

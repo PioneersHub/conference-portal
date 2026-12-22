@@ -23,7 +23,7 @@ from django.utils.translation import gettext as _
 from events.models import Event
 from users.models import CustomUser
 
-from . import preferences
+from . import notices, preferences
 from .access import is_volunteer_for, staffable_shifts, staffable_talks, staffing_events
 from .duties import Duty, duty_of, overlapping, sort_duties, with_duty
 from .models import (
@@ -583,6 +583,7 @@ def give_up(
             )
             spot.delete()
         preferences.note_declined(user, duty)
+        notices.acknowledge(user, duty)
     return done
 
 
@@ -631,6 +632,7 @@ def take(user: CustomUser, duty: Duty, role: StaffRole, slot_index: int) -> Outc
             **duty.filter(),  # type: ignore[arg-type]
         )
         preferences.forget_declined(user, duty)
+        notices.acknowledge(user, duty)
     return Outcome(warning=_("The spot is yours. The organizers will see that you took it."))
 
 
