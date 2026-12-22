@@ -567,6 +567,9 @@ MIDDLEWARE = [
     "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    # After the CSRF check, which is the first to read a form body and handles a client that
+    # hangs up in the middle of one.
+    "event_talks.middleware.RejectNulMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     # Binds a request_id and the user's id to every log line written while the request runs, so
     # the lines of one request can be found together. After AuthenticationMiddleware, which it

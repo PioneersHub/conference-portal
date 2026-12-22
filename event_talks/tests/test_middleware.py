@@ -1,5 +1,6 @@
 """Tests for the project-wide middleware."""
 
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
@@ -7,6 +8,7 @@ from django.http import HttpRequest, HttpResponse, HttpResponseBase
 from django.urls import reverse
 
 from event_talks.middleware import VaryOnHtmxMiddleware
+from users.models import CustomUser
 
 
 if TYPE_CHECKING:
@@ -42,3 +44,21 @@ def test_existing_vary_header_is_kept() -> None:
     response = VaryOnHtmxMiddleware(view)(HttpRequest())
 
     assert _vary(response) == ["Cookie", "HX-Request", "HX-Request-Type"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "path",
+    ["/talks/?q=%00", "/talks/?track=a%00b", "/talks/speakers/?q=%00", "/talks/%00/", "/?%00=1"],
+)
+def test_a_nul_in_the_url_is_a_bad_request(client: Client, path: str) -> None:
+    """PostgreSQL refuses text with a NUL, so each of these was a 500 in production."""
+    client.force_login(CustomUser.objects.create_user(email="ada@example.com"))
+    assert client.get(path).status_code == HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.django_db
+def test_a_nul_in_a_form_is_a_bad_request(client: Client) -> None:
+    """The login form looks the posted event up by its slug."""
+    response = client.post(reverse("account_login"), {"email": "a@example.com", "event": "x\0"})
+    assert response.status_code == HTTPStatus.BAD_REQUEST
