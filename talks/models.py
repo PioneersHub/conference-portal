@@ -923,6 +923,8 @@ class Talk(models.Model):
             self.duration = self.default_duration()
         if not self.track:
             self.track = self.default_track()
+        # The admin form stores None when the start time is cleared, which means "no slot yet".
+        self.start_time = self.start_time or FAR_FUTURE
         self.end_time = self.start_time + self.duration
         self.video_link = self._enrich_video_link()
         self.pretalx_code = pretalx_code_from_link(self.pretalx_link)
@@ -951,6 +953,7 @@ class Talk(models.Model):
         """Validate the Pretalx code, room/event coherence, and that the talk doesn't overlap."""
         super().clean()
         self._validate_unique_pretalx_code()
+        self.start_time = self.start_time or FAR_FUTURE
 
         # A talk's room must belong to the same event as the talk (rooms are event-scoped).
         # Guarded on event_id so it stays correct while a talk is mid-edit without an event.
@@ -959,7 +962,8 @@ class Talk(models.Model):
                 _("The selected room belongs to a different event than this talk."),
             )
 
-        if not self.room or not self.start_time or not self.duration:
+        # Talks without a slot all sit at the same sentinel time, which is not a real overlap.
+        if not self.room or not self.is_scheduled or not self.duration:
             return
 
         if self.has_room_conflict(

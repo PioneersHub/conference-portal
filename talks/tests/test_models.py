@@ -17,7 +17,7 @@ from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
-from talks.models import Room, Streaming, Talk, prefetch_streamings
+from talks.models import FAR_FUTURE, Room, Streaming, Talk, prefetch_streamings
 from talks.types import VideoProvider
 from users.models import CustomUser
 
@@ -457,6 +457,35 @@ class TestTalkRoomConflict:
         room = baker.make(Room)
         talk = baker.prepare(Talk, room=room, duration=timedelta())
         talk.clean()  # Should not raise
+
+    def test_clearing_the_start_time_removes_the_slot(self) -> None:
+        """An empty start time in a form means "no slot yet", even with others in the same room."""
+        event = baker.make(Event)
+        room = baker.make(Room, event=event)
+        duration = timedelta(minutes=30)
+        baker.make(Talk, event=event, room=room, start_time=FAR_FUTURE, duration=duration)
+        talk = baker.make(
+            Talk, event=event, room=room, start_time=timezone.now(), duration=duration
+        )
+        form_class = forms.modelform_factory(Talk, fields=["start_time", "duration", "room"])
+
+        form = form_class(
+            {"start_time": "", "duration": "00:30:00", "room": room.pk}, instance=talk
+        )
+        assert form.is_valid(), form.errors
+        form.save()
+
+        talk.refresh_from_db()
+        assert talk.start_time == FAR_FUTURE
+        assert talk.end_time == FAR_FUTURE + duration
+
+    def test_save_without_a_start_time_removes_the_slot(self) -> None:
+        """Code that saves without validating gets the same treatment as the admin form."""
+        talk = baker.make(Talk, start_time=timezone.now())
+        talk.start_time = None  # type: ignore[assignment]
+        talk.save()
+        talk.refresh_from_db()
+        assert not talk.is_scheduled
 
     def test_clean_raises_on_overlap(self) -> None:
         """Talk.clean() raises ValidationError when overlapping another talk."""
