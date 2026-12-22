@@ -12,7 +12,7 @@ from model_bakery import baker
 
 from events.models import Event
 from talks.grid_utils import build_grid_slices as _build_grid_slices
-from talks.models import Room, SavedTalk, Talk
+from talks.models import Room, SavedTalk, Speaker, Talk
 from users.models import CustomUser
 from utils.test_perf import assert_no_n_plus_one
 
@@ -470,6 +470,52 @@ class TestScheduleView:
         content = response.content.decode()
         assert "Tutorial Item" in content
         assert "Keynote Item" not in content
+
+    @pytest.mark.parametrize(
+        "stale", [{"track": "Last Year"}, {"presentation_type": Talk.PresentationType.KEYNOTE}]
+    )
+    def test_filter_value_the_day_does_not_offer_is_dropped(
+        self,
+        client: Client,
+        user: CustomUser,
+        rooms: list[Room],
+        event: Event,
+        stale: dict[str, str],
+    ) -> None:
+        """A track or type left over from another day or event does not empty the schedule."""
+        baker.make(
+            Talk,
+            title="Only Talk",
+            event=event,
+            room=rooms[0],
+            track="PyData",
+            presentation_type=Talk.PresentationType.TALK,
+            start_time=timezone.now(),
+            duration=timedelta(minutes=30),
+        )
+        client.force_login(user)
+
+        response = client.get(reverse("schedule"), stale)
+
+        assert "Only Talk" in response.content.decode()
+        assert response.context["selected_track"] == ""
+        assert response.context["selected_type"] == ""
+
+    def test_search_finds_every_speaker(
+        self,
+        client: Client,
+        user: CustomUser,
+        today_talks: list[Talk],
+    ) -> None:
+        """A speaker hidden behind "2 more" on the card is still found by name."""
+        for name in ("Ada One", "Bea Two", "Cleo Three", "Zoe Last"):
+            today_talks[0].speakers.add(baker.make(Speaker, name=name))
+        client.force_login(user)
+
+        response = client.get(reverse("schedule"), {"q": "zoe"})
+
+        shown = [item["talk"].title for item in response.context["schedule_items"]]
+        assert shown == ["Talk 1"]
 
     def test_schedule_skips_talks_without_rooms(
         self,

@@ -113,7 +113,8 @@ def _talk_matches_search(talk: Talk, search: SearchOptions) -> bool:
     """
     Return True if a talk matches the search term, or if there is no term.
 
-    The searched text is the title and the speaker names, the two things the card shows. The code
+    The searched text is the title and each speaker's name, as in the talk list. The card shortens a
+    long speaker list to "and 3 more", so its text would miss everyone after the second. The code
     match is exact, not a substring, to stay in step with the talk list: a pretalx code is an
     identifier, half of one is not a hit, and the matching switches do not apply to it.
     """
@@ -121,7 +122,7 @@ def _talk_matches_search(talk: Talk, search: SearchOptions) -> bool:
         return True
     return (
         search.matches(talk.title)
-        or search.matches(talk.speaker_names)
+        or any(search.matches(speaker.name) for speaker in talk.speakers.all())
         or search.query.lower() == talk.pretalx_code.lower()
     )
 
@@ -245,8 +246,20 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
     # Filters -----------------------------------------------------------------
     search = SearchOptions.from_request(request)
     filter_saved = request.GET.get("saved", "")
+    # Track & type options for filter dropdowns
+    all_tracks = sorted({t.track for t in talks if t.track})
+    existing_types = sorted({t.presentation_type for t in talks if t.presentation_type})
+    presentation_types = [(ptype, Talk.PresentationType(ptype).label) for ptype in existing_types]
+
+    # Switching day or event keeps the other filters in the URL. A value the new day does not offer
+    # is dropped, because the dropdown cannot show it and the schedule would be empty for no
+    # visible reason.
     filter_track = request.GET.get("track", "")
+    if filter_track not in all_tracks:
+        filter_track = ""
     filter_type = request.GET.get("presentation_type", "")
+    if filter_type not in existing_types:
+        filter_type = ""
     schedule_filters = {
         "saved": filter_saved if request.user.is_authenticated else "",
         "track": filter_track,
@@ -258,11 +271,6 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
         saved_talk_ids,
         search,
     )
-
-    # Track & type options for filter dropdowns
-    all_tracks = sorted({t.track for t in talks if t.track})
-    existing_types = sorted({t.presentation_type for t in talks if t.presentation_type})
-    presentation_types = [(ptype, Talk.PresentationType(ptype).label) for ptype in existing_types]
 
     years = {d.year for d in available_dates}
     has_multiple_years = len(years) > 1
