@@ -1072,17 +1072,24 @@ class Talk(models.Model):
         Return the video start time for this talk.
 
         Returns the talk's stored video_start_time if it exists. Otherwise, calculates the start
-        time based on the corresponding streaming. Returns 0 if no start time can be determined.
+        time based on the corresponding streaming. Returns 0 if no start time can be determined, or
+        if the talk has its own recording: that one starts with the talk, not with the room stream.
         """
         if self.video_start_time is not None:
             return self.video_start_time
 
         # Calculate seconds between streaming start and talk start
-        if streaming := self.streaming:
+        if (streaming := self.streaming) and self._plays(streaming):
             # A stream may start up to STREAMING_START_MARGIN after the talk, which would give a
             # negative offset ("Jump to -0:30"). The talk is then at the very start of the video.
             return max(0, int((self.start_time - streaming.start_time).total_seconds()))
         return 0
+
+    def _plays(self, streaming: Streaming) -> bool:
+        """Return whether the talk's video is the room stream, also when the link was copied."""
+        link = streaming.video_link
+        # ``save`` adds the player parameter to the talk's link, not to the stream's.
+        return self.video_link in ("", link, add_query_param(link, "enablejsapi", "1"))
 
     def allow_videos_for(self, user: AbstractBaseUser | AnonymousUser | None) -> Self:
         """

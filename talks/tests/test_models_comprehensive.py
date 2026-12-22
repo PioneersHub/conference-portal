@@ -323,6 +323,38 @@ class TestTalkComprehensive:
         result = talk.get_video_start_time()
         assert result == pytest.approx(3600, abs=5)
 
+    @pytest.mark.parametrize(
+        ("own_link", "expected"),
+        [
+            ("https://youtube.com/watch?v=own", 0),
+            # The stream's link copied to the talk still plays the stream.
+            ("https://youtube.com/live", 3600),
+        ],
+    )
+    def test_get_video_start_time_with_a_link_on_the_talk(
+        self, own_link: str, expected: int
+    ) -> None:
+        """The room stream's offset says nothing about the talk's own recording."""
+        room = baker.make(Room)
+        now = timezone.now()
+        baker.make(
+            Streaming,
+            room=room,
+            start_time=now - timedelta(hours=1),
+            end_time=now + timedelta(hours=2),
+            video_link="https://youtube.com/live",
+        )
+        talk = baker.make(
+            Talk,
+            room=room,
+            start_time=now,
+            duration=timedelta(minutes=30),
+            video_link=own_link,
+            video_start_time=None,
+        )
+        assert talk.streaming is not None
+        assert talk.get_video_start_time() == expected
+
     def test_get_video_start_time_never_negative(self) -> None:
         """A stream that starts just after the talk gives offset 0, not a negative jump."""
         room = baker.make(Room)
