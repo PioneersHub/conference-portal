@@ -11,6 +11,7 @@ from staffing import preferences
 from staffing.duties import Duty
 from staffing.models import Ask, Assignment, Availability, Level, VolunteerProfile, Wish
 from staffing.preferences import Fit, covers, merge, overlaps_any
+from staffing.tests._helpers import rate
 
 
 if TYPE_CHECKING:
@@ -275,25 +276,18 @@ class TestAsks:
             ("Third", 2),
         ]
 
-    def test_an_ask_lifts_never_and_never_takes_back_the_asks(
+    def test_an_ask_lifts_an_older_never(
         self,
         profile: VolunteerProfile,
         talk: Talk,
         chair_role: StaffRole,
-        timekeeper_role: StaffRole,
     ) -> None:
-        """Both roles' asks go with a "Never"; the level is kept for the duty."""
-        preferences.set_duty_level(profile, Duty(talk), Level.NEVER)
+        """The two contradict each other, and the ask is the newer answer."""
+        rate(profile, Duty(talk), Level.NEVER)
         preferences.add_ask(profile, Duty(talk), chair_role)
-        lifted = Wish.objects.first()
-        preferences.add_ask(profile, Duty(talk), timekeeper_role)
 
-        took_back = preferences.set_duty_level(profile, Duty(talk), Level.NEVER)
-
-        assert lifted is None
-        assert took_back is True
-        assert not Ask.objects.exists()
-        assert Wish.objects.get().level == Level.NEVER
+        assert not Wish.objects.exists()
+        assert Ask.objects.count() == 1
 
     def test_an_ask_lifts_declined(
         self, profile: VolunteerProfile, talk: Talk, chair_role: StaffRole
@@ -308,25 +302,19 @@ class TestAsks:
         assert fit.is_candidate
         assert not Wish.objects.filter(kind=Wish.Kind.DECLINED).exists()
 
-    @pytest.mark.parametrize(
-        ("level", "kind"),
-        [
-            (Level.FAVORITE, ""),
-            (Level.HAPPY, ""),
-            (Level.IF_NEEDED, ""),
-            (Level.NEVER, Wish.Kind.DECLINED),
-            (None, Wish.Kind.DECLINED),
-        ],
-    )
-    def test_a_level_other_than_never_lifts_declined(
-        self, profile: VolunteerProfile, talk: Talk, level: int | None, kind: str
+    def test_clearing_drops_a_level_and_an_audience_plan_but_not_declined(
+        self, profile: VolunteerProfile, make_talk: TalkFactory
     ) -> None:
-        """Saying they would help after giving a spot up ends the "declined"; "Never" does not."""
-        preferences.set_wish(profile, Duty(talk), Wish.Kind.DECLINED)
+        """Having given a spot up is a fact, not an answer the volunteer takes back here."""
+        rated, watched, declined = make_talk("Rated"), make_talk("Watched"), make_talk("Declined")
+        rate(profile, Duty(rated), Level.FAVORITE)
+        preferences.set_wish(profile, Duty(watched), Wish.Kind.ATTEND)
+        preferences.set_wish(profile, Duty(declined), Wish.Kind.DECLINED)
 
-        preferences.set_duty_level(profile, Duty(talk), level)
+        for talk in (rated, watched, declined):
+            preferences.clear_answer(profile, Duty(talk))
 
-        assert Wish.objects.get().kind == kind
+        assert [wish.talk for wish in Wish.objects.all()] == [declined]
 
 
 class TestFit:

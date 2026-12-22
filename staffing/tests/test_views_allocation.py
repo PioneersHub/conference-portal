@@ -22,6 +22,7 @@ from staffing.models import (
     StaffRole,
     Wish,
 )
+from staffing.tests._helpers import rate
 from staffing.views_allocation import _why
 from users.models import CustomUser
 from utils.test_perf import assert_no_n_plus_one
@@ -840,7 +841,7 @@ def test_a_duty_ruled_out_needs_attention(
 ) -> None:
     """A "Never" on the talk itself is named as such, not as the room."""
     profile = declare(moderator, talk)
-    preferences.set_duty_level(profile, Duty(talk), Level.NEVER)
+    rate(profile, Duty(talk), Level.NEVER)
     put(moderator, talk)
     client.force_login(admin_user)
 

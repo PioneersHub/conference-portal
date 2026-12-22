@@ -1,10 +1,9 @@
 """
 Tests for what a volunteer says on the grid about one talk or shift.
 
-They ask for an open spot right where they see it, rank each duty on its card against the ones at
-the same time, or plan to sit in a talk's audience. One answer per duty, so a card never shows two
-that disagree. The My duties page lists their asks and audience plans. Administrators see the asks
-on the cards and decide.
+They ask for an open spot right where they see it, or say that they want to watch the talk, so
+nobody plans them elsewhere at that time. The My duties page lists their asks and audience plans.
+Administrators see the asks on the cards and decide.
 """
 
 from datetime import timedelta
@@ -18,7 +17,16 @@ from model_bakery import baker
 from events.models import Event
 from staffing import preferences, services
 from staffing.duties import Duty
-from staffing.models import Ask, Assignment, Level, PlacePreference, StaffRole, Wish
+from staffing.models import (
+    Ask,
+    Assignment,
+    Level,
+    PlacePreference,
+    StaffRole,
+    VolunteerProfile,
+    Wish,
+)
+from staffing.tests._helpers import rate
 from talks.models import Talk
 
 
@@ -111,7 +119,6 @@ class TestAsk:
         assert not Assignment.objects.exists()
         content = response.content.decode()
         assert "You asked · #1" in content
-        assert "For the roles you did not ask for." in content
         assert _asks(_mine(client)) == [[("Wanted", "Session Chair", 1, ())]]
 
     def test_an_open_slot_offers_to_ask_once_per_role(
@@ -231,10 +238,11 @@ class TestAsk:
         make_talk: TalkFactory,
         chair_role: StaffRole,
     ) -> None:
-        """Taking back an ask leaves the rank the volunteer gave the talk."""
+        """Taking back an ask leaves a level the volunteer gave the talk earlier."""
         talk = make_talk("Liked", offset=TOMORROW)
         client.force_login(moderator)
-        _choose(client, talk, str(Level.FAVORITE))
+        profile = preferences.get_or_create_profile(moderator, talk.event)
+        rate(profile, Duty(talk), Level.FAVORITE)
         _ask(client, talk, chair_role)
 
         _take_back(client, talk, chair_role)
@@ -361,55 +369,58 @@ class TestAsk:
 
 
 # ---------------------------------------------------------------------------
-# The menu on each card
+# Watching a talk
 # ---------------------------------------------------------------------------
+WATCH = "I want to watch this"
+
+
 @pytest.mark.django_db
-class TestChoice:
-    """One menu per card: a level for the duty, the audience, or "Not set"."""
+class TestWatch:
+    """One button per talk: say that you want to watch it, or take that back."""
 
-    def test_levels_rank_parallel_talks(
-        self,
-        client: Client,
-        moderator: CustomUser,
-        other_room: Room,
-        make_talk: TalkFactory,
-    ) -> None:
-        """Room 1 over room 2 at the same time, and the card shows what was chosen."""
-        first = make_talk("First", offset=TOMORROW)
-        second = make_talk("Second", room=other_room, offset=TOMORROW)
-        client.force_login(moderator)
-
-        _choose(client, first, str(Level.FAVORITE))
-        response = _choose(client, second, str(Level.IF_NEEDED))
-
-        levels = dict(Wish.objects.values_list("talk__title", "level"))
-        assert levels == {"First": Level.FAVORITE, "Second": Level.IF_NEEDED}
-        choices = {item.duty.title: item.my_choice for item in response.context["grid_items"]}
-        assert choices == {"First": str(Level.FAVORITE), "Second": str(Level.IF_NEEDED)}
-
-    def test_never_takes_back_an_ask_and_an_ask_lifts_never(
+    def test_watching_and_undoing_it(
         self,
         client: Client,
         moderator: CustomUser,
         make_talk: TalkFactory,
-        chair_role: StaffRole,
     ) -> None:
-        """An ask and a "Never" contradict each other, so the newer one wins and says so."""
-        talk = make_talk("Changed my mind", offset=TOMORROW)
+        """The card shows the plan with an undo button, in both layouts."""
+        talk = make_talk("Watched", offset=TOMORROW)
         client.force_login(moderator)
-        _ask(client, talk, chair_role)
+        before = client.get(reverse("staffing_grid"), {"date": _day(talk)}).content.decode()
 
-        never = _choose(client, talk, str(Level.NEVER))
-        after_never = (_wish(moderator, talk), Ask.objects.count())
-        _ask(client, talk, chair_role)
+        watching = _choose(client, talk, Wish.Kind.ATTEND).content.decode()
+        listed = [duty.title for _wish, duty in _mine(client).context["my_audience"]]
+        undone = _choose(client, talk, "").content.decode()
 
-        assert never.context["staffing_warning"] == "Your asks for this one are taken back."
-        assert after_never[0] is not None
-        assert (after_never[0].level, after_never[1]) == (Level.NEVER, 0)
-        assert _wish(moderator, talk) is None
-        assert Ask.objects.count() == 1
+        layouts = 2
+        assert before.count(WATCH) == undone.count(WATCH) == layouts
+        assert WATCH not in watching
+        assert watching.count("You will watch this") == layouts
+        assert listed == ["Watched"]
+        assert not Wish.objects.exists()
 
-    def test_audience_replaces_a_parallel_ask_and_says_so(
+    def test_the_cards_have_no_menu(
+        self,
+        client: Client,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        make_shift: ShiftFactory,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """No button where it makes no sense: on a shift, or in a talk one works in."""
+        make_shift(offset=TOMORROW)
+        put(moderator, make_talk("Mine", offset=TOMORROW))
+        client.force_login(moderator)
+
+        page = client.get(
+            reverse("staffing_grid"), {"date": _day(Talk.objects.get())}
+        ).content.decode()
+
+        assert WATCH not in page
+        assert "For me" not in page
+
+    def test_it_replaces_a_parallel_ask_and_says_so(
         self,
         client: Client,
         moderator: CustomUser,
@@ -421,41 +432,16 @@ class TestChoice:
         watched = make_talk("Watched", offset=TOMORROW)
         parallel = make_talk("Parallel", room=other_room, offset=TOMORROW)
         client.force_login(moderator)
-        _choose(client, parallel, str(Level.FAVORITE))
         _ask(client, parallel, chair_role)
 
-        response = _choose(client, watched, services.AUDIENCE)
+        response = _choose(client, watched, Wish.Kind.ATTEND)
 
         assert response.context["staffing_warning"] == (
             "This replaces your wish for something at the same time: Parallel (Side Room)"
         )
-        assert [duty.title for _wish, duty in _mine(client).context["my_audience"]] == ["Watched"]
         assert _mine(client).context["my_ask_days"] == []
-        # The parallel talk keeps its rank; only the ask went.
-        kept = _wish(moderator, parallel)
-        assert kept is not None
-        assert (kept.kind, kept.level) == ("", Level.FAVORITE)
 
-    def test_a_level_ends_the_audience_plan_and_not_set_clears_all(
-        self,
-        client: Client,
-        moderator: CustomUser,
-        make_talk: TalkFactory,
-    ) -> None:
-        """The card shows one answer, so picking another one replaces it."""
-        talk = make_talk("Watched", offset=TOMORROW)
-        client.force_login(moderator)
-        _choose(client, talk, services.AUDIENCE)
-
-        _choose(client, talk, str(Level.HAPPY))
-        level = _wish(moderator, talk)
-        _choose(client, talk, "")
-
-        assert level is not None
-        assert (level.kind, level.level) == ("", Level.HAPPY)
-        assert not Wish.objects.exists()
-
-    def test_audience_while_on_duty_is_refused(
+    def test_it_is_refused_while_on_duty(
         self,
         client: Client,
         moderator: CustomUser,
@@ -468,7 +454,7 @@ class TestChoice:
         watched = make_talk("Watched", room=other_room, offset=TOMORROW)
         client.force_login(moderator)
 
-        response = _choose(client, watched, services.AUDIENCE)
+        response = _choose(client, watched, Wish.Kind.ATTEND)
 
         assert "You are on duty at that time" in response.context["staffing_error"]
         assert not Wish.objects.exists()
@@ -480,29 +466,91 @@ class TestChoice:
         talk: Talk,
         make_shift: ShiftFactory,
     ) -> None:
-        """An unknown value, a shift's audience, or another event's talk is refused."""
+        """A level (the cards once had them), a shift's audience, or another event's talk."""
         shift = make_shift(offset=TOMORROW)
         foreign: Talk = baker.make(Talk, event=baker.make(Event, is_active=True))
         client.force_login(moderator)
 
-        assert _choose(client, talk, "9").status_code == HTTPStatus.NOT_FOUND
-        assert _choose(client, shift, services.AUDIENCE).status_code == HTTPStatus.NOT_FOUND
-        assert _choose(client, foreign, "1").status_code == HTTPStatus.NOT_FOUND
+        assert _choose(client, talk, "1").status_code == HTTPStatus.NOT_FOUND
+        assert _choose(client, talk, Wish.Kind.DECLINED).status_code == HTTPStatus.NOT_FOUND
+        assert _choose(client, shift, Wish.Kind.ATTEND).status_code == HTTPStatus.NOT_FOUND
+        assert _choose(client, foreign, "").status_code == HTTPStatus.NOT_FOUND
 
-    def test_a_duty_that_is_over_keeps_its_answer(
+    @pytest.mark.parametrize("choice", ["", Wish.Kind.ATTEND])
+    def test_a_talk_that_is_over_keeps_its_answer(
+        self,
+        client: Client,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        choice: str,
+    ) -> None:
+        """The past cannot be planned any more, and its card has no button."""
+        past = make_talk("Past", offset=-TOMORROW)
+        client.force_login(moderator)
+
+        response = _choose(client, past, choice)
+
+        assert response.context["staffing_error"] == "This is over already."
+        assert WATCH not in response.content.decode()
+
+    def test_clearing_without_any_answer_leaves_no_trace(
         self,
         client: Client,
         moderator: CustomUser,
         make_talk: TalkFactory,
     ) -> None:
-        """The past is not ranked any more, and its card has no menu."""
-        past = make_talk("Past", offset=-TOMORROW)
+        """No profile is created for someone who only pressed "Undo" twice."""
         client.force_login(moderator)
 
-        response = _choose(client, past, str(Level.FAVORITE))
+        response = _choose(client, make_talk(offset=TOMORROW), "")
 
-        assert response.context["staffing_error"] == "This is over already."
-        assert 'name="choice"' not in response.content.decode()
+        assert response.status_code == HTTPStatus.OK
+        assert not VolunteerProfile.objects.exists()
+
+
+@pytest.mark.django_db
+class TestEarlierRatings:
+    """Levels given while the cards had a menu still count, so they can be seen and removed."""
+
+    def test_listed_under_preferences_with_a_way_to_remove_them(
+        self,
+        client: Client,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        make_shift: ShiftFactory,
+    ) -> None:
+        """
+        Only coming ones, in time order.
+
+        Removing one leads back to the list.
+        """
+        coming, past = make_talk("Coming", offset=TOMORROW), make_talk("Past", offset=-TOMORROW)
+        shift = make_shift(offset=TOMORROW - 240, minutes=60)
+        profile = preferences.get_or_create_profile(moderator, coming.event)
+        for duty in (coming, past, shift):
+            rate(profile, Duty(duty), Level.NEVER)
+        client.force_login(moderator)
+
+        page = client.get(reverse("staffing_availability"))
+        removed = client.post(
+            reverse("staffing_choice", args=["talk", coming.pk]),
+            {"choice": "", "page": "availability"},
+        )
+
+        assert [duty.title for _wish, duty in page.context["rated"]] == ["Reception", "Coming"]
+        assert "Talks and shifts you rated earlier" in page.content.decode()
+        assert removed.headers["Location"] == (
+            f"{reverse('staffing_availability')}?event={coming.event_id}#rated"
+        )
+        assert not Wish.objects.filter(talk=coming).exists()
+
+    def test_not_shown_to_someone_without_any(self, client: Client, moderator: CustomUser) -> None:
+        """Most people never used the menu."""
+        client.force_login(moderator)
+
+        content = client.get(reverse("staffing_availability")).content.decode()
+
+        assert "rated earlier" not in content
 
 
 # ---------------------------------------------------------------------------
@@ -512,7 +560,7 @@ class TestChoice:
 class TestWhoSeesAsks:
     """Administrators see every ask on the cards; volunteers see only their own."""
 
-    def test_admin_sees_the_asks_and_their_own_menu(
+    def test_admin_sees_the_asks_and_may_watch_too(
         self,
         client: Client,
         admin_user: CustomUser,
@@ -520,7 +568,7 @@ class TestWhoSeesAsks:
         make_talk: TalkFactory,
         chair_role: StaffRole,
     ) -> None:
-        """The card names who asked and for what; the admin also ranks for themselves."""
+        """The card names who asked and for what; the admin has plans of their own as well."""
         talk = make_talk("Wanted", offset=TOMORROW)
         services.ask(moderator, Duty(talk), chair_role)
         client.force_login(admin_user)
@@ -533,7 +581,7 @@ class TestWhoSeesAsks:
         assert "Asked:" in content
         assert "mod@example.com" in content
         assert "(Session Chair #1)" in content
-        assert 'name="choice"' in content
+        assert WATCH in content
         assert reverse("staffing_ask", args=["talk", talk.pk, chair_role.pk]) not in content
 
     def test_admin_does_not_see_the_ask_of_a_deactivated_account(
@@ -613,7 +661,7 @@ class TestWhoSeesAsks:
         talk = make_talk("Not this one", offset=TOMORROW)
         profile = declare(moderator, talk)
         PlacePreference.objects.create(profile=profile, room=talk.room, level=Level.FAVORITE)
-        preferences.set_duty_level(profile, Duty(talk), Level.NEVER)
+        rate(profile, Duty(talk), Level.NEVER)
 
         groups = services.slot_candidates([moderator], Duty(talk), chair_role)
 
@@ -631,7 +679,7 @@ def test_admin_is_warned_when_overruling_a_duty_never(
     """Assigning someone to a talk they ruled out works, with a warning that names the talk."""
     talk = make_talk("Not this one", offset=TOMORROW)
     profile = declare(moderator, talk)
-    preferences.set_duty_level(profile, Duty(talk), Level.NEVER)
+    rate(profile, Duty(talk), Level.NEVER)
 
     outcome = services.assign(admin_user, Duty(talk), chair_role, 0, moderator)
 

@@ -241,6 +241,7 @@ def _context(request: HttpRequest, event: Event) -> dict[str, Any]:
         "days": _days(user, event, profile),
         "places": _places(event, profile),
         "roles": _roles(event, profile),
+        "rated": preferences.rated_duties(profile) if profile else [],
         "levels": Level.choices,
         "midday": MIDDAY.strftime("%H:%M"),
         "query": urlencode({"event": event.pk}),

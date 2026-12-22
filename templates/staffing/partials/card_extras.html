@@ -2,10 +2,10 @@
 {% load staffing_tags %}
 {% comment %}
   The bottom of a card on the grid. Administrators see who asked to help here, each role with its
-  place in that person's order ("#1" is their first choice at that time). Everyone gets the
-  menu with their own answer for the duty, until it is over: administrators volunteer too, and the
-  automatic allocation reads their levels and audience plans like anyone's. Needs what the card
-  has, plus variant and roomy.
+  place in that person's order ("#1" is their first choice at that time). Everyone can say that
+  they want to watch a talk, until it is over: nobody then plans them elsewhere at that time.
+  Administrators can too, since they may be planned like anyone. Needs what the card has, plus
+  roomy.
 {% endcomment %}
 {% if is_admin and item.asks %}
   <p class="mt-1 text-muted {% if roomy %}text-sm{% else %}text-xs{% endif %}">
@@ -16,6 +16,29 @@
     {% endfor %}
   </p>
 {% endif %}
-{% if not item.is_over %}
-  {% include "staffing/partials/my_choice.html" %}
+{% if item.can_watch %}
+  <form method="post"
+        action="{% url 'staffing_choice' duty.kind duty.pk %}"
+        hx-post="{% url 'staffing_choice' duty.kind duty.pk %}"
+        hx-target="#staffing-grid-table"
+        hx-swap="outerHTML"
+        class="mt-2 flex flex-wrap items-center gap-2 {% if roomy %}text-sm{% else %}text-xs{% endif %}">
+    {% csrf_token %}
+    <input type="hidden" name="event" value="{{ selected_event }}">
+    <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+    <input type="hidden"
+           name="choice"
+           value="{% if not item.watching %}attend{% endif %}">
+    {% if item.watching %}
+      <span class="badge badge-purple">{% trans "You will watch this" %}</span>
+    {% endif %}
+    <button type="submit"
+            class="{% if roomy %}btn-neutral min-h-11 text-sm{% else %}text-subtle hover:text-brand-blue underline{% endif %}">
+      {% if item.watching %}
+        {% trans "Undo" %}
+      {% else %}
+        {% trans "I want to watch this" %}
+      {% endif %}
+    </button>
+  </form>
 {% endif %}

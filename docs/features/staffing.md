@@ -31,7 +31,7 @@ A volunteer who staffs one event sees only that event and gets HTTP 404 for ever
 | View who staffs each talk and shift                 | Yes       | Yes       |
 | Declare availability and preferences                | Yes       | Yes       |
 | Ask for an open spot                                | Yes       | No        |
-| Rank a duty or mark a talk to attend                | Yes       | Yes       |
+| Mark a talk to attend                               | Yes       | Yes       |
 | Give up a spot or offer a peer swap                 | Yes       | Yes       |
 | Take an open spot shortly before start              | Yes       | Yes       |
 | Update live room capacity status                    | Yes       | Yes       |
@@ -91,9 +91,11 @@ On each talk or shift card, you can take two actions:
 
 1. Select Ask for this on an open role to request that spot. The app adds the ask to the end of your
     daily list.
-2. Choose a value in the For me menu: Favorite, Happy to, If needed, Never, In the audience (talks
-    only), or Not set. A duty-level choice overrides your general room or station rating for that
-    duty alone.
+2. Select I want to watch this on a talk to keep that time free. The solver then never plans you
+    elsewhere during it. Select Undo to take it back.
+
+Earlier versions had a For me menu on each card to rate a single talk or shift. Ratings given there
+still count. You can see and remove them under Preferences on the availability page.
 
 Your daily ask order matters only when two asks overlap in time. Each ask shows which other asks it
 overlaps. If an ask has no overlap, the solver treats it as a first choice.
@@ -153,7 +155,8 @@ with an extra badge for manual review.
 
 ### Assign volunteers manually
 
-Superusers see every volunteer ask and rank directly on each card in `/staffing/`.
+Superusers see every volunteer ask, with its place in that person's order, on each card in
+`/staffing/`.
 
 1. Select Assign or Change on any slot to open the volunteer picker. The picker groups volunteers by
     fit: asked for this duty, free with favorite place and role, free, declared nothing,

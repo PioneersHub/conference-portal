@@ -423,9 +423,9 @@ the dashboard's time-based states are easy to see.
 - Create volunteers (`volunteer1@example.com` and so on) who are staff for the event. Add the
     "Timekeeper" and "A/V" talk roles, and three stations with three-hour shifts: "Reception"
     ("Questions"), "Badge control" ("Badge check"), and "T-shirt desk" ("T-shirts"). Let most
-    volunteers give free time and levels for places and roles, rank a few single duties, and now and
-    then ask for a few spots at the same time, in order, or plan to sit in an audience. The event is
-    then ready for the staffing grid and the automatic allocation.
+    volunteers give free time and levels for places and roles, and now and then ask for a few spots
+    at the same time, in order, or plan to sit in an audience. The event is then ready for the
+    staffing grid and the automatic allocation.
 
 ### Usage
 

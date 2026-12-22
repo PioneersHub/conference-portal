@@ -1,0 +1,32 @@
+{% load i18n %}
+{% comment %}
+  Single talks and shifts the volunteer rated on the grid, when the cards still had a menu for
+  that. The ratings count in every plan, so they are listed here with a way to remove them. Most
+  people have none and never see this. Needs rated, pairs of a wish and its duty.
+{% endcomment %}
+{% if rated %}
+  <section id="rated" aria-labelledby="rated-heading">
+    <h2 id="rated-heading" class="font-semibold text-heading">{% trans "Talks and shifts you rated earlier" %}</h2>
+    <p class="text-sm text-muted mb-3">
+      {% trans "These ratings still count. Remove one to be treated like everyone else there." %}
+    </p>
+    <ul class="space-y-2 text-sm list-none p-0 m-0">
+      {% for wish, duty in rated %}
+        <li class="flex flex-wrap items-center justify-between gap-2">
+          <span class="min-w-0">
+            <span class="block font-medium text-heading break-words">{{ duty.title }}</span>
+            <span class="block text-muted">
+              {{ duty.start|date:"D H:i" }} · {{ duty.place_name }} · {{ wish.get_level_display }}
+            </span>
+          </span>
+          <form method="post" action="{% url 'staffing_choice' duty.kind duty.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="choice" value="">
+            <input type="hidden" name="page" value="availability">
+            <button type="submit" class="btn-neutral min-h-11 md:min-h-0 text-sm">{% trans "Remove" %}</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}

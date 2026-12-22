@@ -403,13 +403,12 @@ happy to, 3 if needed, and 4 never. A missing row means "happy to".
 
 ### Wish
 
-A volunteer's answer for one talk or shift they did not ask for, in one row, so a duty never carries
-two answers that disagree. Unique per profile and duty.
+A volunteer's answer for one talk or shift they did not ask for. Unique per profile and duty.
 
 Key fields: `talk` or `shift`; `kind` (`attend` to sit in a talk's audience, `declined` after being
 removed from a duty they could not do, or empty); and `level` (the same four levels as above, for
-this duty only, or empty to let the level of its place count). A row with an empty `kind` holds only
-a level. An `attend` row has no level.
+this duty only, or empty to let the level of its place count). No page sets `level` any more, but
+stored levels still count until the volunteer removes them. An `attend` row has no level.
 
 ### Ask
 

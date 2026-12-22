@@ -21,7 +21,7 @@
           {% trans "Volunteers get an email about a change once their duties have stayed the same for 10 minutes." %}
         {% endif %}
       {% else %}
-        {% trans "Pick a day to see who staffs each talk and shift. Choose “Ask for this” on an open spot, and use “For me” to rank a talk against the ones at the same time. The organizers decide who goes where." %}
+        {% trans "Pick a day to see who staffs each talk and shift. Choose “Ask for this” on an open spot you would like. The organizers decide who goes where." %}
         {% trans "Your own duties and asks are listed under" %}
         <a href="{% url 'staffing_mine' %}?event={{ selected_event }}"
            class="text-brand-blue hover:underline">{% trans "My duties" %}</a>.
@@ -42,7 +42,7 @@
       {# Rendered alone, as staffing/grid.html#grid-table, after every change over HTMX. #}
       {% partialdef grid-table inline %}
         {% comment %}
-        Staffing grid. Volunteers ask for open spots and rank each duty on its card; administrators fill
+        Staffing grid. Volunteers ask for open spots and say what they want to watch; administrators fill
         the slots. Swapped in place on every change via HTMX.
         {% endcomment %}
         <div id="staffing-grid-table">

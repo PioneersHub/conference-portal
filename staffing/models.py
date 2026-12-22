@@ -666,11 +666,10 @@ class Wish(models.Model):
     """
     What a volunteer said about one particular talk or shift: one row per volunteer and duty.
 
-    A row holds a level for the duty itself, a plan to sit in a talk's audience ("attend"), or the
-    note that they could not do the duty ("declined"). The level ranks parallel duties against each
-    other ("this talk over the one next door", or "never this one") and overrides the level of the
-    duty's place. It is the answer for duties the volunteer did not ask for; asks are ``Ask`` rows.
-    Keeping these answers in one row means a duty can never carry two of them that disagree.
+    A row holds a plan to sit in a talk's audience ("attend"), or the note that they could not do
+    the duty ("declined"). It can also hold a level for the duty itself, which overrides the level
+    of its place. The cards on the grid had a menu for that once; nothing sets it any more, but a
+    stored level counts until the volunteer removes it. Asks are ``Ask`` rows.
 
     Unlike availability, a wish follows its talk when the schedule moves: wanting to watch a
     friend's talk is about that talk, wherever it ends up.

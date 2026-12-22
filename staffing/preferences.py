@@ -6,8 +6,9 @@ A volunteer answers three separate questions, plus exceptions:
 - When are you free? Time ranges, per day (``Availability``).
 - Where would you like to be? A level per room and per station (``PlacePreference``).
 - What would you like to do? A level per role (``RolePreference``).
-- About one talk or shift (``Wish``): a level for the duty itself, which ranks it against the
-  duties at the same time ("Never" rules it out), or a plan to sit in a talk's audience.
+- About one talk or shift (``Wish``): a plan to sit in a talk's audience. Older answers may hold a
+  level for the duty itself, from a menu the cards no longer have. It still counts ("Never" rules
+  the duty out) until the volunteer takes it back.
 - Asks (``Ask``): a role in a talk or shift the volunteer would like to fill. The volunteer puts
   the asks of each day in order; the order decides between asks that overlap, since only one of
   those can be granted.
@@ -268,26 +269,38 @@ def set_wish(profile: VolunteerProfile, duty: Duty, kind: str | None) -> list[Du
     return replaced
 
 
-def set_duty_level(profile: VolunteerProfile, duty: Duty, level: int | None) -> bool:
+def clear_answer(profile: VolunteerProfile, duty: Duty) -> None:
     """
-    Store how much the volunteer likes *duty* itself, or clear it so its place's level counts.
+    Drop a plan to sit in the audience of *duty*, and the level it was given, if any.
 
-    A level means they would help there, so it ends a plan to sit in the audience. "Never" also
-    takes back their asks for the duty. Returns whether it took back an ask.
+    The level of its room or station then counts again. Having declined the duty is no answer they
+    chose here, so it stays.
     """
     wish = _wish_of(profile, duty)
     if wish.kind == Wish.Kind.ATTEND:
         wish.kind = ""
-    # Picking a level other than "Never" after giving the spot up means the old "declined" no
-    # longer holds, as in ``add_ask``. Left in place, it kept the volunteer out of every automatic
-    # allocation for this duty while the card showed the level they had just picked.
-    if wish.kind == Wish.Kind.DECLINED and level is not None and level != Level.NEVER:
-        wish.kind = ""
-    wish.level = level
+    wish.level = None
     _keep(wish)
-    if level == Level.NEVER:
-        return bool(_take_back_asks(profile, Q(**duty.filter())))
-    return False
+
+
+def rated_duties(profile: VolunteerProfile) -> list[tuple[Wish, Duty]]:
+    """
+    Return the coming talks and shifts the volunteer gave a level of their own, in time order.
+
+    The cards on the grid used to have a menu for that. The levels still count in every plan, so the
+    volunteer has to be able to see them and take them back.
+    """
+    wishes = Wish.objects.filter(profile=profile, level__isnull=False).select_related(
+        "talk__room",
+        "talk__event",
+        "shift__station__event",
+    )
+    rated = [(wish, duty_of(wish)) for wish in wishes]  # type: ignore[arg-type]
+    now = timezone.now()
+    return sorted(
+        ((wish, duty) for wish, duty in rated if duty.end > now),
+        key=lambda item: (item[1].start, item[1].place_name),
+    )
 
 
 def note_declined(user: CustomUser, duty: Duty) -> None:

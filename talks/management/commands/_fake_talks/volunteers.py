@@ -2,9 +2,8 @@
 Fake volunteers for generate_fake_talks: accounts, roles, stations with shifts, and declarations.
 
 Gives the staffing pages something to show in development. The volunteers answer the way real ones
-do: most are free for part of each day, like some rooms more than others, have a favorite role, rank
-a few talks against the ones at the same time, and some ask for spots, in order, or want to sit in
-an audience. Some never answer at all.
+do: most are free for part of each day, like some rooms more than others, have a favorite role, and
+some ask for spots, in order, or want to sit in an audience. Some never answer at all.
 """
 
 import random
@@ -62,8 +61,6 @@ SILENT_PROBABILITY = 0.2
 DAY_OFF_PROBABILITY = 0.25
 WISH_PROBABILITY = 0.3
 ATTEND_PROBABILITY = 0.3
-RANKED_DUTIES = 6
-RANKED_LEVELS = (Level.FAVORITE, Level.IF_NEEDED, Level.NEVER)
 DAILY_LIMIT_PROBABILITY = 0.25
 DAILY_LIMIT_CHOICES = (120, 180, 240)
 LIKED_LEVELS = (Level.FAVORITE, Level.HAPPY, Level.HAPPY, Level.IF_NEEDED, Level.NEVER)
@@ -147,7 +144,7 @@ def _free_time(profile: VolunteerProfile, days: list[date]) -> None:
 
 
 def _declare(volunteer: CustomUser, event: Event, duties: list[Duty], days: list[date]) -> None:
-    """Let one volunteer answer the availability page, and rank and ask for a few duties."""
+    """Let one volunteer answer the availability page, and ask for a few duties."""
     profile = preferences.get_or_create_profile(volunteer, event)
     if random.random() < DAILY_LIMIT_PROBABILITY:
         profile.max_minutes_per_day = random.choice(DAILY_LIMIT_CHOICES)
@@ -164,8 +161,6 @@ def _declare(volunteer: CustomUser, event: Event, duties: list[Duty], days: list
         level = Level.FAVORITE if role == favorite else random.choice(LIKED_LEVELS)
         preferences.set_role_level(profile, role, level)
 
-    for duty in random.sample(duties, min(RANKED_DUTIES, len(duties))):
-        preferences.set_duty_level(profile, duty, random.choice(RANKED_LEVELS))
     talks = [duty for duty in duties if duty.kind == "talk"]
     if duties and random.random() < WISH_PROBABILITY:
         _ask_a_few(profile, duties, roles)
@@ -177,7 +172,7 @@ def _ask_a_few(profile: VolunteerProfile, duties: list[Duty], roles: list[StaffR
     """
     Ask for one or two roles in one duty, and now and then in duties at the same time too.
 
-    That gives the list above the grid a group of asks to put in order, as real volunteers do.
+    That gives the list on My duties a group of asks to put in order, as real volunteers do.
     """
     first = random.choice(duties)
     same_time = [d for d in duties if d.key != first.key and d.overlaps(first.start, first.end)]

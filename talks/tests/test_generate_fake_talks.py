@@ -32,7 +32,6 @@ from staffing.models import (
     ShiftRoleSlots,
     StaffRole,
     VolunteerProfile,
-    Wish,
 )
 from talks.management.commands._fake_talks.availability import RoomAvailability
 from talks.management.commands._fake_talks.constants import (
@@ -1117,7 +1116,6 @@ class TestFakeVolunteers:
         assert RolePreference.objects.filter(profile__event=event, level=Level.FAVORITE).exists()
         assert PlacePreference.objects.filter(profile__event=event, station__isnull=False).exists()
         # Some rank single duties, and some ask for spots, now and then several at once.
-        assert Wish.objects.filter(profile__event=event, level__isnull=False).exists()
         assert Ask.objects.filter(profile__event=event).exists()
         assert "Created 15 volunteers and 6 staff roles" in stdout.getvalue()
 

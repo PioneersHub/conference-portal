@@ -758,7 +758,7 @@ def wish_conflict(user: CustomUser, duty: Duty) -> str | None:
 
 
 # --------------------------------------------------------------------------------------------------
-# A volunteer's asks and levels, from the grid
+# A volunteer's asks and audience plans, from the grid
 # --------------------------------------------------------------------------------------------------
 def _replaced_warning(replaced: list[Duty]) -> str | None:
     """Return the note that a wish replaced the volunteer's wishes at the same time, or None."""
@@ -828,29 +828,28 @@ def move(user: CustomUser, ask: Ask, step: int) -> Outcome:
     return Outcome()
 
 
-AUDIENCE = "attend"
-
-
-def choose(user: CustomUser, duty: Duty, choice: str) -> Outcome:
+def watch(user: CustomUser, duty: Duty) -> Outcome:
     """
-    Store the volunteer's answer for one duty from the menu on its card.
+    Record that *user* wants to sit in the audience of a talk, so nobody plans them elsewhere then.
 
-    *choice* is a ``Level`` as text, ``AUDIENCE`` for sitting in a talk's audience, or empty for no
-    answer, which lets the level of the duty's place count. One answer per duty, so the card can
-    never show two that disagree.
+    It takes back their asks for anything at the same time, and says which.
     """
-    if choice == AUDIENCE:
-        refusal = _ask_refusal(user, duty, None)
-        if refusal:
-            return Outcome(error=refusal)
-        profile = preferences.get_or_create_profile(user, duty.event)
-        return Outcome(warning=_replaced_warning(preferences.set_wish(profile, duty, AUDIENCE)))
+    refusal = _ask_refusal(user, duty, None)
+    if refusal:
+        return Outcome(error=refusal)
+    profile = preferences.get_or_create_profile(user, duty.event)
+    return Outcome(
+        warning=_replaced_warning(preferences.set_wish(profile, duty, Wish.Kind.ATTEND)),
+    )
+
+
+def clear_answer(user: CustomUser, duty: Duty) -> Outcome:
+    """Take back a plan to watch a talk, or a rating given to one talk or shift."""
     if duty.end <= timezone.now():
         return Outcome(error=_over_already())
-    profile = preferences.get_or_create_profile(user, duty.event)
-    level = int(choice) if choice else None
-    if preferences.set_duty_level(profile, duty, level):
-        return Outcome(warning=_("Your asks for this one are taken back."))
+    profile = preferences.get_profile(user, duty.event)
+    if profile is not None:
+        preferences.clear_answer(profile, duty)
     return Outcome()
 
 

@@ -22,6 +22,7 @@ from staffing.models import (
     TalkRoleSlots,
     Wish,
 )
+from staffing.tests._helpers import rate
 from talks.models import Room, Talk
 from users.models import CustomUser
 
@@ -127,9 +128,9 @@ class TestBuildProblem:
         second = make_talk("Second", room=other_room)
         third = make_talk("Third", offset=60)
         profile = declare(moderator, first, second, third)
-        preferences.set_duty_level(profile, Duty(first), Level.FAVORITE)
-        preferences.set_duty_level(profile, Duty(second), Level.IF_NEEDED)
-        preferences.set_duty_level(profile, Duty(third), Level.NEVER)
+        rate(profile, Duty(first), Level.FAVORITE)
+        rate(profile, Duty(second), Level.IF_NEEDED)
+        rate(profile, Duty(third), Level.NEVER)
 
         problem = allocation.build_problem(event, FULL)
 

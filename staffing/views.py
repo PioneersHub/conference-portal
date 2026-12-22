@@ -43,7 +43,7 @@ from .access import (
 )
 from .duties import Duty, duty_of, get_duty, sort_duties
 from .mine import my_context
-from .models import Ask, Assignment, GivenUp, Level, Shift, StaffRole, Station, Wish
+from .models import Ask, Assignment, GivenUp, Shift, StaffRole, Station, Wish
 
 
 if TYPE_CHECKING:
@@ -72,29 +72,19 @@ class GridItem:
     # Whether the viewer holds any role here.
     mine: bool
     block_id: str = ""
-    # Whether the duty has ended, so nobody asks for it or ranks it any more.
+    # Whether the duty has ended, so nobody asks for it any more.
     is_over: bool = False
     # Whether volunteers may take its open spots themselves now, shortly before the start.
     can_take: bool = False
-    # The viewer's own level or audience plan for this duty, if any.
-    my_wish: Wish | None = None
+    # Whether the viewer plans to sit in the audience.
+    watching: bool = False
     # Who asked for which role here, with their choice numbers. Filled for administrators only.
     asks: list[AskedBy] = field(default_factory=list)
 
     @property
-    def my_choice(self) -> str:
-        """Return the viewer's answer as the value of the menu on the card."""
-        wish = self.my_wish
-        if wish is None:
-            return ""
-        if wish.kind == Wish.Kind.ATTEND:
-            return services.AUDIENCE
-        return str(wish.level) if wish.level else ""
-
-    @property
-    def has_my_asks(self) -> bool:
-        """Return whether the viewer asked for any role here."""
-        return any(row.my_choice for row in self.roles)
+    def can_watch(self) -> bool:
+        """Return whether the viewer could still plan to sit in the audience."""
+        return self.duty.kind == "talk" and not self.is_over and not self.mine
 
     @property
     def is_fully_staffed(self) -> bool:
@@ -258,13 +248,10 @@ def grid_area(duty: Duty, column: dict[tuple[str, int], int]) -> str:
     return f"{grid_line_name(duty.start)} / {col} / {grid_line_name(duty.end)}"
 
 
-def _wishes_for(duties: list[Duty], user: CustomUser) -> dict[tuple[str, int], Wish]:
-    """Return the viewer's own level or audience plan for each of *duties* that has one."""
-    wishes = Wish.objects.filter(profile__user=user).filter(_of_duties(duties))
-    return {
-        (("talk", wish.talk_id) if wish.talk_id else ("shift", wish.shift_id)): wish  # type: ignore[misc]
-        for wish in wishes
-    }
+def _watched(duties: list[Duty], user: CustomUser) -> set[tuple[str, int]]:
+    """Return the keys of the talks among *duties* whose audience the viewer plans to sit in."""
+    plans = Wish.objects.filter(_of_duties(duties), profile__user=user, kind=Wish.Kind.ATTEND)
+    return {("talk", talk_id) for talk_id in plans.values_list("talk_id", flat=True)}
 
 
 def _of_duties(duties: list[Duty]) -> Q:
@@ -332,16 +319,17 @@ class _Viewing:
     everyone: bool
     users: UsersById
     windows: dict[int, int]
+    # The talks whose audience the viewer plans to sit in.
+    watched: set[tuple[str, int]]
 
 
 def _grid_item(
     duty: Duty,
     rows: list[RoleSlots],
-    wish: Wish | None,
     by_user: dict[int, list[tuple[StaffRole, int]]],
     viewing: _Viewing,
 ) -> GridItem:
-    """Return one card of the grid, with the viewer's own answers and, for admins, all asks."""
+    """Return one card of the grid, with the viewer's own asks and, for admins, everyone's."""
     user, users = viewing.user, viewing.users
     mine = {role.pk: choice for role, choice in by_user.get(user.pk, [])}
     for row in rows:
@@ -356,7 +344,7 @@ def _grid_item(
         block_id=getattr(duty.obj, "block_id", f"shift-{duty.pk}"),
         is_over=duty.end <= timezone.now(),
         can_take=services.can_take_now(duty, viewing.windows[duty.event_id]),
-        my_wish=wish,
+        watching=duty.key in viewing.watched,
         asks=[
             AskedBy(users[user_id], sorted(roles, key=lambda item: item[1]))
             for user_id, roles in sorted(by_user.items(), key=lambda item: users[item[0]].label())
@@ -385,7 +373,6 @@ def _build_grid(
     spans = [_Span(d.start, d.end - d.start) for d in duties]
     sorted_bounds, grid_template_rows = build_grid_slices(spans)  # type: ignore[arg-type]
     staffing = services.staffing_for(duties)
-    wishes = _wishes_for(duties, user)
     everyone = is_staffing_admin(user)
     asks, users = _asks_for(duties, user, everyone=everyone)
     if everyone:
@@ -395,13 +382,13 @@ def _build_grid(
         everyone,
         users,
         services.take_windows({duty.event_id for duty in duties}),
+        _watched(duties, user),
     )
     items = []
     for duty in duties:
         item = _grid_item(
             duty,
             staffing[duty.key],
-            wishes.get(duty.key),
             asks.get(duty.key, {}),
             viewing,
         )
@@ -430,8 +417,6 @@ def _grid_context(
         )
 
     return {
-        "levels": Level.choices,
-        "audience_choice": services.AUDIENCE,
         "available_dates": available_dates,
         "selected_date": selected_date,
         "has_multiple_years": len({d.year for d in available_dates}) > 1,
@@ -586,6 +571,10 @@ def respond(request: HttpRequest, duty: Duty, outcome: Outcome) -> HttpResponse:
             return render(request, MINE_TEMPLATE, context)
         _flash(request, outcome)
         return redirect(mine_url(selected_event))
+    if request.POST.get("page") == "availability":
+        # The list of ratings given earlier, which only takes back.
+        _flash(request, outcome)
+        return redirect(f"{reverse('staffing_availability')}?event={duty.event_id}#rated")
 
     # The day on screen, so the grid does not jump to another one.
     on_screen = parse_iso_date(request.POST.get("date"))
@@ -732,7 +721,7 @@ def take_view(
 
 
 # --------------------------------------------------------------------------------------------------
-# A volunteer's asks and levels
+# A volunteer's asks and audience plans
 # --------------------------------------------------------------------------------------------------
 @require_POST
 def ask_view(request: HttpRequest, kind: str, duty_id: int, role_id: int) -> HttpResponse:
@@ -778,14 +767,15 @@ def move_ask_view(request: HttpRequest, ask_id: int) -> HttpResponse:
 
 @require_POST
 def choice_view(request: HttpRequest, kind: str, duty_id: int) -> HttpResponse:
-    """Store the volunteer's level for one talk or shift, or their plan to watch a talk."""
+    """Store the volunteer's plan to watch a talk ("attend"), or take back their answer ("")."""
     user = cast("CustomUser", request.user)
     require_volunteer(user)
     duty = duty_or_404(user, kind, duty_id)
-    choice = request.POST.get("choice", "")
-    allowed = {"", *(str(level) for level in Level.values)}
-    if duty.kind == "talk":
-        allowed.add(services.AUDIENCE)
-    if choice not in allowed:
-        raise Http404
-    return respond(request, duty, services.choose(user, duty, choice))
+    match request.POST.get("choice", ""):
+        case "":
+            outcome = services.clear_answer(user, duty)
+        case Wish.Kind.ATTEND if duty.kind == "talk":
+            outcome = services.watch(user, duty)
+        case _:
+            raise Http404
+    return respond(request, duty, outcome)
