@@ -71,6 +71,14 @@ link, ticket id, display name, and staff flags in the user session. When the use
 emailed code, the app verifies the email address and applies those pending details. Pending data
 expires with the login code after `ACCOUNT_LOGIN_BY_CODE_TIMEOUT`.
 
+### Bot check on the sign-in form
+
+If both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are set, the form has to pass a Cloudflare
+Turnstile check first. A failed check stops the request before anything else happens: no mail, no
+validation API call, and no attempt counted against the address. Most people see no puzzle. The
+check needs JavaScript; a person without it can sign in with Discord. See
+[Cloudflare Turnstile](configuration.md#cloudflare-turnstile).
+
 ### Ticket details from the validation API
 
 Each validation request sends `"include": ["name", "ticket_id", "is_organizer", "is_volunteer"]`.

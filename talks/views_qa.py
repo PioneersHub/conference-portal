@@ -14,7 +14,6 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, cast
 
 from django import forms
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
@@ -32,6 +31,7 @@ from django.views.decorators.http import require_POST, require_safe
 from django.views.generic import CreateView, ListView, UpdateView
 from django_htmx.http import reselect, reswap, retarget
 
+from utils import turnstile
 from utils.ratelimit import RateLimit, claim, question_limits, refund, seconds_until_reset
 
 from .forms_qa import AnswerForm, QuestionForm
@@ -232,7 +232,7 @@ class QuestionListView(LoginRequiredMixin, ListView[Question]):
         context["user_can_join_qa"] = user_can_join_qa(self.request.user, self.talk.event)
         # Only this page needs the key, so it goes in the view rather than a context processor
         # that would run on every request including the ten-second poll.
-        context["turnstile_site_key"] = settings.TURNSTILE_SITE_KEY
+        context["turnstile_site_key"] = turnstile.active_site_key()
         return context
 
 

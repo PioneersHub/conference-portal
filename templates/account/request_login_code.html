@@ -2,12 +2,20 @@
 {% load i18n %}
 {% load svg_tags %}
 {% load socialaccount %}
+{% get_current_language as LANGUAGE_CODE %}
 {% block title %}
   {% translate "Sign In" %}
 {% endblock title %}
 {% block meta_description %}
   {% translate "Request a login code to access your account without a password" %}
 {% endblock meta_description %}
+{% block extra_head %}
+  {% if turnstile_site_key %}
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+            async
+            defer></script>
+  {% endif %}
+{% endblock extra_head %}
 {% block content %}
   <div class="max-w-md mx-auto pb-2 animate-fade-in">
     {% if request.GET.error %}
@@ -35,7 +43,12 @@
       <h1 class="text-2xl font-bold text-center mb-2">{% translate "Sign In" %}</h1>
       <p class="text-muted text-center mb-6">{% translate "We'll send a secure login code to your email" %}</p>
       {% include "partials/alert_error.html" with message=form.non_field_errors icon="envelope" %}
-      <form method="post" action="{% url 'account_request_login_code' %}">
+      {% for field in form.hidden_fields %}
+        {% include "partials/alert_error.html" with message=field.errors.0 icon="exclamation-circle" %}
+      {% endfor %}
+      <form method="post"
+            action="{% url 'account_request_login_code' %}"
+            {% if turnstile_site_key %}data-wait-for-turnstile{% endif %}>
         {% csrf_token %}
         {% if redirect_field_value %}
           <input type="hidden"
@@ -72,6 +85,22 @@
             {% translate "Check your inbox (and spam folder) for a login code after submission" %}
           </p>
         </div>
+        {% if turnstile_site_key %}
+          <div class="mb-4">
+            <div class="cf-turnstile"
+                 data-sitekey="{{ turnstile_site_key }}"
+                 data-theme="auto"
+                 data-size="flexible"
+                 data-language="{{ LANGUAGE_CODE }}"
+                 data-response-field-name="cf-turnstile-response"></div>
+            <noscript>
+              <p class="text-sm text-muted">
+                {% translate "The email sign-in needs JavaScript for its anti-spam check. Turn on JavaScript, or sign in with Discord below." %}
+              </p>
+            </noscript>
+            <output class="block text-sm text-muted" data-turnstile-waiting hidden>{% translate "One moment: the anti-spam check is still running. If it asks you to confirm, please do." %}</output>
+          </div>
+        {% endif %}
         <button type="submit" class="w-full btn-primary min-h-12 rounded-lg">{% translate "Send Login Code" %}</button>
       </form>
       <!-- Ticket instructions section -->

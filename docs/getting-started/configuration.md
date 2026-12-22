@@ -192,7 +192,7 @@ flow.
 
 ## Email validation API
 
-Before the app creates an account for a new attendee, it sends the email address to an external
+Before the app mails a login code to a new attendee, it sends the email address to an external
 validation API. The API tells whether that address bought a ticket. An event can define its own
 `validation_api_url`. If it does not, the app uses the fallback below.
 
@@ -257,8 +257,13 @@ under a specific ongoing campaign rather than something to maintain speculativel
 
 ### Cloudflare Turnstile
 
-Optional. If either key is unset, the app skips the captcha, so local development and CI need no
-extra variables.
+Protects the sign-in form and the Q&A question form from bots. Optional: if either key is unset, the
+app skips the captcha, so local development and CI need no extra variables.
+
+To get the keys, add a widget under Turnstile in the Cloudflare dashboard, with the site's host name
+and the "Managed" mode. The free plan is enough, and the site's DNS does not have to be at
+Cloudflare. To try the check locally, use Cloudflare's
+[test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
 
 | Variable               | Default                       | Purpose                                                |
 | ---------------------- | ----------------------------- | ------------------------------------------------------ |
@@ -268,7 +273,7 @@ extra variables.
 | `TURNSTILE_TIMEOUT`    | `5`                           | Seconds to wait for Cloudflare.                        |
 | `TURNSTILE_FAIL_OPEN`  | `True`                        | If Cloudflare is unreachable, let submissions through. |
 
-`TURNSTILE_FAIL_OPEN` is on by default. A conference Q&A that goes down during another company's
+`TURNSTILE_FAIL_OPEN` is on by default. A sign-in or a Q&A that goes down during another company's
 outage is worse than a few minutes without a captcha. If you prefer to refuse submissions over
 accepting unverified ones, set it to `False`.
 

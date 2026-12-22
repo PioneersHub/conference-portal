@@ -9,6 +9,7 @@ password, so they have password fields.
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from allauth.account.adapter import get_adapter as get_account_adapter
+from allauth.account.forms import RequestLoginCodeForm
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.adapter import get_adapter
 from allauth.socialaccount.forms import DisconnectForm
@@ -17,6 +18,7 @@ from django import forms
 from django.contrib.auth.forms import ReadOnlyPasswordHashField
 from django.utils.translation import gettext_lazy as _
 
+from utils import turnstile
 from utils.admin import KeepConcurrentChangesMixin
 
 from .adapters import public_access_suffices
@@ -29,6 +31,30 @@ if TYPE_CHECKING:
     from django_stubs_ext import StrOrPromise
 
     from .adapters import AccountAdapter
+
+
+class SignInForm(RequestLoginCodeForm):  # type: ignore[misc]
+    """
+    The form that asks for a login code, with a Turnstile check when that is configured.
+
+    Bots used it to send codes to strangers. A failed check must cost nothing: no mail, no call to
+    the ticket API, and none of the attempts that the rate limit allows for the typed address, or a
+    bot could still lock its owner out.
+    """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Add the check in front of the email, because fields are cleaned in order."""
+        super().__init__(*args, **kwargs)
+        if turnstile.is_enabled():
+            self.fields[turnstile.RESPONSE_FIELD_NAME] = turnstile.TurnstileField()
+            self.order_fields([turnstile.RESPONSE_FIELD_NAME])
+
+    def clean_email(self) -> str:
+        """Leave out allauth's lookup and rate limit when the check failed."""
+        email: str = self.cleaned_data["email"]
+        if self.has_error(turnstile.RESPONSE_FIELD_NAME):
+            return email
+        return str(super().clean_email())
 
 
 class _VerifiedEmailIsFreeMixin:

@@ -31,6 +31,7 @@ from users.adapters_social import DISCORD_PROVIDER
 from users.models import InvalidEmailError
 from users.pending_access import remember_login_access
 from users.validators import validate_display_name
+from utils import turnstile
 from utils.durations import minutes_for_display
 from utils.email_utils import email_for_log, obfuscate_email
 
@@ -197,6 +198,7 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
         # Provide available events and the default selection
         context["events"] = Event.objects.filter(is_active=True).order_by("name")
         context["default_event_slug"] = getattr(settings, "DEFAULT_EVENT", "")
+        context["turnstile_site_key"] = turnstile.active_site_key()
         return context
 
 

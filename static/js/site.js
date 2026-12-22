@@ -119,6 +119,44 @@
     }
   });
 
+  // ── Sign-in form ────────────────────────────────────────────────────────────────────────────
+  // The Turnstile check takes a second or two. Someone faster than that would get an error for
+  // nothing they did wrong, so hold the form and send it once the token is there. Without
+  // Cloudflare's script (blocked, or offline) no token will come: send the form after ten seconds
+  // all the same, and the server answers with an explanation. With the script, the widget may be
+  // waiting for a click or show an error of its own: give the button back after half a minute.
+  function turnstileToken(form) {
+    var field = form.querySelector('[name="cf-turnstile-response"]');
+    return field ? field.value : '';
+  }
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (!form.hasAttribute('data-wait-for-turnstile') || turnstileToken(form)) { return; }
+    event.preventDefault();
+    var button = form.querySelector('button[type="submit"]');
+    var notice = form.querySelector('[data-turnstile-waiting]');
+    if (button.disabled) { return; }
+    button.disabled = true;
+    notice.hidden = false;
+    var startedAt = Date.now();
+    var timer = setInterval(function () {
+      var waited = Date.now() - startedAt;
+      var ready = turnstileToken(form) || (!globalThis.turnstile && waited > 10000);
+      if (!ready && waited < 30000) { return; }
+      clearInterval(timer);
+      button.disabled = false;
+      notice.hidden = true;
+      if (ready) { form.submit(); }
+    }, 200);
+  });
+
+  // The Back button can restore the page with its spent token, which works only once.
+  globalThis.addEventListener('pageshow', function (event) {
+    var widget = document.querySelector('[data-wait-for-turnstile] .cf-turnstile');
+    if (event.persisted && widget && globalThis.turnstile) { globalThis.turnstile.reset(widget); }
+  });
+
   // ── HTMX CSRF token ─────────────────────────────────────────────────────────────────────────
   // Attach Django's CSRF token to every unsafe HTMX request (POST, PUT, PATCH, DELETE) from the
   // hidden #csrf-form rendered in base.html, so individual controls do not need to repeat

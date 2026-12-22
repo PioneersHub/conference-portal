@@ -70,9 +70,10 @@ The **Content-Security-Policy** for pages comes from Django (`SECURE_CSP` in
 `event_talks/settings.py`), not from nginx, because each response needs its own nonce. It allows
 `'self'` plus the Vimeo, YouTube, and related CDN hosts that the embedded video players need, and
 `speech.phont.ai` in frames for the talk transcriptions. It also allows `challenges.cloudflare.com`
-in scripts and frames for the Cloudflare Turnstile check on the Q&A form. Without that host the
-widget cannot load, no token is sent, and every question is rejected. `script-src` has neither
-`'unsafe-inline'` nor `'unsafe-eval'`: an inline script runs only with the nonce.
+in scripts and frames for the Cloudflare Turnstile check on the sign-in and Q&A forms. Without that
+host the widget cannot load, no token is sent, and every sign-in code request and question is
+rejected. `script-src` has neither `'unsafe-inline'` nor `'unsafe-eval'`: an inline script runs only
+with the nonce.
 
 !!! warning "nginx does not inherit headers into a location that sets its own"
 

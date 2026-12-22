@@ -28,27 +28,7 @@ class QuestionForm(forms.ModelForm[Question]):
         """Add the Turnstile response field when the captcha is enabled."""
         super().__init__(*args, **kwargs)
         if turnstile.is_enabled():
-            self.fields[turnstile.RESPONSE_FIELD_NAME] = forms.CharField(
-                required=True,
-                widget=forms.HiddenInput,
-                error_messages={
-                    "required": _("Please complete the anti-spam check and try again."),
-                },
-            )
-
-    def clean(self) -> dict[str, Any]:
-        """Verify the Turnstile token with Cloudflare."""
-        cleaned = super().clean() or {}
-        if not turnstile.is_enabled():
-            return cleaned
-
-        token = cleaned.get(turnstile.RESPONSE_FIELD_NAME, "")
-        # An absent token already failed the required check, so only a present-but-rejected one
-        # needs reporting here; otherwise the user would see two errors for one mistake.
-        if token and not turnstile.verify(token):
-            msg = _("The anti-spam check did not pass. Please try again.")
-            raise forms.ValidationError(msg)
-        return cleaned
+            self.fields[turnstile.RESPONSE_FIELD_NAME] = turnstile.TurnstileField()
 
 
 class AnswerForm(forms.ModelForm[Answer]):

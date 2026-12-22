@@ -430,6 +430,7 @@ AUTHORIZED_EMAILS_WHITELIST = env.list(
 # https://docs.allauth.org/en/latest/account/index.html
 ACCOUNT_ADAPTER = "users.adapters.AccountAdapter"
 ACCOUNT_USER_MODEL_USERNAME_FIELD: None = None
+ACCOUNT_FORMS = {"request_login_code": "users.forms.SignInForm"}
 ACCOUNT_SIGNUP_FIELDS = ["email*"]
 ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
 ACCOUNT_LOGIN_METHODS = {"email"}
@@ -1032,9 +1033,9 @@ QA_QUESTION_RATE_WINDOW_OVERALL = _positive(
 # date badly, so this exists for a conference under a specific ongoing spam campaign.
 QA_SPAM_KEYWORDS = env.list("QA_SPAM_KEYWORDS", default=[])
 
-# Cloudflare Turnstile on the question form. Optional: with either key unset the captcha is
-# skipped entirely, so dev, CI and any deployment that would rather not involve Cloudflare need
-# no configuration. https://developers.cloudflare.com/turnstile/
+# Cloudflare Turnstile on the sign-in form and the question form. Optional: with either key unset
+# the captcha is skipped entirely, so dev, CI and any deployment that would rather not involve
+# Cloudflare need no configuration. https://developers.cloudflare.com/turnstile/
 TURNSTILE_SITE_KEY = env("TURNSTILE_SITE_KEY", default="")
 TURNSTILE_SECRET_KEY = env("TURNSTILE_SECRET_KEY", default="")
 TURNSTILE_VERIFY_URL = env(
@@ -1043,7 +1044,7 @@ TURNSTILE_VERIFY_URL = env(
 )
 TURNSTILE_TIMEOUT = env.int("TURNSTILE_TIMEOUT", default=5)
 # Let submissions through when Cloudflare cannot be reached. Losing the captcha for a few
-# minutes beats attendees being unable to ask anything during an outage.
+# minutes beats attendees being unable to sign in or ask anything during an outage.
 TURNSTILE_FAIL_OPEN = env.bool("TURNSTILE_FAIL_OPEN", default=True)
 
 
