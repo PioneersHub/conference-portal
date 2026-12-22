@@ -12,7 +12,11 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 
-from talks.management.commands._pretalx.images import clear_generated_card, clear_speaker_cards
+from talks.management.commands._pretalx.images import (
+    clear_generated_card,
+    clear_speaker_cards,
+    delete_talk_and_card,
+)
 from talks.management.commands._pretalx.rooms import resolve_or_create_room
 from talks.management.commands._pretalx.speakers import fit_avatar, fit_name
 from talks.models import (
@@ -179,7 +183,7 @@ def _apply_delete(change: PendingPretalxChange) -> None:
     """Delete the talk referenced by *change* (no-op if it has already been removed)."""
     if change.talk is None:
         return
-    change.talk.delete()
+    delete_talk_and_card(change.talk)
     # The FK is ``on_delete=SET_NULL`` so the DB row now points at NULL, but the
     # in-memory ``change`` still references the (now unsaved) ``Talk`` object.
     # Clear it explicitly so the subsequent ``mark_applied`` save does not trip

@@ -235,6 +235,19 @@ def clear_generated_card(talk: Talk) -> bool:
     return True
 
 
+def delete_talk_and_card(talk: Talk) -> None:
+    """
+    Delete *talk* and, once that is committed, the file of its generated card.
+
+    Django keeps the file of a deleted row. An uploaded image is kept too: someone made it, and the
+    talk may come back.
+    """
+    storage, name = talk.image.storage, talk.image.name or ""
+    talk.delete()
+    if is_generated_card_name(name):
+        transaction.on_commit(lambda: storage.delete(name))
+
+
 def clear_speaker_cards(pretalx_ids: Iterable[str]) -> None:
     """
     Clear the generated cards of every talk given by one of these speakers.

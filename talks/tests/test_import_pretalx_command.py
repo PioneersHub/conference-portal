@@ -20,6 +20,7 @@ from model_bakery import baker
 
 from events.models import Event
 from talks.management.commands._pretalx import pending as pending_mod
+from talks.management.commands._pretalx.apply import apply_change
 from talks.management.commands._pretalx.context import ImportContext
 from talks.management.commands._pretalx.mixins import _new_stats
 from talks.management.commands._pretalx.pending import record_pending_change
@@ -53,6 +54,9 @@ from talks.tests._pretalx_factory import make_speaker, make_submission
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
     import respx
     from pytest_django import Settings
     from pytest_mock import MockerFixture
@@ -1876,6 +1880,41 @@ class TestWithdrawnTalks:
 
         assert (stats["deleted"], stats["skipped"]) == (1, 0)
         assert not Talk.objects.exists()
+
+    @pytest.mark.parametrize(
+        ("name", "kept"), [("talk_1.webp", False), ("custom_banner.png", True)]
+    )
+    @pytest.mark.parametrize("applied", [False, True])
+    def test_the_card_file_goes_with_the_talk(
+        self,
+        command: Command,
+        settings: Settings,
+        tmp_path: Path,
+        django_capture_on_commit_callbacks: Callable[..., Any],
+        *,
+        name: str,
+        kept: bool,
+        applied: bool,
+    ) -> None:
+        """Deleted by an import or by applying a DELETE; an uploaded image is left on disk."""
+        settings.MEDIA_ROOT = tmp_path
+        (tmp_path / name).write_bytes(b"card")
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        talk = baker.make(Talk, event=event, image=name, pretalx_link=f"{self.URL}/talk/GONE01")
+        submission = make_submission(code="GONE01", state=State.withdrawn)
+
+        with django_capture_on_commit_callbacks(execute=True):
+            if applied:
+                change = PendingPretalxChange.objects.create(
+                    event=event, talk=talk, kind=PendingPretalxChange.Kind.DELETE
+                )
+                apply_change(change)
+            else:
+                ctx = _ctx(skip_images=True, event_obj=event, pretalx_event_url=self.URL)
+                command._process_single_submission(submission, ctx)
+
+        assert not Talk.objects.exists()
+        assert (tmp_path / name).exists() is kept
 
     @pytest.mark.parametrize("flags", [{}, {"detect_only": True}])
     def test_no_update_keeps_the_talk(
