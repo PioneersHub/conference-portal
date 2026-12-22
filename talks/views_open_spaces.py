@@ -10,8 +10,6 @@ from django.db.models import Count, Q
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from django.utils.translation import (
     gettext as _,
     ngettext,
@@ -23,12 +21,8 @@ from events.session import event_param, resolve_default_event
 from utils.params import parse_id
 from utils.ratelimit import RateLimit, claim, refund, seconds_until_reset
 
-from .models_open_spaces import (
-    MAX_OPEN_SPACE_DESCRIPTION_LENGTH,
-    MAX_OPEN_SPACE_LOCATION_LENGTH,
-    MAX_OPEN_SPACE_TITLE_LENGTH,
-    OpenSpaceSession,
-)
+from .forms_open_spaces import OpenSpaceSessionForm
+from .models_open_spaces import OpenSpaceSession
 from .utils import wants_htmx_fragment
 from .views_qa import is_moderator
 
@@ -181,40 +175,15 @@ def open_space_create_view(request: HttpRequest) -> HttpResponse:
         )
         return redirect(board_redirect)
 
-    title = request.POST.get("title", "").strip()[:MAX_OPEN_SPACE_TITLE_LENGTH]
-    kind = request.POST.get("kind", OpenSpaceSession.Kind.OPEN_SPACE).strip()
-    if kind not in OpenSpaceSession.Kind.values:
-        kind = OpenSpaceSession.Kind.OPEN_SPACE
-    description = request.POST.get("description", "").strip()[:MAX_OPEN_SPACE_DESCRIPTION_LENGTH]
-    location = request.POST.get("room_or_location", "").strip()[:MAX_OPEN_SPACE_LOCATION_LENGTH]
-    raw_starts = request.POST.get("starts_at", "").strip()
-    starts_at = None
-    if raw_starts:
-        try:
-            starts_at = parse_datetime(raw_starts)
-        except ValueError:
-            starts_at = None
-        if starts_at is None:
-            _refund_open_space_limit(user, event)
-            messages.error(request, _("Please enter a valid start date and time."))
-            return redirect(board_redirect)
-        if timezone.is_naive(starts_at):
-            starts_at = timezone.make_aware(starts_at)
-
-    if not title:
+    form = OpenSpaceSessionForm(request.POST, event=event)
+    if not form.is_valid():
         _refund_open_space_limit(user, event)
-        messages.error(request, _("Please enter a title for your session."))
+        for field_errors in form.errors.values():
+            for error in field_errors:
+                messages.error(request, str(error))
         return redirect(board_redirect)
 
-    session = OpenSpaceSession.objects.create(
-        event=event,
-        proposer=user,
-        kind=kind,
-        title=title,
-        description=description,
-        room_or_location=location,
-        starts_at=starts_at,
-    )
+    session = OpenSpaceSession.objects.create(event=event, proposer=user, **form.cleaned_data)
     session.interested_users.add(user)
     messages.success(request, _("Your session has been posted to the board."))
     return redirect(board_redirect)

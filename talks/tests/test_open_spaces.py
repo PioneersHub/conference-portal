@@ -1,14 +1,18 @@
 """Tests for the opt-in Open Spaces / BoF / Lightning Talk signup board."""
 
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
 from django.core.cache import cache
 from django.urls import reverse
+from django.utils import timezone
+from model_bakery import baker
 
 from events.models import Event
-from talks.models import OpenSpaceSession
+from talks.forms_open_spaces import session_window
+from talks.models import OpenSpaceSession, Talk
 from talks.views_open_spaces import _OPEN_SPACE_BURST_LIMIT
 from users.merge import move_owned_rows
 from users.models import CustomUser
@@ -203,6 +207,69 @@ class TestOpenSpacesBoard:
         )
         assert blank.status_code == HTTPStatus.OK
         assert "Please enter a title" in blank.content.decode()
+
+    @pytest.mark.parametrize(
+        "starts_at",
+        [
+            "9999-12-31T23:59",
+            "9999-12-31T23:59-12:00",
+            "0001-01-01T00:00",
+            "0001-01-01T00:00+12:00",
+            "2026-06-01T10:00",
+        ],
+    )
+    def test_start_time_far_from_the_event_is_refused(self, client: Client, starts_at: str) -> None:
+        """A start time outside the event's dates is an error message, never a 500."""
+        event = self._event_with_a_talk()
+        client.force_login(CustomUser.objects.create_user(email="far-os@example.com"))
+
+        response = client.post(
+            reverse("open_space_create"),
+            {"event": event.pk, "title": "Far away", "starts_at": starts_at},
+            follow=True,
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        assert "valid start date" in response.content.decode()
+        assert not OpenSpaceSession.objects.exists()
+
+    def test_start_time_near_the_event_is_stored(self, client: Client) -> None:
+        """A sprint the day after the last talk is fine, and is read in the site's time zone."""
+        event = self._event_with_a_talk()
+        client.force_login(CustomUser.objects.create_user(email="near-os@example.com"))
+
+        client.post(
+            reverse("open_space_create"),
+            {"event": event.pk, "title": "Sprint", "starts_at": "2026-04-15T10:00"},
+        )
+
+        session = OpenSpaceSession.objects.get()
+        assert session.starts_at == timezone.make_aware(datetime(2026, 4, 15, 10, 0))  # noqa: DTZ001
+
+    @staticmethod
+    def _event_with_a_talk() -> Event:
+        """Return a public event whose only scheduled talk is on 14 April 2026."""
+        event = Event.objects.create(
+            name="Window Conf",
+            slug="window-os",
+            visibility=Event.Visibility.PUBLIC,
+            open_spaces_enabled=True,
+        )
+        baker.make(Talk, event=event, start_time=datetime(2026, 4, 14, 10, 0, tzinfo=UTC))
+        # The sentinel slot must not stretch the window to 2050.
+        baker.make(Talk, event=event)
+        return event
+
+    @pytest.mark.parametrize("year", [2030, None])
+    def test_window_without_scheduled_talks(self, year: int | None) -> None:
+        """Before the programme exists, the event's year or today sets the window."""
+        event = Event.objects.create(name="Empty Conf", slug="empty-os", year=year)
+
+        earliest, latest = session_window(event)
+
+        middle = datetime(year, 6, 1, tzinfo=UTC) if year else timezone.now()
+        assert earliest < middle < latest
+        assert latest - earliest < timedelta(days=800)
 
     def test_create_rate_limit_enforced_and_moderators_exempt(self, client: Client) -> None:
         """Regular attendees hit the burst rate limit; event moderators are exempt."""
