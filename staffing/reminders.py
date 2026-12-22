@@ -6,10 +6,11 @@ assignment is claimed atomically by setting ``reminder_sent_at`` before sending,
 runs never double-email a volunteer; if delivery raises, the timestamp is cleared for retry.
 """
 
+from collections import Counter
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 import structlog
 from django.conf import settings
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
 
 
 logger = structlog.get_logger(__name__)
+
+type Outcome = Literal["sent", "skipped", "failed"]
 
 
 @dataclass
@@ -104,6 +107,31 @@ def _send_one_reminder(assignment: Assignment, duty: Duty) -> None:
         )
 
 
+def _claim_and_send(assignment: Assignment, moment: datetime) -> Outcome:
+    """
+    Send the reminder for *assignment*, unless another run or a swap got there first.
+
+    The claim is atomic and comes before sending, so overlapping cron ticks cannot double-send. It
+    names the person too: a swap accepted while the run is going clears the field for the new
+    holder, who then gets their own reminder on the next tick.
+    """
+    user = cast("CustomUser", assignment.user)
+    held = Assignment.objects.filter(pk=assignment.pk, user_id=user.pk)
+    if not held.filter(reminder_sent_at__isnull=True).update(reminder_sent_at=moment):
+        return "skipped"
+    try:
+        _send_one_reminder(assignment, duty_of(assignment))
+    except Exception:
+        held.update(reminder_sent_at=None)
+        logger.exception(
+            "staffing_reminder_send_failed",
+            assignment_id=assignment.pk,
+            email=email_for_log(user.email),
+        )
+        return "failed"
+    return "sent"
+
+
 def send_due_reminders(
     *,
     now: datetime | None = None,
@@ -116,7 +144,7 @@ def send_due_reminders(
     Returns counts of checked, sent, skipped, and failed reminders.
     """
     moment = now or timezone.now()
-    summary = ReminderSummary()
+    outcomes: Counter[Outcome] = Counter()
     events = Event.objects.filter(is_active=True)
     if event_slug is not None:
         events = events.filter(slug=event_slug)
@@ -129,34 +157,15 @@ def send_due_reminders(
         # Who may still volunteer, asked once per event rather than once per reminder.
         volunteer_ids = {volunteer.pk for volunteer in volunteers_of(event.pk)}
         for assignment in _due_assignments(event, moment, cutoff):
-            summary.checked += 1
-            user = cast("CustomUser", assignment.user)
-            if user.pk not in volunteer_ids:
-                summary.skipped += 1
-                continue
-            duty = duty_of(assignment)
-            if dry_run:
-                summary.sent += 1
-                continue
-
-            # Claim atomically before sending so overlapping cron ticks cannot double-send.
-            claimed = Assignment.objects.filter(
-                pk=assignment.pk,
-                reminder_sent_at__isnull=True,
-            ).update(reminder_sent_at=moment)
-            if not claimed:
-                summary.skipped += 1
-                continue
-            try:
-                _send_one_reminder(assignment, duty)
-            except Exception:
-                Assignment.objects.filter(pk=assignment.pk).update(reminder_sent_at=None)
-                logger.exception(
-                    "staffing_reminder_send_failed",
-                    assignment_id=assignment.pk,
-                    email=email_for_log(user.email),
-                )
-                summary.failed += 1
+            if assignment.user_id not in volunteer_ids:
+                outcomes["skipped"] += 1
+            elif dry_run:
+                outcomes["sent"] += 1
             else:
-                summary.sent += 1
-    return summary
+                outcomes[_claim_and_send(assignment, moment)] += 1
+    return ReminderSummary(
+        checked=outcomes.total(),
+        sent=outcomes["sent"],
+        skipped=outcomes["skipped"],
+        failed=outcomes["failed"],
+    )

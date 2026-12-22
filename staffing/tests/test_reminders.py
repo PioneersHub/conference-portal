@@ -28,7 +28,11 @@ from users.models import CustomUser
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pytest_mock import MockerFixture
+
+    from staffing.tests._helpers import TalkFactory
 
 
 @pytest.mark.django_db
@@ -166,6 +170,71 @@ class TestStaffingReminders:
         summary = send_due_reminders(now=now)
         assert summary.sent == 1
         assert mail.outbox[0].to == ["bob-sr@example.com"]
+
+    @pytest.mark.parametrize("delivery_fails", [False, True])
+    def test_a_swap_while_reminders_go_out_reaches_the_new_holder(
+        self,
+        mocker: MockerFixture,
+        make_talk: TalkFactory,
+        moderator: CustomUser,
+        other_moderator: CustomUser,
+        put: Callable[..., Assignment],
+        *,
+        delivery_fails: bool,
+    ) -> None:
+        """
+        A duty swapped after the run read it is left for the next run, which mails the new holder.
+
+        The run used to claim it by row alone, so the previous holder got the email and the new one
+        never did. The swap here happens while the first email is on its way.
+        """
+        now = timezone.now()
+        first, second = make_talk("First"), make_talk("Second")
+        Talk.objects.filter(pk=first.pk).update(start_time=now + timedelta(minutes=10))
+        Talk.objects.filter(pk=second.pk).update(start_time=now + timedelta(minutes=20))
+        put(moderator, first)
+        swapped = put(moderator, second)
+
+        def _swap_meanwhile(*_args: object) -> None:
+            Assignment.objects.filter(pk=swapped.pk).update(user=other_moderator)
+            if delivery_fails:
+                raise OSError
+
+        mocker.patch("staffing.reminders._send_one_reminder", side_effect=_swap_meanwhile)
+        summary = send_due_reminders(now=now)
+
+        assert (summary.sent + summary.failed, summary.skipped) == (1, 1)
+        swapped.refresh_from_db()
+        assert swapped.reminder_sent_at is None
+
+    def test_a_failed_email_leaves_the_new_holders_reminder_alone(
+        self,
+        mocker: MockerFixture,
+        make_talk: TalkFactory,
+        moderator: CustomUser,
+        other_moderator: CustomUser,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """
+        The duty is swapped while its own email is on its way, and that email then fails.
+
+        Another run has reminded the new holder by then. Clearing that record would remind them
+        twice.
+        """
+        now = timezone.now()
+        talk = make_talk("Talk")
+        Talk.objects.filter(pk=talk.pk).update(start_time=now + timedelta(minutes=10))
+        duty = put(moderator, talk)
+
+        def _swap_and_fail(*_args: object) -> None:
+            Assignment.objects.filter(pk=duty.pk).update(user=other_moderator, reminder_sent_at=now)
+            raise OSError
+
+        mocker.patch("staffing.reminders._send_one_reminder", side_effect=_swap_and_fail)
+        assert send_due_reminders(now=now).failed == 1
+
+        duty.refresh_from_db()
+        assert duty.reminder_sent_at == now
 
     def test_delivery_error_clears_claim_for_retry(self, mocker: MockerFixture) -> None:
         """A mail backend error resets reminder_sent_at so the next cron tick can retry."""
