@@ -20,9 +20,10 @@ from django.views.decorators.http import require_POST, require_safe
 
 from utils.ical import CalendarEntry, add_event, ical_response, new_calendar
 
-from .access import require_volunteer, staffing_events
-from .duties import duty_of, with_duty
-from .models import Assignment, VolunteerCalendarToken
+from . import services
+from .access import require_volunteer
+from .duties import duty_of
+from .models import VolunteerCalendarToken
 
 
 if TYPE_CHECKING:
@@ -84,11 +85,7 @@ def calendar_feed_view(request: HttpRequest, signed_token: str) -> HttpResponse:
     if user is None:
         raise Http404
 
-    events = staffing_events(user)
-    assignments = with_duty(
-        Assignment.objects.filter(user=user, talk__event__in=events)
-        | Assignment.objects.filter(user=user, shift__station__event__in=events),
-    ).prefetch_related("talk__speakers")
+    assignments = services.assignments_of(user).prefetch_related("talk__speakers")
 
     host = request.get_host().split(":", 1)[0] or "conference-portal"
     cal = new_calendar("Volunteer Duties")

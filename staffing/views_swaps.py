@@ -13,7 +13,7 @@ from . import swaps
 from .access import is_volunteer_for, require_volunteer
 from .duties import duty_of, with_duty
 from .models import Assignment, SwapOffer
-from .views import respond_with_grid
+from .views import duty_or_404, respond_with_grid
 
 
 if TYPE_CHECKING:
@@ -62,12 +62,13 @@ def accept_swap_view(request: HttpRequest, swap_id: int) -> HttpResponse:
             "assignment__talk__room",
             "assignment__talk__event",
             "assignment__shift__station__event",
+            "offered_by",
         ),
         pk=swap_id,
     )
+    # Not only the event: a talk hidden since the offer was posted is a 404 for volunteers.
     duty = duty_of(offer.assignment)
-    if not is_volunteer_for(user, duty.event):
-        raise Http404
+    duty = duty_or_404(user, duty.kind, duty.pk)
 
     outcome = swaps.accept_swap(user, offer)
     return respond_with_grid(request, duty, outcome)

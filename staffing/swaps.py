@@ -16,8 +16,13 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from . import services
-from .access import is_staffing_admin, is_volunteer_for, staffing_events
+from . import preferences, services
+from .access import (
+    is_staffing_admin,
+    is_volunteer_for,
+    staffable_talks,
+    staffing_events,
+)
 from .duties import Duty, duty_of
 from .models import Assignment, SwapOffer
 
@@ -138,7 +143,7 @@ def accept_swap(user: CustomUser, offer: SwapOffer) -> services.Outcome:
             locked.save(update_fields=["status", "resolved_at"])
             return services.Outcome(error=_("This spot has already changed hands."))
 
-        error = services.check_assignment_eligible(user, duty, assignment.role)
+        error = services.assign_refusal(user, duty, assignment.role)
         if error:
             return services.Outcome(error=error)
 
@@ -163,6 +168,11 @@ def accept_swap(user: CustomUser, offer: SwapOffer) -> services.Outcome:
             ],
         )
 
+        # Both made up their minds about this duty: the one who swapped it away must not be planned
+        # back into it, and an old "declined" of the one who takes it no longer holds.
+        preferences.note_declined(offer.offered_by, duty)
+        preferences.forget_declined(user, duty)
+
         locked.status = SwapOffer.Status.ACCEPTED
         locked.accepted_by = user
         locked.resolved_at = timezone.now()
@@ -171,14 +181,19 @@ def accept_swap(user: CustomUser, offer: SwapOffer) -> services.Outcome:
 
 
 def open_swaps_for(user: CustomUser, event_id: int | None = None) -> list[OpenSwap]:
-    """Return upcoming open swap offers that *user* is eligible to accept, in time order."""
+    """
+    Return upcoming open swap offers that *user* is eligible to accept, in time order.
+
+    An offer in a talk that was hidden since is left out for everyone who cannot see that talk.
+    """
     events = staffing_events(user)
     if event_id:
         events = events.filter(pk=event_id)
     offers = (
         SwapOffer.objects.filter(status=SwapOffer.Status.OPEN)
         .filter(
-            Q(assignment__talk__event__in=events) | Q(assignment__shift__station__event__in=events),
+            Q(assignment__talk__in=staffable_talks(user).filter(event__in=events))
+            | Q(assignment__shift__station__event__in=events),
         )
         .filter(Q(target_user__isnull=True) | Q(target_user=user))
         .exclude(offered_by=user)

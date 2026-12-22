@@ -40,7 +40,7 @@ from .access import (
     staffable_talks,
     staffing_events,
 )
-from .duties import Duty, duty_of, get_duty, sort_duties, with_duty
+from .duties import Duty, duty_of, get_duty, sort_duties
 from .models import Ask, Assignment, GivenUp, Level, Shift, StaffRole, Station, SwapOffer, Wish
 
 
@@ -424,15 +424,8 @@ def _events_of(user: CustomUser, event_id: int | None) -> Any:
 
 def my_duties(user: CustomUser, event_id: int | None) -> list[MyDuty]:
     """Return the viewer's duties that have not ended, in time order."""
-    events = _events_of(user, event_id)
-    found = list(
-        with_duty(
-            Assignment.objects.filter(user=user, talk__event__in=events)
-            | Assignment.objects.filter(user=user, shift__station__event__in=events),
-        ),
-    )
     now = timezone.now()
-    active = [(a, duty_of(a)) for a in found]
+    active = [(a, duty_of(a)) for a in services.assignments_of(user, event_id)]
     upcoming = [(a, d) for a, d in active if d.end > now]
     open_offers = swaps.open_swap_by_assignment([a.pk for a, _d in upcoming])
     mine = [MyDuty(a, d, open_offers.get(a.pk)) for a, d in upcoming]
@@ -751,11 +744,7 @@ def slot_editor_view(
 # --------------------------------------------------------------------------------------------------
 def _own_assignment(user: CustomUser, assignment_id: int) -> Assignment:
     """Return one of the user's own assignments in an event they staff, or raise 404."""
-    events = staffing_events(user)
-    found = with_duty(
-        Assignment.objects.filter(pk=assignment_id, user=user, talk__event__in=events)
-        | Assignment.objects.filter(pk=assignment_id, user=user, shift__station__event__in=events),
-    ).first()
+    found = services.assignments_of(user).filter(pk=assignment_id).first()
     if found is None:
         raise Http404
     return found

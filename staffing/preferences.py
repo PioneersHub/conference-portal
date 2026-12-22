@@ -294,10 +294,21 @@ def note_declined(user: CustomUser, duty: Duty) -> None:
     """
     Remember that *user* could not do *duty*, so the allocation does not put them back.
 
-    Written when a volunteer gives a spot up. Without it, the next automatic run would assign the
-    same duty to the same person.
+    Written when a volunteer gives a spot up or swaps it away. Without it, a later automatic run
+    could assign the same duty to the same person.
     """
     set_wish(get_or_create_profile(user, duty.event), duty, Wish.Kind.DECLINED)
+
+
+def forget_declined(user: CustomUser, duty: Duty) -> None:
+    """
+    Drop an old "declined" for *duty*, now that *user* chose to do it after all.
+
+    Written when a volunteer takes a spot themselves or accepts a swap.
+    """
+    profile = get_profile(user, duty.event)
+    if profile is not None:
+        set_wish(profile, duty, None)
 
 
 def attended_times(profile_ids: Iterable[int]) -> dict[int, list[Range]]:
@@ -628,9 +639,12 @@ def sync_duty_flags(profile: VolunteerProfile) -> list[Assignment]:
     never removes a duty: it raises a flag for an administrator to act on, and giving the time back
     lowers it. Returns the assignments that were newly flagged.
 
-    A duty the volunteer asked for, or took themselves, is never flagged. They chose that duty and
-    that time, which is a newer and more specific answer than their free time, just as an ask
-    counts for the allocation without the time being marked as free.
+    A duty the volunteer asked for, took themselves, or accepted in a swap is never flagged. They
+    chose that duty and that time, which is a newer and more specific answer than their free time,
+    just as an ask counts for the allocation without the time being marked as free.
+
+    The staffing lock is not held here, so each write names the volunteer as well as the row: an
+    assignment cleared or swapped since it was read is left alone.
     """
     ranges = ranges_of([profile.pk]).get(profile.pk, [])
     requested = _requested(profile)
@@ -641,17 +655,14 @@ def sync_duty_flags(profile: VolunteerProfile) -> list[Assignment]:
         if duty.end <= now:
             continue
         free = (
-            assignment.source == Assignment.Source.TAKEN
+            assignment.source in {Assignment.Source.TAKEN, Assignment.Source.SWAPPED}
             or (duty.key, assignment.role_id) in requested
             or covers(ranges, duty.start, duty.end)
         )
+        still_theirs = Assignment.objects.filter(pk=assignment.pk, user_id=assignment.user_id)
         if not free and not assignment.flag:
-            assignment.flag = Assignment.Flag.AVAILABILITY
-            assignment.flagged_at = now
-            assignment.save(update_fields=["flag", "flagged_at"])
-            newly.append(assignment)
+            if still_theirs.update(flag=Assignment.Flag.AVAILABILITY, flagged_at=now):
+                newly.append(assignment)
         elif free and assignment.flag == Assignment.Flag.AVAILABILITY:
-            assignment.flag = ""
-            assignment.flagged_at = None
-            assignment.save(update_fields=["flag", "flagged_at"])
+            still_theirs.update(flag="", flagged_at=None)
     return newly

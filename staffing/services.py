@@ -42,6 +42,8 @@ from .models import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from django.db.models import QuerySet
+
     from .models import Ask
 
 
@@ -83,6 +85,11 @@ class RoleSlots:
         return next((index for index, slot in enumerate(self.slots) if slot is None), None)
 
     @property
+    def rows(self) -> list[Assignment | None]:
+        """Return every slot, then the people beyond the slot count: all there is to show."""
+        return [*self.slots, *self.extra]
+
+    @property
     def open_count(self) -> int:
         """Return how many slots still need someone."""
         return sum(1 for slot in self.slots if slot is None)
@@ -94,16 +101,16 @@ class RoleSlots:
 
         For the talk page, which volunteers read, so an email used as a name is masked.
         """
-        return [a.user.label(obfuscate=True) for a in (*self.slots, *self.extra) if a is not None]
+        return [a.user.label(obfuscate=True) for a in self.rows if a is not None]
 
     @property
     def flagged(self) -> bool:
         """Return whether someone in this role is no longer free at that time."""
-        return any(a is not None and a.flag for a in (*self.slots, *self.extra))
+        return any(a is not None and a.flag for a in self.rows)
 
     def held_by(self, user_id: int) -> bool:
         """Return whether the given user fills one of this role's slots."""
-        return any(a is not None and a.user_id == user_id for a in (*self.slots, *self.extra))
+        return any(a is not None and a.user_id == user_id for a in self.rows)
 
 
 def transition_minutes(event: Event) -> int:
@@ -241,14 +248,16 @@ def staffing_for(duties: Iterable[Duty]) -> dict[tuple[str, int], list[RoleSlots
 # --------------------------------------------------------------------------------------------------
 # Checks
 # --------------------------------------------------------------------------------------------------
-def _assignments_of(user: CustomUser) -> Iterable[Assignment]:
+def assignments_of(user: CustomUser, event_id: int | None = None) -> QuerySet[Assignment]:
     """
-    Return *user*'s assignments in the events they may still staff.
+    Return *user*'s assignments in the events they may still staff, or in one of those events.
 
     A duty left behind on an event they no longer staff would otherwise block them with a message
     naming something they cannot open.
     """
     events = staffing_events(user)
+    if event_id:
+        events = events.filter(pk=event_id)
     return with_duty(
         Assignment.objects.filter(user=user, talk__event__in=events)
         | Assignment.objects.filter(user=user, shift__station__event__in=events),
@@ -264,8 +273,7 @@ def find_conflicts(user: CustomUser, duty: Duty) -> list[Duty]:
     found = {
         d.key: d
         for d in (
-            duty_of(a)
-            for a in _assignments_of(user).filter(overlapping(duty.start, duty.end))  # type: ignore[attr-defined]
+            duty_of(a) for a in assignments_of(user).filter(overlapping(duty.start, duty.end))
         )
         if d.key != duty.key
     }
@@ -284,7 +292,7 @@ def find_tight_transitions(user: CustomUser, duty: Duty) -> list[Duty]:
     # before the inclusive gap check below, though the solver counts that gap as tight. The extra
     # minute only widens the candidates; the gap check still decides.
     reach = tolerance + timedelta(minutes=1)
-    nearby = _assignments_of(user).filter(  # type: ignore[attr-defined]
+    nearby = assignments_of(user).filter(
         overlapping(duty.start - reach, duty.end + reach),
     )
     found = {}
@@ -410,7 +418,7 @@ def _warnings(user: CustomUser, duty: Duty, role: StaffRole) -> str | None:
 # --------------------------------------------------------------------------------------------------
 # Changes by an administrator
 # --------------------------------------------------------------------------------------------------
-def _assign_refusal(target: CustomUser, duty: Duty, role: StaffRole) -> str | None:
+def assign_refusal(target: CustomUser, duty: Duty, role: StaffRole) -> str | None:
     """Return why *target* cannot be given *role* in *duty*, or None when they can."""
     if not is_volunteer_for(target, duty.event):
         if not target.moderates_any_event:
@@ -422,11 +430,6 @@ def _assign_refusal(target: CustomUser, duty: Duty, role: StaffRole) -> str | No
     if Assignment.objects.filter(role=role, user=target, **duty.filter()).exists():  # type: ignore[misc]
         return _("%(label)s already holds this role here.") % {"label": target.label()}
     return _conflict_error(target, duty) or _combination_error(target, duty, role)
-
-
-def check_assignment_eligible(target: CustomUser, duty: Duty, role: StaffRole) -> str | None:
-    """Return why *target* cannot hold *role* in *duty*, or None when they are eligible."""
-    return _assign_refusal(target, duty, role)
 
 
 def clear_given_up(duty: Duty, role_id: int, slot_index: int) -> None:
@@ -465,7 +468,7 @@ def _assign(
         return Outcome()
     if current is None and slot_index >= slot_count(duty, role):
         return Outcome(error=_("This slot does not exist any more."))
-    error = _assign_refusal(target, duty, role)
+    error = assign_refusal(target, duty, role)
     if error:
         return Outcome(error=error)
     if current is not None:
@@ -551,10 +554,16 @@ def give_up(user: CustomUser, assignment: Assignment, reason: str) -> Outcome:
     )
     with transaction.atomic():
         lock_staffing(duty.event_id)
-        # Read again under the lock: a double submit sends two requests that both loaded the row
-        # before either deleted it, and each recorded its own "given up" line.
-        if not Assignment.objects.filter(pk=assignment.pk).exists():
+        # Read again under the lock. A double submit sends two requests that both loaded the row
+        # before either deleted it, and each recorded its own "given up" line. And an accepted swap
+        # keeps the row but changes who holds it: deleting it would take the duty from them.
+        holder_id = (
+            Assignment.objects.filter(pk=assignment.pk).values_list("user_id", flat=True).first()
+        )
+        if holder_id is None:
             return done
+        if holder_id != user.pk:
+            return Outcome(error=_("You no longer hold this spot."))
         GivenUp.objects.create(
             user=user,
             role_id=assignment.role_id,
@@ -599,7 +608,7 @@ def take(user: CustomUser, duty: Duty, role: StaffRole, slot_index: int) -> Outc
             return Outcome(error=_("Someone took this spot a moment ago."))
         if slot_index >= slot_count(duty, role):
             return Outcome(error=_("This slot does not exist any more."))
-        error = _assign_refusal(user, duty, role)
+        error = assign_refusal(user, duty, role)
         if error:
             return Outcome(error=error)
         clear_given_up(duty, role.pk, slot_index)
@@ -611,10 +620,7 @@ def take(user: CustomUser, duty: Duty, role: StaffRole, slot_index: int) -> Outc
             created_by=user,
             **duty.filter(),  # type: ignore[arg-type]
         )
-        profile = preferences.get_profile(user, duty.event)
-        if profile is not None:
-            # Taking it back after giving it up is fine; the old "declined" no longer holds.
-            preferences.set_wish(profile, duty, None)
+        preferences.forget_declined(user, duty)
     return Outcome(warning=_("The spot is yours. The organizers will see that you took it."))
 
 

@@ -10,8 +10,9 @@ from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
-from staffing import swaps
-from staffing.models import Assignment, StaffRole, SwapOffer
+from staffing import preferences, services, swaps
+from staffing.duties import Duty
+from staffing.models import Assignment, GivenUp, StaffRole, SwapOffer, Wish
 from talks.models import Room, Talk
 from users.models import CustomUser
 
@@ -244,3 +245,102 @@ class TestSwapTargetPrivacy:
         assert outcome.error
         assert "Oscar" not in outcome.error
         assert "outsider2" not in outcome.error
+
+
+@pytest.mark.django_db
+class TestAfterASwap:
+    """Whoever accepted holds the duty, and nothing the previous holder left behind undoes that."""
+
+    def test_a_late_give_up_leaves_the_new_holder_alone(
+        self,
+        swap_setup: tuple[Event, StaffRole, Room, Talk, CustomUser, CustomUser],
+    ) -> None:
+        """Alice's "I can't make it" was sent before Bob accepted, but arrives after it."""
+        _event, role, _room, talk, alice, bob = swap_setup
+        assignment = Assignment.objects.create(talk=talk, role=role, user=alice)
+        offer = SwapOffer.objects.create(assignment=assignment, offered_by=alice)
+        read_before_the_swap = Assignment.objects.get(pk=assignment.pk)
+        assert not swaps.accept_swap(bob, offer).error
+
+        outcome = services.give_up(alice, read_before_the_swap, "Train delayed")
+
+        assert outcome.error == "You no longer hold this spot."
+        assert Assignment.objects.get(pk=assignment.pk).user_id == bob.pk
+        assert not GivenUp.objects.exists()
+
+    def test_the_planner_remembers_who_wanted_out_and_who_wanted_in(
+        self,
+        swap_setup: tuple[Event, StaffRole, Room, Talk, CustomUser, CustomUser],
+    ) -> None:
+        """The offer counts as "could not do this", and accepting overrules an older one."""
+        _event, role, _room, talk, alice, bob = swap_setup
+        assignment = Assignment.objects.create(talk=talk, role=role, user=alice)
+        offer = SwapOffer.objects.create(assignment=assignment, offered_by=alice)
+        preferences.note_declined(bob, Duty(talk))
+
+        swaps.accept_swap(bob, offer)
+
+        declined = Wish.objects.filter(talk=talk, kind=Wish.Kind.DECLINED)
+        assert [wish.profile.user_id for wish in declined] == [alice.pk]
+
+    def test_an_accepted_duty_is_not_flagged_as_outside_free_time(
+        self,
+        swap_setup: tuple[Event, StaffRole, Room, Talk, CustomUser, CustomUser],
+    ) -> None:
+        """Bob chose this duty and its time himself, which is newer than his free time."""
+        event, role, _room, talk, _alice, bob = swap_setup
+        assignment = Assignment.objects.create(
+            talk=talk,
+            role=role,
+            user=bob,
+            source=Assignment.Source.SWAPPED,
+        )
+
+        flagged = preferences.sync_duty_flags(preferences.get_or_create_profile(bob, event))
+
+        assert flagged == []
+        assignment.refresh_from_db()
+        assert not assignment.flag
+
+
+@pytest.mark.django_db
+class TestSwapOfferVisibility:
+    """The offers above the grid tell a volunteer nothing the rest of the grid keeps from them."""
+
+    def test_an_offerer_without_a_name_is_shown_masked(
+        self,
+        client: Client,
+        swap_setup: tuple[Event, StaffRole, Room, Talk, CustomUser, CustomUser],
+    ) -> None:
+        """Being on the same rota is no reason to learn someone's address."""
+        event, role, _room, talk, _alice, bob = swap_setup
+        nameless = baker.make(CustomUser, email="nameless@example.com")
+        nameless.staff_events.add(event)
+        assignment = Assignment.objects.create(talk=talk, role=role, user=nameless)
+        SwapOffer.objects.create(assignment=assignment, offered_by=nameless)
+
+        client.force_login(bob)
+        html = client.get(f"{reverse('staffing_grid')}?event={event.pk}").content.decode()
+
+        assert "Take swap" in html
+        assert "nameless@example.com" not in html
+
+    def test_an_offer_in_a_hidden_talk_is_neither_shown_nor_accepted(
+        self,
+        client: Client,
+        swap_setup: tuple[Event, StaffRole, Room, Talk, CustomUser, CustomUser],
+    ) -> None:
+        """A talk hidden after the offer was posted disappears for volunteers, offer included."""
+        event, role, _room, talk, alice, bob = swap_setup
+        assignment = Assignment.objects.create(talk=talk, role=role, user=alice)
+        offer = SwapOffer.objects.create(assignment=assignment, offered_by=alice)
+        Talk.objects.filter(pk=talk.pk).update(hide=True)
+
+        client.force_login(bob)
+        html = client.get(f"{reverse('staffing_grid')}?event={event.pk}").content.decode()
+        accept = client.post(reverse("staffing_swap_accept", kwargs={"swap_id": offer.pk}))
+
+        assert "Swappable Talk" not in html
+        assert accept.status_code == HTTPStatus.NOT_FOUND
+        assignment.refresh_from_db()
+        assert assignment.user_id == alice.pk
