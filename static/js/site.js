@@ -363,6 +363,7 @@
   });
 
   // ── Web Share / copy-link button ────────────────────────────────────────────────────────────
+  var shareLabelTimers = new WeakMap();
   document.addEventListener('click', function (event) {
     var btn = event.target.closest && event.target.closest('[data-share-url]');
     if (!btn) { return; }
@@ -377,9 +378,15 @@
       var copied = btn.getAttribute('data-copied-label') || 'Copied!';
       navigator.clipboard.writeText(url).then(function () {
         if (!label) { return; }
-        var original = label.textContent;
+        // Remember the label only once: a second click while it still says "Copied!" would take
+        // that for the original and leave it there for good.
+        if (!label.dataset.originalLabel) { label.dataset.originalLabel = label.textContent; }
         label.textContent = copied;
-        setTimeout(function () { label.textContent = original; }, 2000);
+        // Start the two seconds again, or the first click's timer would cut the second one short.
+        clearTimeout(shareLabelTimers.get(label));
+        shareLabelTimers.set(label, setTimeout(function () {
+          label.textContent = label.dataset.originalLabel;
+        }, 2000));
       }).catch(function () {});
     }
   });
