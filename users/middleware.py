@@ -35,5 +35,6 @@ class UserLanguageMiddleware:
         language = getattr(user, "preferred_language", "") if user is not None else ""
         if language:
             translation.activate(language)
-            request.LANGUAGE_CODE = translation.get_language()
+            # The fallback is for the type checker: get_language() is never None after activate()
+            request.LANGUAGE_CODE = translation.get_language() or language
         return self.get_response(request)
