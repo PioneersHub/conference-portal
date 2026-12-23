@@ -131,3 +131,29 @@ def test_the_modes_are_set_and_static_files_stay_readable(tmp_path: Path) -> Non
     # A live site would lose its CSS if nginx stopped being the owner before the modes were set.
     assert f"chown -R deployer:101 {dirs['STATIC_DIR']}" in calls
     assert not [call for call in calls if call.startswith(f"unreadable {dirs['STATIC_DIR']}")]
+
+
+@pytest.mark.parametrize(
+    ("env", "gid"),
+    [
+        ({}, "101"),
+        ({"USERS": "deployer=1000 www-data=33"}, "33"),
+        ({"USERS": "deployer=1000", "NGINX_GID": "82"}, "82"),
+    ],
+    ids=["nginx-first", "www-data", "explicit"],
+)
+def test_media_belongs_to_the_nginx_group(tmp_path: Path, env: dict[str, str], gid: str) -> None:
+    """Only the group lets nginx read media, so it has to be the one nginx runs as."""
+    result, calls = _run(tmp_path, {"APP_DOMAIN": "talks.example.com", **env})
+
+    assert result.returncode == 0, result.stderr
+    assert f"chown -R 65532:{gid} /var/opt/talks.example.com/media/" in calls
+
+
+def test_an_unknown_nginx_group_stops_the_script_before_it_changes_anything(tmp_path: Path) -> None:
+    """A guessed group would leave nginx unable to read media while the script reports success."""
+    result, calls = _run(tmp_path, {"APP_DOMAIN": "talks.example.com", "USERS": "deployer=1000"})
+
+    assert result.returncode == 1
+    assert "set NGINX_GID" in result.stderr
+    assert calls == []

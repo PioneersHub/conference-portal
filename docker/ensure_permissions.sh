@@ -20,17 +20,24 @@ MEDIA_DIR="${MEDIA_DIR:-/var/opt/${APP_DOMAIN}/media/}"
 LOGS_DIR="${LOGS_DIR:-/var/log/${APP_DOMAIN}/}"
 STATIC_DIR="${STATIC_DIR:-/var/cache/${APP_DOMAIN}/staticfiles/}"
 
-# Resolve the default Nginx GID from the nginx or www-data user
-_default_nginx_gid=33
-for _u in nginx www-data; do
-    if id "$_u" >/dev/null 2>&1; then
-        _default_nginx_gid="$(id -g "$_u")"
-        break
-    fi
-done
+# The group nginx runs as, taken from the nginx or www-data user unless it is set. There is no
+# fallback number: with the wrong group nginx cannot read the media files, and nothing here would
+# say so.
+NGINX_GID="${NGINX_GID:-}"
+if [[ -z "${NGINX_GID}" ]]; then
+    for _u in nginx www-data; do
+        if id "$_u" >/dev/null 2>&1; then
+            NGINX_GID="$(id -g "$_u")"
+            break
+        fi
+    done
+fi
+if [[ -z "${NGINX_GID}" ]]; then
+    echo "Found no nginx or www-data user: set NGINX_GID to the group nginx runs as" >&2
+    exit 1
+fi
 
 # UIDs/GIDs (can be overridden via env)
-NGINX_GID="${NGINX_GID:-$_default_nginx_gid}"
 DJANGO_UID="${DJANGO_UID:-65532}"
 DJANGO_GID="${DJANGO_GID:-65532}"
 
