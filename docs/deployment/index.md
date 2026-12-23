@@ -147,8 +147,9 @@ The app container and nginx need different access to the same host directories.
 | Media        | `/var/opt/${APP_DOMAIN}/media/`         | Django (65532), nginx group | Django read/write, nginx read                       |
 | Logs         | `/var/log/${APP_DOMAIN}/`               | Django (65532)              | Django read/write only                              |
 
-Everything is overridable via environment variables: `APP_DOMAIN`, `MEDIA_DIR`, `LOGS_DIR`,
-`STATIC_DIR`, `NGINX_GID` (auto-detected from the `nginx` or `www-data` user, falling back to 33),
+`APP_DOMAIN` is required, and the script stops before changing anything when it is missing. The
+other settings are optional environment variables: `MEDIA_DIR`, `LOGS_DIR`, `STATIC_DIR`,
+`NGINX_GID` (auto-detected from the `nginx` or `www-data` user, falling back to 33),
 `DJANGO_UID`/`DJANGO_GID` (default 65532), and `DEPLOY_USER` (default: the user who ran `sudo`).
 
 The static directory belongs to the deploy account because `deploy-event` writes the assets into it

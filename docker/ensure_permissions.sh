@@ -7,8 +7,13 @@ if [[ "$(id -u)" -ne 0 ]]; then
     exit 1
 fi
 
-# Base domain/app folder. Override via APP_DOMAIN env var.
-APP_DOMAIN="${APP_DOMAIN:-talks}"
+# The site's domain, which names its directories below. Required: with a default, forgetting it
+# would create and fix directories no site uses, and still report success.
+APP_DOMAIN="${APP_DOMAIN:-}"
+if [[ -z "${APP_DOMAIN}" ]]; then
+    echo "Set APP_DOMAIN to the domain of the site, for example talks.pycon.de" >&2
+    exit 1
+fi
 
 # Directories (can be overridden via env)
 MEDIA_DIR="${MEDIA_DIR:-/var/opt/${APP_DOMAIN}/media/}"
