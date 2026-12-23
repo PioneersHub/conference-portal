@@ -62,15 +62,15 @@ baked into the image matches the exported files.
     `docker compose` interpolates `${IMAGE_NAME}` and `${IMAGE_TAG}` from `docker/.env`, so it runs
     `talks.pycon.de-django:latest`. **Bake does not read `.env` at all**: its variables come only from
     the real environment, so it falls back to the defaults in `docker/docker-bake.hcl` and tags the
-    image `event-talks:latest`.
+    image `conference-portal:latest`.
 
     Build without exporting anything and the two names never meet. Bake succeeds, `dcl up -d` starts the
     *previous* `talks.pycon.de-django:latest`, and your changes appear to have been ignored, which looks
     exactly like a stale build cache but is not. Check with
-    `docker images | grep -E 'event-talks|talks.pycon.de-django'`: two images, two timestamps.
+    `docker images | grep -E 'conference-portal|talks.pycon.de-django'`: two images, two timestamps.
 
     Bake and compose read the same two variable *names* (`IMAGE_NAME`, `IMAGE_TAG`), so exporting them
-    once is enough. Only the defaults differ, and deliberately: bake's `event-talks` is the
+    once is enough. Only the defaults differ, and deliberately: bake's `conference-portal` is the
     event-agnostic name CI publishes to GHCR, while `.env` carries the per-deployment name.
 
 Export both names from `.env`, then build:
@@ -246,7 +246,7 @@ cd docker
 alias dcl='docker compose -f compose.yaml -f compose.local.yaml'
 
 # Bake reads the environment, not .env (see step 2). Without these two exports the build is
-# tagged event-talks:latest and compose keeps running the previous image.
+# tagged conference-portal:latest and compose keeps running the previous image.
 export IMAGE_NAME="$(grep -E '^IMAGE_NAME=' .env | cut -d= -f2-)"
 export IMAGE_TAG="$(grep -E '^IMAGE_TAG=' .env | cut -d= -f2-)"
 

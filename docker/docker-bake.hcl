@@ -47,11 +47,11 @@ variable "IMAGE_TAG" {
 }
 
 variable "IMAGE_NAME" {
-  default = "event-talks"
+  default = "conference-portal"
 }
 
 variable "STATIC_IMAGE" {
-  default = "event-talks-static"
+  default = "conference-portal-static"
 }
 
 # Provenance for the OCI labels below, set by CI. REVISION is the full commit (IMAGE_TAG carries

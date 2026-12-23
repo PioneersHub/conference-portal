@@ -29,8 +29,8 @@ set -euo pipefail
 
 # ----- configuration ------------------------------------------------------------------
 REGISTRY="ghcr.io/pioneershub"
-APP_IMAGE="${REGISTRY}/event-talks"
-STATIC_IMAGE="${REGISTRY}/event-talks-static"
+APP_IMAGE="${REGISTRY}/conference-portal"
+STATIC_IMAGE="${REGISTRY}/conference-portal-static"
 # Max time to wait for the container to report healthy. Must comfortably exceed a cold start plus
 # the entrypoint migrations; pairs with the compose healthcheck's start_period. The environment
 # variable is a convenience for a manual run, like BACKUP_KEEP below.

@@ -412,22 +412,22 @@ For how events relate to talks, users, and the rest of the data model, see
 Docker Compose, the deploy script, and `manage.py` read these. Django does not, so `django-vars.env`
 lists them commented out.
 
-| Variable                 | Example                           | Purpose                                                                     |
-| ------------------------ | --------------------------------- | --------------------------------------------------------------------------- |
-| `COMPOSE_BAKE`           | `true`                            | Make `docker compose build` use Bake.                                       |
-| `DOCKER_PLATFORM`        | `linux/amd64`                     | Platform of the `django` service.                                           |
-| `CONTAINER_PREFIX`       | the site's domain                 | Prefix of the container, volume, and network names. The deploy uses it.     |
-| `IMAGE_NAME`             | `ghcr.io/pioneershub/event-talks` | Image of the `django` service. The deploy script sets it.                   |
-| `COMPOSE_PROJECT_NAME`   | the site's domain                 | Compose project. Unset, it is the directory name. One per site on a host.   |
-| `IMAGE_TAG`              | a git sha                         | Tag of that image. The deploy script sets it and rolls back to the old one. |
-| `DJANGO_HOST_PORT`       | `8000`                            | Port on `127.0.0.1` the app is published on. One per site on a host.        |
-| `WEB_CONCURRENCY`        | `3`                               | uvicorn worker processes. Each uses about one core and roughly 275 MB.      |
-| `POSTGRES_USER`          | placeholder                       | Database user created by the `db` service. Must match `DATABASE_URL`.       |
-| `POSTGRES_PASSWORD`      | placeholder                       | That user's password. Must match `DATABASE_URL`.                            |
-| `POSTGRES_DB`            | placeholder                       | Database created by the `db` service. Must match `DATABASE_URL`.            |
-| `MOUNT_MEDIA_ROOT`       | `/var/opt/<domain>/media/`        | Host directory mounted at `DJANGO_MEDIA_ROOT`.                              |
-| `MOUNT_LOGS_DIR`         | `/var/log/<domain>/`              | Host directory mounted at `DJANGO_LOGS_DIR`.                                |
-| `DJANGO_SETTINGS_MODULE` | `event_talks.settings`            | Settings module. `manage.py`, `asgi.py`, and `wsgi.py` default to it.       |
+| Variable                 | Example                                 | Purpose                                                                     |
+| ------------------------ | --------------------------------------- | --------------------------------------------------------------------------- |
+| `COMPOSE_BAKE`           | `true`                                  | Make `docker compose build` use Bake.                                       |
+| `DOCKER_PLATFORM`        | `linux/amd64`                           | Platform of the `django` service.                                           |
+| `CONTAINER_PREFIX`       | the site's domain                       | Prefix of the container, volume, and network names. The deploy uses it.     |
+| `IMAGE_NAME`             | `ghcr.io/pioneershub/conference-portal` | Image of the `django` service. The deploy script sets it.                   |
+| `COMPOSE_PROJECT_NAME`   | the site's domain                       | Compose project. Unset, it is the directory name. One per site on a host.   |
+| `IMAGE_TAG`              | a git sha                               | Tag of that image. The deploy script sets it and rolls back to the old one. |
+| `DJANGO_HOST_PORT`       | `8000`                                  | Port on `127.0.0.1` the app is published on. One per site on a host.        |
+| `WEB_CONCURRENCY`        | `3`                                     | uvicorn worker processes. Each uses about one core and roughly 275 MB.      |
+| `POSTGRES_USER`          | placeholder                             | Database user created by the `db` service. Must match `DATABASE_URL`.       |
+| `POSTGRES_PASSWORD`      | placeholder                             | That user's password. Must match `DATABASE_URL`.                            |
+| `POSTGRES_DB`            | placeholder                             | Database created by the `db` service. Must match `DATABASE_URL`.            |
+| `MOUNT_MEDIA_ROOT`       | `/var/opt/<domain>/media/`              | Host directory mounted at `DJANGO_MEDIA_ROOT`.                              |
+| `MOUNT_LOGS_DIR`         | `/var/log/<domain>/`                    | Host directory mounted at `DJANGO_LOGS_DIR`.                                |
+| `DJANGO_SETTINGS_MODULE` | `event_talks.settings`                  | Settings module. `manage.py`, `asgi.py`, and `wsgi.py` default to it.       |
 
 [django-anymail]: https://anymail.dev/
 [django-environ]: https://django-environ.readthedocs.io/

@@ -41,9 +41,9 @@ The container image holds no site-specific configuration. Each server supplies `
 Each build publishes two container images to GHCR (GitHub Container Registry) using the same
 12-character git SHA tag:
 
-- `ghcr.io/pioneershub/event-talks`: the runtime Django app running under uvicorn.
-- `ghcr.io/pioneershub/event-talks-static`: a `scratch` image holding only the collected static
-    files.
+- `ghcr.io/pioneershub/conference-portal`: the runtime Django app running under uvicorn.
+- `ghcr.io/pioneershub/conference-portal-static`: a `scratch` image holding only the collected
+    static files.
 
 Both packages are public, so servers pull them without a registry login. They hold only code from
 this public repository, its public dependencies, and generated files. Never push an image built on a
@@ -206,15 +206,15 @@ cd ~/<target> &&
   cp -p .env .env.before-ci &&
   image="$(docker inspect -f '{{.Image}}' <prefix>-django)" &&
   tag="$(echo "$image" | cut -c8-19)" &&
-  docker tag "$image" "ghcr.io/pioneershub/event-talks:$tag" &&
+  docker tag "$image" "ghcr.io/pioneershub/conference-portal:$tag" &&
   sed -i -E '/^IMAGE_(NAME|TAG)=/d' .env &&
-  printf '\nIMAGE_NAME=ghcr.io/pioneershub/event-talks\nIMAGE_TAG=%s\n' "$tag" >> .env &&
+  printf '\nIMAGE_NAME=ghcr.io/pioneershub/conference-portal\nIMAGE_TAG=%s\n' "$tag" >> .env &&
   docker compose config --images
 ```
 
 The tag is the start of the image ID, which has the same form as a commit SHA. The last command must
-list `ghcr.io/pioneershub/event-talks` with that tag. The running container is not touched. If a
-command fails, the ones after it do not run.
+list `ghcr.io/pioneershub/conference-portal` with that tag. The running container is not touched. If
+a command fails, the ones after it do not run.
 
 ### 7. Protect the main branch
 
@@ -264,7 +264,7 @@ To turn it on, use an account with `sudo` on `<server>`, except where a step say
 
     ```bash
     sudo -u <deploy-user> -H bash -c '. ~/.bashrc; gh attestation verify \
-      oci://ghcr.io/pioneershub/event-talks:<image-tag> \
+      oci://ghcr.io/pioneershub/conference-portal:<image-tag> \
       --repo PioneersHub/conference-portal \
       --signer-workflow PioneersHub/conference-portal/.github/workflows/deploy.yml \
       --bundle-from-oci && echo "Verified"'
@@ -318,8 +318,8 @@ Old images stay on the server, so that a rollback does not need the registry. To
 list them and remove the tags that no site uses:
 
 ```bash
-docker image ls 'ghcr.io/pioneershub/event-talks*'
-docker image rm ghcr.io/pioneershub/event-talks:<old-sha> ghcr.io/pioneershub/event-talks-static:<old-sha>
+docker image ls 'ghcr.io/pioneershub/conference-portal*'
+docker image rm ghcr.io/pioneershub/conference-portal:<old-sha> ghcr.io/pioneershub/conference-portal-static:<old-sha>
 ```
 
 Do not use `docker image prune` for this on a shared server: it deletes the untagged images of every

@@ -68,7 +68,7 @@ root filesystem, all Linux capabilities dropped, `no-new-privileges`, and a smal
 
 A `scratch`-based stage containing nothing but the collected, content-hashed static files. Locally,
 Bake exports it to `docker/staticfiles/` on disk. In CI it is pushed to GHCR as its own image
-(`event-talks-static`) that the server extracts during deploy.
+(`conference-portal-static`) that the server extracts during deploy.
 
 ### Chainguard images in production
 
