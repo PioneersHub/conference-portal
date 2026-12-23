@@ -45,22 +45,62 @@ Each build publishes two container images to GHCR (GitHub Container Registry) us
 - `ghcr.io/pioneershub/conference-portal-static`: a `scratch` image holding only the collected
     static files.
 
-Both packages are public, so servers pull them without a registry login. They hold only code from
-this public repository, its public dependencies, and generated files. Never push an image built on a
-laptop to these packages, because it can contain untracked local files.
-
-!!! note "Only when a package is new"
-
-    GHCR creates every new package as private. After the first build, and before you approve the
-    deployment, open the package settings on GitHub and change the visibility to public. A public
-    package cannot be made private again.
-
 Because both images share one build and one tag, the `staticfiles.json` manifest inside the app
 image always matches the files that Nginx serves. Each site pins its own `IMAGE_TAG=<sha>` in
 `.env`, so different sites can run different commits at the same time.
 
 The build job pushes both images in one `docker buildx bake` call using GitHub Actions layer caching
 and the built-in `GITHUB_TOKEN` (`packages: write`).
+
+### Public or private packages
+
+GHCR creates every new package as private. The server can use the packages either way, but with
+private packages it needs a login. Whether they are public or private, never push an image built on
+a laptop to them, because it can contain untracked local files.
+
+**Public packages** need no login on the server, so nothing can expire. This is the simpler choice,
+and it reveals nothing new: the images hold only code from this public repository, its public
+dependencies, and generated files.
+
+1. An organization owner allows public packages: organization Settings, then Packages, then Package
+    Creation. Until then, the "Public" option is disabled.
+2. After the first build, open the settings of each package on GitHub, then Danger Zone, then Change
+    visibility. GitHub offers this only in the browser. A public package cannot be made private
+    again.
+
+**Private packages** need a login on the server while a deploy downloads the images:
+
+1. Create a [classic token](https://github.com/settings/tokens/new?scopes=read:packages) with only
+    the `read:packages` scope. GHCR does not accept fine-grained tokens. Set a short expiry:
+    PioneersHub refuses classic tokens that are valid for more than 366 days.
+
+2. Before you approve a deploy, log in as `<deploy-user>` on `<server>` and paste the token as the
+    password:
+
+    ```bash
+    docker login ghcr.io -u <github-username>
+    ```
+
+3. Check that both images download. `Login Succeeded` is not enough: it also appears for a token
+    that the organization refuses. `<image-tag>` is on the summary page of the deploy run.
+
+    ```bash
+    docker pull ghcr.io/pioneershub/conference-portal:<image-tag>
+    docker pull ghcr.io/pioneershub/conference-portal-static:<image-tag>
+    ```
+
+4. Approve the deploy. When it has finished, remove the login:
+
+    ```bash
+    docker logout ghcr.io
+    ```
+
+Docker stores the token unencrypted in `~/.docker/config.json`, and it can read every package that
+its GitHub account can read. Everyone who can log in as `<deploy-user>` can use it, so do not leave
+it on the server between deploys.
+
+If a deploy stops with `denied`, the server could not download the images. Nothing has changed on
+the site. Fix the access, then choose "Re-run failed jobs" on the run page and approve it again.
 
 ## Security design
 
@@ -240,7 +280,8 @@ To turn it on, use an account with `sudo` on `<server>`, except where a step say
 
 2. On GitHub, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
     with read-only access to public repositories and no other permissions. The GitHub CLI needs a
-    token even for public images.
+    token even for public images. If the packages are private, the server also needs the
+    [registry login](#public-or-private-packages).
 
 3. On `<server>`, as `<deploy-user>`, save the token in a file that only this account can read. Run
     this command on its own, then paste the token and press Enter:
@@ -309,8 +350,9 @@ and `CONTAINER_PREFIX`. If you place two sites on one host, set a distinct `DJAN
 
 1. Open a pull request and wait for `ci.yml` (`checks.yml`) to pass before merging to `main`.
 2. Push a `<target>/<version>` tag or trigger the `deploy` workflow manually.
-3. Approve the pending deployment in the target GitHub Environment.
-4. Read the deploy log to make sure that the health check passed.
+3. If the packages are private, [log in on the server](#public-or-private-packages) first.
+4. Approve the pending deployment in the target GitHub Environment.
+5. Read the deploy log to make sure that the health check passed.
 
 Deploys to different targets run in parallel. Only one deploy per target runs at a time.
 
