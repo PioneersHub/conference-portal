@@ -229,9 +229,8 @@ Any visitor can bookmark talks. For signed-in attendees, bookmarks are stored in
 unique `(user, talk)` constraint); anonymous visitors save talks in browser `localStorage` and merge
 them automatically upon login. "Attend" needs an account and is the `going` field of the same row.
 The button is only for a talk that has a time slot. For a past talk it reads "I attended", for
-somebody who was there without planning it. It is then on the page of the talk, and on the cards
-only while the talk is marked. A mark made before a talk is not taken back when the attendee stays
-away, so the marks are a personal list and no attendance figures.
+somebody who was there without planning it. A mark made before a talk is not taken back when the
+attendee stays away, so the marks are a personal list and no attendance figures.
 
 When two talks that a user attends overlap, a banner names them and their cards show a "Conflict"
 badge. The list and the home page name the overlaps of all events, the schedule those of the day it

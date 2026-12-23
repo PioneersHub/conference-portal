@@ -4933,10 +4933,10 @@ msgstr ""
 #: templates/talks/schedule.html templates/talks/talk_list.html
 msgid ""
 "You have not marked any talks yet. Tap \"Attend\" on a talk to plan your "
-"day, or \"I attended\" on the page of a past talk."
+"day, or \"I attended\" on a past one."
 msgstr ""
 "Aún no ha marcado ninguna charla. Pulse «Asistir» en una charla para "
-"planificar su día, o «Marcar asistencia» en la página de una charla pasada."
+"planificar su día, o «Marcar asistencia» en una charla pasada."
 
 #: templates/talks/schedule.html
 msgid "No talks match your filters."

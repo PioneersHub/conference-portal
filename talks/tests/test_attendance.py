@@ -551,7 +551,7 @@ class TestGoingButton:
 
     @pytest.mark.parametrize("url_name", ["talk_list", "schedule", "talk_detail"])
     @pytest.mark.parametrize(("going", "label"), [(True, "Attended"), (False, "I attended")])
-    def test_a_past_talk_has_it_on_its_page_and_when_marked(
+    def test_a_past_talk_has_it_too(
         self,
         member_client: Client,
         user: CustomUser,
@@ -560,7 +560,7 @@ class TestGoingButton:
         going: bool,  # noqa: FBT001
         label: str,
     ) -> None:
-        """An archive full of cards stays calm, and every mark can be seen and corrected."""
+        """People go down the schedule afterwards and mark what they attended."""
         yesterday = START - timedelta(days=2)
         talk = _talk(event, "Yesterday", yesterday)
         SavedTalk.objects.create(user=user, talk=talk, going=going)
@@ -569,7 +569,7 @@ class TestGoingButton:
         body = member_client.get(reverse(url_name, args=args), query).content.decode()
         assert talk.title in body
         buttons = body.split(f'hx-post="{reverse("toggle_going", args=[talk.pk])}')[1:]
-        assert bool(buttons) == (going or url_name == "talk_detail")
+        assert buttons
         assert all(label in button.partition("</button>")[0] for button in buttons)
 
     def test_a_marked_talk_that_lost_its_slot_keeps_it(

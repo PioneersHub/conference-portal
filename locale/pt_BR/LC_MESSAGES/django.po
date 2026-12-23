@@ -4907,11 +4907,11 @@ msgstr ""
 #: templates/talks/schedule.html templates/talks/talk_list.html
 msgid ""
 "You have not marked any talks yet. Tap \"Attend\" on a talk to plan your "
-"day, or \"I attended\" on the page of a past talk."
+"day, or \"I attended\" on a past one."
 msgstr ""
 "Você ainda não marcou nenhuma palestra. Toque em “Participar” em uma "
-"palestra para planejar seu dia, ou em “Marcar participação” na página de uma"
-" palestra passada."
+"palestra para planejar seu dia, ou em “Marcar participação” em uma palestra "
+"passada."
 
 #: templates/talks/schedule.html
 msgid "No talks match your filters."

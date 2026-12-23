@@ -106,9 +106,7 @@ def toggle_going(request: HttpRequest, talk_id: int) -> HttpResponse:
         notice = _("This talk has no time slot yet, so you cannot attend it.")
 
     if wants_htmx_fragment(request):
-        return _render_buttons(
-            request, talk, is_saved=is_saved, is_going=is_going, tapped_going=True
-        )
+        return _render_buttons(request, talk, is_saved=is_saved, is_going=is_going)
     messages.info(request, notice)
     return redirect("talk_detail", pk=talk_id)
 
@@ -119,7 +117,6 @@ def _render_buttons(
     *,
     is_saved: bool,
     is_going: bool,
-    tapped_going: bool = False,
 ) -> HttpResponse:
     """Return the buttons that were tapped in their new state, and the clash banner to go with."""
     # Schedule cards use a compact icon-only partial (no text label).
@@ -133,9 +130,6 @@ def _render_buttons(
         "talk": talk,
         "is_saved": is_saved,
         "is_going": is_going,
-        # The card of a past talk has the button only while the talk is marked. Leave it there after
-        # the tap that took the mark back, so that a slip can be undone.
-        "keep_going_button": tapped_going and talk.is_scheduled,
         "compact": target_id.startswith("sched-save-"),
         # The schedule renders each talk twice, as an agenda row and as a grid card. The new
         # button must point its next tap at the wrapper that held this one, so it keeps the
