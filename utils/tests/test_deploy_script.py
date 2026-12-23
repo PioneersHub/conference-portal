@@ -129,6 +129,18 @@ def test_a_healthy_deploy_moves_to_the_new_tag_and_prunes_old_assets(server: Ser
     assert dump.endswith(f"-before-{NEW_TAG}-from-{OLD_TAG}.sql")
 
 
+@pytest.mark.parametrize(
+    ("unhealthy", "returncode"), [("", 0), (NEW_TAG, 1)], ids=["ok", "rollback"]
+)
+def test_a_deploy_never_deletes_images(server: Server, unhealthy: str, returncode: int) -> None:
+    """The server also runs other projects, and a prune would delete their untagged images."""
+    result = server.deploy(UNHEALTHY_TAGS=unhealthy)
+
+    assert result.returncode == returncode, result.stderr
+    deletions = ("rmi", "image rm", "image remove", "image prune", "system prune")
+    assert not [call for call in server.calls if call.startswith(deletions) or "--rmi" in call]
+
+
 @pytest.mark.parametrize("failure", ["UNHEALTHY_TAGS", "UP_FAILS_TAGS"])
 def test_a_failed_deploy_rolls_back_to_the_previous_tag(server: Server, failure: str) -> None:
     """

@@ -249,7 +249,8 @@ if roll_container; then
   # this, leaving both builds in place until the next successful deploy prunes them.
   rsync -rlpt --delete --chmod=D755,F644 "${tmp}/" "${STATIC_DIR}/"
   log "pruned static assets that are not part of ${tag}"
-  docker image prune -f >/dev/null 2>&1 || true
+  # Images are left alone. "docker image prune" works on the whole server, so it would delete the
+  # untagged images of every other project on it, and it would skip ours, which are all tagged.
   exit 0
 fi
 
