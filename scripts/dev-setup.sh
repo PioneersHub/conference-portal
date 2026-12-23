@@ -24,8 +24,8 @@ DEV_POSTGRES="${DEV_POSTGRES:-false}"
 DEV_DB_CONTAINER="${DEV_DB_CONTAINER:-conference-portal-dev-db}"
 # Not 5432, so a Postgres already running on the laptop does not get in the way.
 DEV_DB_PORT="${DEV_DB_PORT:-5433}"
-# Same major version as production. The dump starts with \restrict, which only psql 18 knows.
-DEV_DB_IMAGE="${DEV_DB_IMAGE:-postgres:18}"
+# The image production runs, read from the compose file so the two cannot drift apart.
+DEV_DB_IMAGE="${DEV_DB_IMAGE:-$(sed -nE 's/^ *image: ((.*\/)?postgres:.*)$/\1/p' docker/compose.yaml)}"
 # The dump assigns every table to this role, so the container creates it as its main user.
 DEV_DB_USER="django_talks"
 if [[ -n "$RESTORE_BACKUP" ]]; then
@@ -263,6 +263,7 @@ setup_dev_postgres() {
 
     if [[ -n "$RESTORE_BACKUP" ]]; then
         [[ -s "$RESTORE_BACKUP" ]] || error "Backup file is missing or empty: ${RESTORE_BACKUP}"
+        [[ -n "$DEV_DB_IMAGE" ]] || error "Found no Postgres image in docker/compose.yaml. Set DEV_DB_IMAGE."
 
         # Restoring into a database that already has the tables would fail halfway, so start
         # from an empty container. Only the dev container is removed, never a named volume.

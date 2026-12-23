@@ -81,7 +81,7 @@ appear in clear text in logs, and `url` appends query parameters to URLs (used t
 
 A browser talks to nginx, which terminates TLS, serves static and media files directly, and proxies
 dynamic requests to uvicorn. uvicorn runs the Django ASGI application in several worker processes.
-Django reads and writes its data in SQLite (development) or PostgreSQL 18 (production), shares
+Django reads and writes its data in SQLite (development) or PostgreSQL 19 (production), shares
 rate-limit counters, branding cache, and OAuth tokens in Redis 8 (production), and reaches out to a
 handful of external services for content and delivery.
 
@@ -100,7 +100,7 @@ flowchart TB
 
     subgraph data["Data"]
         sqlite[("SQLite<br/>(dev)")]
-        postgres[("PostgreSQL 18<br/>(prod)")]
+        postgres[("PostgreSQL 19<br/>(prod)")]
         redis[("Redis 8<br/>(shared cache)")]
     end
 

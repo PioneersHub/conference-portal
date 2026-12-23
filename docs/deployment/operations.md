@@ -44,6 +44,122 @@ into `psql`, and start Django again. See the exact commands in
 [Full stack in Docker](../development/docker-local.md#4-optional-restore-a-database-backup) and
 [Rollback and migrations](ci-cd.md#rollback-and-migrations).
 
+## Upgrade PostgreSQL to a new major version
+
+The data files of one major version do not open in another, so a new major version needs a dump and
+a restore. Each major version has its own volume (`${CONTAINER_PREFIX}-pgdata-19`), and the old
+volume stays untouched for a rollback.
+
+!!! warning "A new volume name starts an empty database"
+
+    Never copy a `compose.yaml` with a new volume name to a server as part of a normal deploy. Django
+    would migrate the empty database and serve a site without data.
+
+The image is Chainguard's `postgres:latest`, the only free tag, so an update of the pinned digest
+can bring a new major version. CI then fails in the step "Same PostgreSQL major version as the
+production volume". Handle that pull request in this order:
+
+1. Leave it open until you have time for the migration, but do not wait long. The servers keep
+    running the image they have, without new security fixes.
+2. On its branch, change the number in the volume name in `compose.yaml`, so that CI passes.
+3. Migrate every site with the `compose.yaml` from that branch.
+4. Merge it right after the last site. Before that, the main branch would put a migrated site back
+    on its old data; merged too early, it would start the other sites with an empty database.
+
+### Migrate one site
+
+First rehearse the restore: start the new image as a separate container on the server, and load a
+fresh dump into it. Then migrate one site at a time. Run every command in the directory that holds
+the site's `compose.yaml`, with the new file next to it as `compose.new.yaml`.
+
+1. Keep a copy of the current files, and pull the new images while the site is still up:
+
+    ```bash
+    cp -p compose.yaml compose.yaml.old
+    cp -p .env .env.old
+    docker compose -f compose.new.yaml pull db redis
+    ```
+
+2. Stop Django, and check that nothing else is connected. The second command must print `0`:
+
+    ```bash
+    docker compose stop django
+    docker compose exec -T db sh -c 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+    SELECT count(*) FROM pg_stat_activity
+    WHERE backend_type = 'client backend' AND pid <> pg_backend_pid();
+    SQL
+    ```
+
+3. Record the row count of every table and the position of every sequence, to compare later:
+
+    ```bash
+    cat > counts.sql <<'SQL'
+    SELECT format('SELECT %L, count(*) FROM %I.%I;', tablename, schemaname, tablename)
+    FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename COLLATE "C" \gexec
+    SELECT format('SELECT %L, last_value, is_called FROM %I.%I;', sequencename, schemaname, sequencename)
+    FROM pg_sequences WHERE schemaname = 'public' ORDER BY sequencename COLLATE "C" \gexec
+    SQL
+    docker compose exec -T db sh -c \
+        'psql -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < counts.sql > counts.old
+    ```
+
+4. Dump the database with [`backup_db.sh`](#database-backups), and copy the dump to another machine.
+    `tail -8 <dump>.sql` must show `PostgreSQL database dump complete`.
+
+5. Remove the old container. Its volume stays:
+
+    ```bash
+    docker compose rm --stop --force db
+    ```
+
+6. Install the new `compose.yaml`, and start only the database:
+
+    ```bash
+    cp compose.new.yaml compose.yaml
+    docker compose up -d --wait db
+    ```
+
+7. Restore the dump. The first error stops the restore and undoes it:
+
+    ```bash
+    docker compose exec -T db sh -c \
+        'psql -q -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+        < <dump>.sql
+    docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c ANALYZE'
+    ```
+
+8. Compare with the old database. `diff` must print nothing:
+
+    ```bash
+    docker compose exec -T db sh -c \
+        'psql -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < counts.sql > counts.new
+    diff counts.old counts.new
+    ```
+
+9. Start Django and wait until it is healthy:
+
+    ```bash
+    docker compose up -d --no-build --wait
+    ```
+
+Remove the old volume when the site has run on the new version for a while. Until then, it is the
+way back.
+
+### Go back to the old version
+
+The old volume still holds the data from before the migration. Anything written since Django started
+on the new version is only in the new database, so dump that one first if the site was already open.
+
+```bash
+docker compose stop django
+docker compose rm --stop --force db
+cp -p compose.yaml.old compose.yaml
+docker compose up -d --no-build --wait
+```
+
+Before you try the migration again, remove the new volume
+(`docker volume rm <prefix>-pgdata-<new>`). A restore into a half-filled database fails.
+
 ## Health checks
 
 The public health endpoint `/ht/` uses `django-health-check` and returns HTTP 200 when healthy. Add
@@ -56,7 +172,7 @@ curl -fsS "https://talks.pycon.de/ht/?format=json"
 `/ht/` runs four side-effect-free checks:
 
 - Cache (Redis 8)
-- Database (PostgreSQL 18)
+- Database (PostgreSQL 19)
 - Disk (`psutil`)
 - Memory (`psutil`)
 

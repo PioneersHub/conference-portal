@@ -1,6 +1,10 @@
 services:
   db:
-    image: postgres:18-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    # PostgreSQL 19 on Chainguard's minimal image, which is rebuilt daily with security fixes. The
+    # free tier only offers ":latest", so the tag does not name the major version and a new digest
+    # can bring PostgreSQL 20. CI compares the server's major version with the one in the name of
+    # the pgdata volume below, so such a digest fails there instead of on the server.
+    image: cgr.dev/chainguard/postgres:latest@sha256:0341b34f50150752cd2b18d07f1433c3998424b8de0957d8d8b03214aee2823d
     container_name: ${CONTAINER_PREFIX}-postgres
     restart: unless-stopped
     # Twice the default CPU weight (1024). A weight only counts while the CPU is contended, so this
@@ -10,13 +14,19 @@ services:
     # limit would get the container killed instead.
     cpu_shares: 2048
     volumes:
-      - pgdata:/var/lib/postgresql
+      - pgdata:/var/lib/postgresql/data
     environment:
       - POSTGRES_DB=${POSTGRES_DB}
       - POSTGRES_USER=${POSTGRES_USER}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      # The image's own default, set here so that it always matches the volume above. If an update
+      # moved the default, the server would start an empty database outside the volume.
+      - PGDATA=/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      # Over TCP on purpose: on its first start, the image runs a temporary server that listens on
+      # the Unix socket only. A check on the socket would report that one as healthy, just before
+      # it shuts down.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -144,7 +154,10 @@ services:
 volumes:
   pgdata:
     driver: local
-    name: ${CONTAINER_PREFIX}-pgdata
+    # One volume per major version: the data files of one major version do not open in another. A
+    # new name starts an EMPTY database, so change it only as part of the migration described in
+    # docs/deployment/operations.md. The volume of the old version stays, for a rollback.
+    name: ${CONTAINER_PREFIX}-pgdata-19
 
 networks:
   app_network:

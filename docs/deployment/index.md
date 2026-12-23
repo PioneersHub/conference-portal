@@ -16,7 +16,7 @@ serves static and media files directly from disk.
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | [`Dockerfile`](https://github.com/PioneersHub/conference-portal/blob/main/docker/Dockerfile)                         | Multi-stage build: builder, static-files export, hardened runtime               |
 | [`docker-bake.hcl`](https://github.com/PioneersHub/conference-portal/blob/main/docker/docker-bake.hcl)               | Buildx Bake definition for the `django` and `staticfiles-export` targets        |
-| [`compose.yaml`](https://github.com/PioneersHub/conference-portal/blob/main/docker/compose.yaml)                     | Production Compose file: PostgreSQL 18 + Redis 8 + the Django app               |
+| [`compose.yaml`](https://github.com/PioneersHub/conference-portal/blob/main/docker/compose.yaml)                     | Production Compose file: PostgreSQL 19 + Redis 8 + the Django app               |
 | [`compose.local.yaml`](https://github.com/PioneersHub/conference-portal/blob/main/docker/compose.local.yaml)         | Local override: serve static files from Django, mount `.local/` dirs            |
 | [`docker-entrypoint.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/docker-entrypoint.sh)     | Container entrypoint: run migrations (with retry), then start uvicorn           |
 | [`ensure_permissions.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/ensure_permissions.sh)   | Host-side script that sets ownership of the media, log, and static dirs         |
@@ -56,13 +56,13 @@ A multi-stage image built on Chainguard's hardened, minimal
     `http://127.0.0.1:8000/ht/?format=json` with `urllib` and asserts HTTP 200, so a redirect or a
     degraded response is never read as healthy.
 
-`compose.yaml` runs three services: **PostgreSQL 18** (`db`), **Redis 8** (`redis:8-alpine`,
-cache-only with persistence disabled, `maxmemory 256mb`, `allkeys-lru` for shared Q&A rate limits,
-branding cache, and OAuth tokens across uvicorn workers), and the hardened **Django** container.
-`compose.yaml` adds runtime hardening on top: a read-only root filesystem, all Linux capabilities
-dropped, `no-new-privileges`, and a small `tmpfs` on `/tmp` (the only writable paths are the mounted
-media and log volumes and `/tmp`). uvicorn is published on `127.0.0.1:8000` only; nginx is the
-public entry point.
+`compose.yaml` runs three services: **PostgreSQL 19** (`db`, on Chainguard's `postgres` image),
+**Redis 8** (`redis:8-alpine`, cache-only with persistence disabled, `maxmemory 256mb`,
+`allkeys-lru` for shared Q&A rate limits, branding cache, and OAuth tokens across uvicorn workers),
+and the hardened **Django** container. `compose.yaml` adds runtime hardening on top: a read-only
+root filesystem, all Linux capabilities dropped, `no-new-privileges`, and a small `tmpfs` on `/tmp`
+(the only writable paths are the mounted media and log volumes and `/tmp`). uvicorn is published on
+`127.0.0.1:8000` only; nginx is the public entry point.
 
 ### staticfiles (the asset export)
 

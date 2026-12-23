@@ -41,7 +41,7 @@ The script creates these dev users (the passwordless login codes land in Mailpit
 ### Test with a production backup
 
 You can run the dev server against a copy of the production database. The script restores a plain
-SQL `pg_dump` file into a local Postgres 18 container, and the server then uses that container
+SQL `pg_dump` file into a local Postgres 19 container, and the server then uses that container
 instead of `db.sqlite3`. Docker must be running.
 
 ```bash

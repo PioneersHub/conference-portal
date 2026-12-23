@@ -3,7 +3,7 @@
 Guidance for Claude Code (claude.ai/code) when working in this repository.
 
 Django 6 app for PyCon DE / PyData Berlin talks and schedules. Stack: Python 3.14, Tailwind v4,
-HTMX, SQLite (dev) / PostgreSQL 18 (prod), `uv` for packages.
+HTMX, SQLite (dev) / PostgreSQL 19 (prod), `uv` for packages.
 
 ## Code style
 

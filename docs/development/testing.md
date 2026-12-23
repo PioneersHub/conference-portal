@@ -117,7 +117,7 @@ the plugins the suite relies on:
 ## In CI
 
 The reusable `checks` workflow runs `uv run pytest` after lint, format, and type checks, against
-both SQLite (with `--cov-fail-under=98`) and PostgreSQL 18. It creates the `reports/` directory
+both SQLite (with `--cov-fail-under=98`) and PostgreSQL 19. It creates the `reports/` directory
 first so the coverage outputs have somewhere to land. See [Code quality](code-quality.md) for the
 full CI gate.
 
