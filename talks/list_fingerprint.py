@@ -10,9 +10,9 @@ A fingerprint must change whenever the rendered list could. That is the talks th
 talk added or removed), how many of them have started or ended (the live badges), their ratings, the
 speakers and rooms shown on each talk, the room recordings that give a talk its video link, the
 events' settings (visibility unlocks videos), and the viewer: language, saved talks, the clashes
-between the ones they are going to, and the event access that decides what they see. Speakers and
-rooms are hashed by content, not by ``Talk.updated_at``, because the Pretalx import renames them
-without saving the talk.
+between the ones they attend, and the event access that decides what they see. Speakers and rooms
+are hashed by content, not by ``Talk.updated_at``, because the Pretalx import renames them without
+saving the talk.
 
 Polls that differ only in a field the list does not show cost one extra render. Anything else the
 list draws from must be added here, or an open list keeps answering 204 after it changed.
@@ -27,9 +27,8 @@ from django.utils import timezone
 from django.utils.translation import get_language
 
 from events.models import Event
-from talks.attendance import clashes_for
 from talks.models import ROOM_CAPACITY_STATUS_TTL, TIMING_MARGIN, Room, Streaming, Talk
-from talks.models_rating import Rating, SavedTalk
+from talks.models_rating import Rating
 
 
 if TYPE_CHECKING:
@@ -42,18 +41,19 @@ if TYPE_CHECKING:
 FINGERPRINT_PARAM = "fp"
 
 
-def talk_list_fingerprint(request: HttpRequest, talks: TalkQuerySet) -> str:
+def talk_list_fingerprint(request: HttpRequest, talks: TalkQuerySet, saved: dict[str, Any]) -> str:
     """
     Return the fingerprint of the list *request* renders from *talks*.
 
     *talks* is every talk the page draws on, including the ones the filters hide, since the filter
-    dropdowns are rebuilt from them in the same response.
+    dropdowns are rebuilt from them in the same response. *saved* is the ``saved_context`` of the
+    request.
     """
     now = timezone.now()
     parts: list[Any] = [
         _query(request),
         get_language(),
-        _viewer(request),
+        _viewer(request, saved),
         list(
             talks.order_by()
             .aggregate(
@@ -108,22 +108,21 @@ def _query(request: HttpRequest) -> str:
     return "&".join(f"{key}={sorted(query.getlist(key))}" for key in sorted(query))
 
 
-def _viewer(request: HttpRequest) -> list[Any]:
+def _viewer(request: HttpRequest, saved: dict[str, Any]) -> list[Any]:
     """Return what about the viewer changes the list: identity, saves, clashes and access."""
     if not request.user.is_authenticated:
         return ["anonymous"]
     user = cast("CustomUser", request.user)
-    marks = SavedTalk.marks_for(user)
     return [
         user.pk,
         user.is_staff,
         user.is_superuser,
-        sorted(marks.saved),
-        sorted(marks.going),
+        sorted(saved["saved_talk_ids"]),
+        sorted(saved["going_talk_ids"]),
         # The banner names these talks, and they can belong to an event the list does not show.
         [
             (talk.pk, talk.title, talk.start_time, talk.duration)
-            for clash in (clashes_for(user) if marks.going else [])
+            for clash in saved["clashes"]
             for talk in clash
         ],
         sorted(user.events.values_list("pk", flat=True)),

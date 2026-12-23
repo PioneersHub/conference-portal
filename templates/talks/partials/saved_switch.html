@@ -1,7 +1,7 @@
 {% load i18n %}
 {% load svg_tags %}
 {% comment %}
-  On the saved list: every bookmarked talk, or only the ones the visitor is going to. Shown only to
+  On the saved list: every bookmarked talk, or only the ones the visitor attends. Shown only to
   signed-in visitors, because the mark lives on the account.
 
   "fp" is the fingerprint the list's poll sends along. It must not end up in a link.
@@ -19,7 +19,7 @@
        class="segmented-item"
        {% if filter_saved == "going" %}aria-current="page"{% endif %}>
       {% svg 'check-circle' "h-4 w-4" %}
-      {% translate "I'm going" %}
+      {% translate "Attending or attended" %}
     </a>
   </nav>
 {% endif %}

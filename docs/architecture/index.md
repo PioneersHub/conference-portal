@@ -57,7 +57,7 @@ readability but all register under the single `talks` app:
 
 - `models.py` - `Room`, `Streaming`, `Speaker`, `Talk` (and the `TalkQuerySet` helpers).
 - `models_rating.py` - `Rating` and `SavedTalk`.
-- `attendance.py` - the clashes between the talks a user is going to, and the saved filter.
+- `attendance.py` - the clashes between the talks a user attends, and the saved filter.
 - `models_qa.py` - `Question`, `QuestionVote`, `Answer`.
 - `models_pretalx.py` - `PendingPretalxChange` for the detect-and-review import workflow.
 
@@ -238,7 +238,7 @@ busiest module. Highlights:
 - \`\` (list), `schedule/`, and `<int:pk>/` (talk detail). `chairs/` redirects to the staffing grid.
 - `dashboard-stats/` and `upcoming-talks/` are HTMX partials the home page polls.
 - Rating endpoints: `<int:talk_id>/rate/`, `.../rate/delete/`, `.../rating-stats/`.
-- Save/bookmark: `<int:talk_id>/save/`, and "I'm going": `<int:talk_id>/going/`.
+- Save/bookmark: `<int:talk_id>/save/`, and "Attend": `<int:talk_id>/going/`.
 - Q&A: `<int:talk_id>/questions/`, `.../questions/new/`, and the per-question vote, edit, delete,
     reject, approve, and mark-answered actions.
 

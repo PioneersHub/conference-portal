@@ -13,6 +13,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='savedtalk',
             name='going',
-            field=models.BooleanField(default=False, help_text='Whether the user plans to be there while the talk runs'),
+            field=models.BooleanField(db_default=False, default=False, help_text='Whether the user attends the talk, or attended it'),
         ),
     ]

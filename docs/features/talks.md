@@ -32,7 +32,7 @@ See
 The talk list (`TalkListView`, served at `/talks/`) renders a single, scrollable column of talk
 cards sorted by start time. Each card shows the title, speakers, a timing badge, date and room (with
 live room capacity status when filling up or full), presentation type and track, a conflict badge
-when the talk overlaps another one the visitor is going to, and a row of action buttons.
+when the talk overlaps another one the visitor attends, and a row of action buttons.
 
 Source:
 [`talks/views.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/views.py),
@@ -155,7 +155,7 @@ is
 It includes:
 
 - **Header**: title, speaker names (linking to the in-app speaker directory at
-    `/talks/speakers/<id>/`), a bookmark button, and an "I'm going" button. For volunteers, one line
+    `/talks/speakers/<id>/`), a bookmark button, and an "Attend" button. For volunteers, one line
     per [staff role](staffing.md) names who holds it, and one-tap room capacity buttons let room
     staff mark a room Open, Filling up, or Full.
 - **Metadata box**: date, start and end time, room (with live capacity badge when filling or full),
@@ -216,26 +216,31 @@ Nothing is linked automatically, because two people can have the same name.
 
 ## Saved talks, conflicts, and calendar feeds
 
-A talk has two buttons, because "I want to see this" and "I will be there" are different things:
+A talk has two buttons, because "I want to see this" and "I am there while it runs" are different
+things:
 
 - The **bookmark** saves a talk. Many attendees use it as a list of recordings to watch later, so it
     never leads to a conflict warning.
-- **I'm going** says that the attendee plans to be there while the talk runs. It also bookmarks the
-    talk. Taking it back keeps the bookmark, and removing the bookmark takes it back.
+- **Attend** says that they follow the talk while it runs, in the room or online. The marked button
+    reads "Attending", and "Attended" once the talk is over. It also bookmarks the talk. Taking it
+    back keeps the bookmark, and removing the bookmark takes it back.
 
 Any visitor can bookmark talks. For signed-in attendees, bookmarks are stored in `SavedTalk` (with a
 unique `(user, talk)` constraint); anonymous visitors save talks in browser `localStorage` and merge
-them automatically upon login. "I'm going" needs an account and is the `going` field of the same
-row. The button is offered until the talk is over, and only for a talk that has a time slot.
+them automatically upon login. "Attend" needs an account and is the `going` field of the same row.
+The button is only for a talk that has a time slot. For a past talk it reads "I attended", for
+somebody who was there without planning it. It is then on the page of the talk, and on the cards
+only while the talk is marked. A mark made before a talk is not taken back when the attendee stays
+away, so the marks are a personal list and no attendance figures.
 
-When two talks that an attendee is going to overlap, a banner names them and their cards show a
-"Conflict" badge. The list and the home page name the overlaps of all events, the schedule those of
-the day it shows, and the page of a talk only its own. Talks that are over are left out.
+When two talks that a user attends overlap, a banner names them and their cards show a "Conflict"
+badge. The list and the home page name the overlaps of all events, the schedule those of the day it
+shows, and the page of a talk only its own. Talks that are over are left out.
 
-The saved list (`?saved=1`) has a switch between all saved talks and the ones the attendee is going
-to (`?saved=going`). Only the latter are in the calendar: attendees can export a one-time `.ics`
-file (`/talks/saved/calendar.ics`) or create a revocable `webcal://` subscription feed on their
-profile page.
+The saved list (`?saved=1`, on the talk list and the schedule) has a switch between all saved talks
+and the ones the user attends or attended (`?saved=going`). Only the latter are in the calendar:
+attendees can export a one-time `.ics` file (`/talks/saved/calendar.ics`) or create a revocable
+`webcal://` subscription feed on their profile page.
 
 Source:
 [`talks/views_saved.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/views_saved.py),
@@ -243,8 +248,9 @@ Source:
 model
 [`talks/models_rating.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models_rating.py).
 
-The `toggle_save_talk` and `toggle_going` endpoints each flip one of the two and accept only POST.
-The buttons appear on the detail page, every list card, and every schedule card.
+Both endpoints accept only POST. `toggle_save_talk` flips the bookmark. `toggle_going` sets the
+state that the button asks for (`?going=1` or `?going=0`), so a repeated or outdated tap changes
+nothing. The buttons appear on the detail page, every list card, and every schedule card.
 
 To keep list rendering fast, the views load the current user's marks once per page
 (`SavedTalk.marks_for`) and the template tests membership with the `is_in` filter rather than
@@ -274,10 +280,10 @@ The talk pages lean on HTMX so common interactions happen without a full page re
     shows (`talks/list_fingerprint.py`), and the poll sends it back. While nothing changed, the view
     answers 204 and htmx keeps the page, so an unchanged poll costs a few aggregate queries instead
     of a full render. A tab in the background skips the poll and polls once when it is shown again.
-- **Bookmark and "I'm going"**: each button posts to its own endpoint and swaps both with the
-    updated state. The answer also updates the clash banner out-of-band. Schedule cards use a
-    compact icon-only partial; list and detail pages use the labeled button. The view picks the
-    partial based on the `HX-Target` header.
+- **Bookmark and "Attend"**: each button posts to its own endpoint and swaps both with the updated
+    state. The answer also updates the clash banner out-of-band. Schedule cards use a compact
+    icon-only partial; list and detail pages use the labeled button. The view picks the partial
+    based on the `HX-Target` header.
 
 For non-HTMX clients every endpoint degrades gracefully: the two toggles flash a message and
 redirect back to the detail page.

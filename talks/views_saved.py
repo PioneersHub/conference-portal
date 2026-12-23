@@ -46,7 +46,7 @@ def toggle_save_talk(request: HttpRequest, talk_id: int) -> HttpResponse:
     """
     Toggle a talk's saved/bookmarked status for the current user.
 
-    If the talk is already saved, it removes the saved status, and with it the "I'm going" mark.
+    If the talk is already saved, it removes the saved status, and with it the "Attending" mark.
     Otherwise, it saves the talk. Returns an HTMX partial with the updated buttons.
 
     ``login_required`` alongside ``LoginRequiredMiddleware``, matching ``merge_saved_talks`` and
@@ -78,30 +78,37 @@ def toggle_save_talk(request: HttpRequest, talk_id: int) -> HttpResponse:
 @require_POST
 def toggle_going(request: HttpRequest, talk_id: int) -> HttpResponse:
     """
-    Mark a talk as one the user plans to be at, or take that back.
+    Mark a talk as one the user attends or attended, or take that back.
 
     Marking it bookmarks it as well, and taking it back keeps the bookmark, so "going" is always a
-    part of the saved list. A talk that is over or has no slot cannot be marked. A page left open
-    can still offer that, and the answer then simply shows the talk as it is.
+    part of the saved list. A past talk can be marked as well, by somebody who was there without
+    planning it. A talk without a slot cannot. A page left open can still offer that, and the answer
+    then simply shows the talk as it is.
+
+    The button sends the state it wants as ``?going=1`` or ``?going=0``. A plain flip would take the
+    mark back when an outdated button is tapped, or when a tap whose answer got lost is repeated.
     """
     user = cast("CustomUser", request.user)
     talk = get_object_or_404(Talk.objects.accessible_to(user), pk=talk_id)
-    saved_talk = SavedTalk.objects.filter(user=user, talk=talk).first()
+    mine = SavedTalk.objects.filter(user=user, talk=talk)
+    is_going = mine.filter(going=True).exists()
+    wanted = {"1": True, "0": False}.get(request.GET.get("going", ""), not is_going)
 
-    if saved_talk is not None and saved_talk.going:
-        SavedTalk.objects.filter(pk=saved_talk.pk).update(going=False)
-        is_saved, is_going = True, False
-        notice = _("You are no longer going to this talk. It stays in your saved talks.")
-    elif talk.can_be_attended():
+    if not wanted:
+        is_saved, is_going = bool(mine.update(going=False)), False
+        notice = _("The mark is removed. The talk stays in your saved talks.")
+    elif talk.is_scheduled:
         SavedTalk.objects.update_or_create(user=user, talk=talk, defaults={"going": True})
         is_saved, is_going = True, True
-        notice = _("You are going to this talk.")
+        notice = _("This talk is now marked as one you attend.")
     else:
-        is_saved, is_going = saved_talk is not None, False
-        notice = _("This talk is over or has no time slot yet, so you cannot plan to attend it.")
+        is_saved = mine.exists()
+        notice = _("This talk has no time slot yet, so you cannot attend it.")
 
     if wants_htmx_fragment(request):
-        return _render_buttons(request, talk, is_saved=is_saved, is_going=is_going)
+        return _render_buttons(
+            request, talk, is_saved=is_saved, is_going=is_going, tapped_going=True
+        )
     messages.info(request, notice)
     return redirect("talk_detail", pk=talk_id)
 
@@ -112,10 +119,12 @@ def _render_buttons(
     *,
     is_saved: bool,
     is_going: bool,
+    tapped_going: bool = False,
 ) -> HttpResponse:
     """Return the buttons that were tapped in their new state, and the clash banner to go with."""
     # Schedule cards use a compact icon-only partial (no text label).
     target_id = htmx_target_id(request)
+    other_variant = "" if target_id.startswith("sched-save-agenda-") else "agenda-"
     # Only the known values go back into the page.
     sent = request.GET.get("clash_scope", "")
     clash_scope = sent if sent in {CLASH_SCOPE_TALK, CLASH_SCOPE_DAY} else ""
@@ -124,11 +133,15 @@ def _render_buttons(
         "talk": talk,
         "is_saved": is_saved,
         "is_going": is_going,
+        # The card of a past talk has the button only while the talk is marked. Leave it there after
+        # the tap that took the mark back, so that a slip can be undone.
+        "keep_going_button": tapped_going and talk.is_scheduled,
         "compact": target_id.startswith("sched-save-"),
         # The schedule renders each talk twice, as an agenda row and as a grid card. The new
         # button must point its next tap at the wrapper that held this one, so it keeps the
         # agenda row's id prefix. Without it the second tap swapped the hidden grid card.
-        "variant": "agenda-" if target_id.startswith("sched-save-agenda-") else "",
+        "variant": "" if other_variant else "agenda-",
+        "other_variant": other_variant,
         "clash_scope": clash_scope,
         "clashes": clashes,
         "clashing_talk_ids": clashing_talk_ids(clashes),

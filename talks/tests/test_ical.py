@@ -1,4 +1,4 @@
-"""Tests for the iCalendar (.ics) downloads of one talk and of the talks a user is going to."""
+"""Tests for the iCalendar (.ics) downloads of one talk and of the talks a user attends."""
 
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
@@ -125,7 +125,7 @@ class TestTalkIcalDownload:
 
 @pytest.mark.django_db
 class TestSavedTalksIcalDownload:
-    """The .ics holds only the scheduled, accessible talks the viewer is going to."""
+    """The .ics holds only the scheduled, accessible talks the viewer attends."""
 
     def test_exports_only_scheduled_talks_the_user_is_going_to(
         self,

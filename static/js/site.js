@@ -286,8 +286,32 @@
     });
   })();
 
+  // ── Clash banner ────────────────────────────────────────────────────────────────────────────
+  // Every tap on a bookmark or "Attend" button brings the banner along. Leave the one on the
+  // page alone when it says the same, or screen readers would read the whole warning again after
+  // each bookmark, and when the answer is older than the one shown: two quick taps on different
+  // talks can be answered in the wrong order.
+  var lastTap = 0;
+  var shownTap = 0;
+  document.body.addEventListener('htmx:before:request', function (event) {
+    if (event.detail && event.detail.ctx) { event.detail.ctx.tapNumber = ++lastTap; }
+  });
+  document.body.addEventListener('htmx:before:swap', function (event) {
+    var detail = event.detail || {};
+    if (!detail.tasks || !detail.ctx) { return; }
+    var index = detail.tasks.findIndex(function (task) {
+      return task.type === 'oob' && task.target.id === 'clash-banner';
+    });
+    if (index === -1) { return; }
+    var task = detail.tasks[index];
+    var text = function (node) { return node.textContent.replace(/\s+/g, ' ').trim(); };
+    var outdated = detail.ctx.tapNumber < shownTap;
+    if (!outdated) { shownTap = detail.ctx.tapNumber; }
+    if (outdated || text(task.fragment) === text(task.target)) { detail.tasks.splice(index, 1); }
+  });
+
   // ── Clash badges ────────────────────────────────────────────────────────────────────────────
-  // A tap on "I'm going" can start or end a clash with another card on the page. The answer
+  // A tap on "Attend" can start or end a clash with another card on the page. The answer
   // replaces the banner, which lists the talks that clash; the badges of all cards follow it.
   // Not htmx:after:swap: that fires on the tapped button, which the swap has just removed from the
   // page, so it never reaches the body. This one fires on what was swapped, the banner included.

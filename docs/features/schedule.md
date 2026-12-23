@@ -80,10 +80,10 @@ this, the per-card calls to `get_video_link()`, `get_transcription_url()`, and
 
 Each card links to the talk detail page and shows the title (clamped to two lines), speaker names, a
 presentation-type badge, a duration badge in minutes, and a conflict badge when the talk overlaps
-another one the attendee is going to. Room headers and agenda cards also surface live room capacity
-badges (`Filling up` or `Room full`) when set by room volunteers. A bookmark and an "I'm going"
-toggle sit in the top-right corner, and on mobile phones an agenda view with a "Jump to Now" button
-is shown by default with a toggle to switch to the full grid (`?view=grid`).
+another one the user attends. Room headers and agenda cards also surface live room capacity badges
+(`Filling up` or `Room full`) when set by room volunteers. A bookmark and an "Attend" toggle sit in
+the top-right corner, and on mobile phones an agenda view with a "Jump to Now" button is shown by
+default with a toggle to switch to the full grid (`?view=grid`).
 
 The card is tinted by the same timing logic used on the talk list:
 
@@ -104,12 +104,13 @@ at the database level, because the grid is constructed for the whole day first:
     the talk list: both views share `SearchOptions` (see [Talks](talks.md#how-the-term-is-matched)),
     so the same query cannot return different talks here.
 - **Track** and **presentation type** match exactly.
-- **Saved only** keeps the talks the current user bookmarked, and **I'm going** only the ones they
-    marked that way.
+- **Saved only** keeps the talks the current user bookmarked, and **Attending or attended** only the
+    ones they marked that way.
 
 When no filter is active the full day is shown. When filters remove every talk, the page shows "No
 talks match your filters" rather than the empty-day message, so the attendee knows the day has
-content they have filtered out.
+content they have filtered out. An attendee who filters by "Attending or attended" and has not
+marked any talk yet is told how to do that instead.
 
 The event dropdown is always visible and reloads the page with a new `event` scope; an empty
 selection falls back to the default event.

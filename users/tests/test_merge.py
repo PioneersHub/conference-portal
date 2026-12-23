@@ -161,7 +161,7 @@ def test_a_talk_both_accounts_saved_stays_marked_as_going(
     kept: bool,  # noqa: FBT001
     dropped: bool,  # noqa: FBT001
 ) -> None:
-    """Only one of the two rows survives, and the "I'm going" mark of either must not get lost."""
+    """Only one of the two rows survives, and the "Attend" mark of either must not get lost."""
     SavedTalk.objects.create(user=target, talk=talk, going=kept)
     SavedTalk.objects.create(user=orphan, talk=talk, going=dropped)
 

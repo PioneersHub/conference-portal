@@ -191,9 +191,10 @@ class TestCurrentTab:
 
         assert _active_label(build_nav_items(request, has_public_event=True)) == expected
 
-    def test_saved_filter_marks_saved_and_not_talks(self, member: CustomUser) -> None:
+    @pytest.mark.parametrize("value", ["1", "going"])
+    def test_saved_filter_marks_saved_and_not_talks(self, member: CustomUser, value: str) -> None:
         """The two tabs share a view, so the filter is what tells them apart."""
-        request = _request("talk_list", saved="1")
+        request = _request("talk_list", saved=value)
         request.user = member
 
         assert _active_label(build_nav_items(request, has_public_event=True)) == "Saved"

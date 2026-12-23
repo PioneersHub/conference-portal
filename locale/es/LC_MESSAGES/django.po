@@ -16,6 +16,22 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: talks/templatetags/saved_tags.py
+msgid "Attended"
+msgstr "Asistí"
+
+#: talks/templatetags/saved_tags.py
+msgid "I attended"
+msgstr "Marcar asistencia"
+
+#: talks/templatetags/saved_tags.py
+msgid "Attending"
+msgstr "Asistiré"
+
+#: talks/templatetags/saved_tags.py
+msgid "Attend"
+msgstr "Asistir"
+
 #: event_talks/context_processors.py
 #: event_talks/tests/test_context_processors.py staffing/models.py
 #: talks/models.py talks/templatetags/nav_tags.py templates/base.html
@@ -2387,8 +2403,8 @@ msgid "When this talk was saved"
 msgstr "Cuándo se guardó esta charla"
 
 #: talks/models_rating.py
-msgid "Whether the user plans to be there while the talk runs"
-msgstr "Si la persona piensa estar presente durante la charla"
+msgid "Whether the user attends the talk, or attended it"
+msgstr "Si la persona asiste o asistió a la charla"
 
 #: talks/models_rating.py
 msgid "Saved Talk"
@@ -2646,19 +2662,16 @@ msgid "Talk removed from saved."
 msgstr "Charla quitada de guardadas."
 
 #: talks/views_saved.py
-msgid "You are no longer going to this talk. It stays in your saved talks."
-msgstr "Ya no asistirá a esta charla. Sigue en sus charlas guardadas."
+msgid "The mark is removed. The talk stays in your saved talks."
+msgstr "Se quitó la marca. La charla sigue en sus charlas guardadas."
 
 #: talks/views_saved.py
-msgid "You are going to this talk."
-msgstr "Asistirá a esta charla."
+msgid "This talk is now marked as one you attend."
+msgstr "Esta charla está marcada ahora con su asistencia."
 
 #: talks/views_saved.py
-msgid ""
-"This talk is over or has no time slot yet, so you cannot plan to attend it."
-msgstr ""
-"Esta charla ya terminó o aún no tiene horario, por lo que no puede "
-"planificar su asistencia."
+msgid "This talk has no time slot yet, so you cannot attend it."
+msgstr "Esta charla aún no tiene horario, por lo que no puede asistir."
 
 #: templates/404.html
 #, python-format
@@ -4414,7 +4427,7 @@ msgid "Conflict"
 msgstr "Conflicto"
 
 #: templates/talks/partials/clash_banner.html
-msgid "You are going to talks that overlap:"
+msgid "You are attending talks that overlap:"
 msgstr "Va a asistir a charlas que se solapan:"
 
 #: templates/talks/partials/clash_banner.html
@@ -4575,12 +4588,10 @@ msgstr "Quitar de guardadas"
 msgid "Save talk"
 msgstr "Guardar charla"
 
-#: templates/talks/partials/save_button.html
 #: templates/talks/partials/saved_filter_select.html
 #: templates/talks/partials/saved_switch.html
-#: templates/talks/partials/schedule_save_button.html
-msgid "I'm going"
-msgstr "Asistiré"
+msgid "Attending or attended"
+msgstr "Asistencia"
 
 #: templates/talks/partials/saved_filter_select.html
 msgid "Filter by saved talks"
@@ -4886,8 +4897,8 @@ msgid "Case sensitive"
 msgstr "Distinguir mayúsculas y minúsculas"
 
 #: templates/talks/schedule.html templates/talks/talk_list.html
-msgid "Export talks I'm going to (.ics)"
-msgstr "Exportar las charlas a las que asistiré (.ics)"
+msgid "Export talks I attend (.ics)"
+msgstr "Exportar las charlas a las que asisto (.ics)"
 
 #: templates/talks/schedule.html templates/talks/talk_list.html
 msgid "Calendar feed"
@@ -4921,11 +4932,11 @@ msgstr ""
 
 #: templates/talks/schedule.html templates/talks/talk_list.html
 msgid ""
-"No talks here that you are going to. Tap \"I'm going\" on a talk to plan "
-"your day."
+"You have not marked any talks yet. Tap \"Attend\" on a talk to plan your "
+"day, or \"I attended\" on the page of a past talk."
 msgstr ""
-"Aquí no hay charlas a las que vaya a asistir. Pulse «Asistiré» en una charla"
-" para planificar su día."
+"Aún no ha marcado ninguna charla. Pulse «Asistir» en una charla para "
+"planificar su día, o «Marcar asistencia» en la página de una charla pasada."
 
 #: templates/talks/schedule.html
 msgid "No talks match your filters."
@@ -5125,7 +5136,7 @@ msgstr "Iniciar sesión para preguntas y respuestas"
 
 #: templates/talks/talk_detail.html
 msgid "Sign in to plan your day"
-msgstr "Inicie sesión para planificar su día"
+msgstr "Iniciar sesión para planificar su día"
 
 #: templates/talks/talk_detail.html
 msgid "Add to Calendar (.ics)"
@@ -5352,13 +5363,13 @@ msgstr "Feed de calendario"
 
 #: templates/users/profile.html
 msgid ""
-"Subscribe in your calendar app to see the talks you marked with \"I'm "
-"going\", always up to date. Talks you only saved are not in it. Treat this "
-"link as private."
+"Subscribe in your calendar app to see the talks you attend or attended, "
+"always up to date. Talks you only saved are not in it. Treat this link as "
+"private."
 msgstr ""
 "Suscríbase en su aplicación de calendario para ver siempre actualizadas las "
-"charlas marcadas con «Asistiré». Las charlas que solo guardó no aparecen. "
-"Trate este enlace como privado."
+"charlas a las que asiste o asistió. Las charlas que solo guardó no aparecen."
+" Trate este enlace como privado."
 
 #: templates/users/profile.html
 msgid "Subscribe (webcal)"

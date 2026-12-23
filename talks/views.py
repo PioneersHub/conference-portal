@@ -17,6 +17,7 @@ from django.db.models.functions import TruncDate
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.functional import cached_property
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_safe
 from django.views.generic import DetailView, ListView
@@ -40,6 +41,7 @@ from .attendance import (
     SAVED_GOING,
     clashes_for,
     clashes_of,
+    clashing_talk_ids,
     saved_context,
     saved_filter,
 )
@@ -182,6 +184,7 @@ class TalkDetailView(DetailView[Talk]):
                 if context["is_going"]
                 else []
             )
+            context["clashing_talk_ids"] = clashing_talk_ids(context["clashes"])
             context["user_note"] = TalkNote.objects.filter(
                 talk=talk,
                 user=self.request.user,
@@ -323,11 +326,16 @@ class TalkListView(ListView[Talk]):
             return HttpResponse(status=HTTPStatus.NO_CONTENT)
         return super().get(request, *args, **kwargs)
 
+    @cached_property
+    def _saved_context(self) -> dict[str, Any]:
+        """Return the marks and clashes, looked up once for the fingerprint and the page."""
+        return saved_context(self.request)
+
     def _fingerprint(self) -> str:
         """Return the fingerprint of the list this request renders, computed once per request."""
         if not hasattr(self, "_list_fingerprint"):
             self._list_fingerprint = talk_list_fingerprint(
-                self.request, self._filter_options_queryset()
+                self.request, self._filter_options_queryset(), self._saved_context
             )
         return self._list_fingerprint
 
@@ -443,7 +451,7 @@ class TalkListView(ListView[Talk]):
         context["filters_active"] = _filters_active(context, search_options)
         context["list_fingerprint"] = self._fingerprint()
 
-        context.update(saved_context(self.request))
+        context.update(self._saved_context)
 
         # Rating summary visibility: overall for the selected event, and per talk for ?event=all.
         selected_event = self._resolve_selected_event()

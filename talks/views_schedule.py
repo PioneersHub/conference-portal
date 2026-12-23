@@ -243,7 +243,7 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
             event_id=event_id,
         )
 
-    # Which talks show a bookmark or "I'm going", and which of the latter clash
+    # Which talks show a bookmark or "Attending", and which of the latter clash
     saved = saved_context(request)
     saved["clashes"] = clashes_on(selected_date, saved["clashes"])
     saved["clashing_talk_ids"] = clashing_talk_ids(saved["clashes"])

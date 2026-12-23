@@ -89,7 +89,7 @@ class Rating(models.Model):
 
 
 class SavedMarks(NamedTuple):
-    """The ids of the talks a user bookmarked, and of the ones among them they are going to."""
+    """The ids of the talks a user bookmarked, and of the ones among them they attend."""
 
     saved: set[int]
     going: set[int]
@@ -99,8 +99,9 @@ class SavedTalk(models.Model):
     """
     A talk the user bookmarked, perhaps only to watch the recording later.
 
-    ``going`` says more: they plan to be there while the talk runs. Only those talks can clash with
-    each other, so only those are compared for overlaps and put in the user's calendar.
+    ``going`` says more: they attend it while it runs, in the room or online, or did so. Only those
+    talks can clash with each other, so only those are compared for overlaps and put in the user's
+    calendar. A mark made before the talk is a plan, so it is no proof that they were there.
     """
 
     user = models.ForeignKey(
@@ -119,9 +120,11 @@ class SavedTalk(models.Model):
         default=timezone.now,
         help_text=_("When this talk was saved"),
     )
-    going = models.BooleanField(
+    going: models.BooleanField[bool, bool] = models.BooleanField(
         default=False,
-        help_text=_("Whether the user plans to be there while the talk runs"),
+        # A rollback runs the previous release on this schema, and that one inserts without it.
+        db_default=False,
+        help_text=_("Whether the user attends the talk, or attended it"),
     )
 
     class Meta:
@@ -154,7 +157,7 @@ class SavedTalk(models.Model):
 
     @classmethod
     def marks_for(cls, user: CustomUser) -> SavedMarks:
-        """Return which talks this user saved and which they are going to, in one query."""
+        """Return which talks this user saved and which they attend, in one query."""
         rows = list(cls.objects.filter(user=user).values_list("talk_id", "going"))
         return SavedMarks(
             saved={talk_id for talk_id, _going in rows},

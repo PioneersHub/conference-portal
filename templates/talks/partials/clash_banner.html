@@ -1,7 +1,7 @@
 {% load i18n %}
 {% load svg_tags %}
 {% comment %}
-  Names the talks the visitor is going to that overlap. Bookmarked talks never show up here.
+  Names the talks the visitor attends that overlap. Bookmarked talks never show up here.
 
   The output element stays on the page while it is empty, and a tap on a button only replaces what
   is inside it. Screen readers announce a change inside an element they already know, not one that
@@ -16,7 +16,7 @@
           data-clash-ids="{% for talk_id in clashing_talk_ids %}{{ talk_id }} {% endfor %}">
       {% svg 'exclamation-triangle' "h-5 w-5 shrink-0" %}
       <span>
-        <span class="block font-medium">{% trans "You are going to talks that overlap:" %}</span>
+        <span class="block font-medium">{% trans "You are attending talks that overlap:" %}</span>
         {% for clash in clashes|slice:":3" %}
           <span class="block">
             {{ clash.second.start_time|date:"D, g:i A" }}:

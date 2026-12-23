@@ -1,7 +1,12 @@
-{# The answer to a tap on a bookmark or "I'm going" button: both buttons again, since each tap can #}
-{# change the two of them, and the clash banner for the pages that have one. #}
+{# The answer to a tap on a bookmark or "Attend" button: both buttons again, since each tap can #}
+{# change the two of them, and the clash banner for the pages that have one. The schedule holds each #}
+{# talk twice, and turning a phone can bring up the other copy, so that one is updated as well. #}
 {% if compact %}
   {% include "talks/partials/schedule_save_button.html" %}
+  <div id="sched-save-{{ other_variant }}{{ talk.pk }}"
+       hx-swap-oob="innerHTML">
+    {% include "talks/partials/schedule_save_button.html" with variant=other_variant %}
+  </div>
 {% else %}
   {% include "talks/partials/save_button.html" %}
 {% endif %}

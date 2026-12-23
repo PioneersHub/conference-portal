@@ -18,7 +18,7 @@ and schedules, hosts live streams and Q&A, and plans which volunteer staffs whic
 - Ratings: attendees rate talks from 1 to 5 stars. Only admins see the optional comments.
 - Q&A: attendees ask questions and vote on them. Moderators approve, reject, or mark them as
   answered.
-- Saved talks: attendees bookmark talks for later, and mark the ones they are going to.
+- Saved talks: attendees bookmark talks for later, and mark the ones they attend.
 - Live streaming: Vimeo and YouTube streams per room, with automatic provider detection.
 - Staffing: each event defines volunteer roles (session chair, timekeeper, and others) for talks and
   for shifts at stations such as the reception. Volunteers declare when they are free and rank the

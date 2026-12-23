@@ -1,11 +1,11 @@
 """
-ICalendar (.ics) export views for single talks and the talks a user is going to.
+ICalendar (.ics) export views for single talks and the talks a user attends.
 
 Single-talk downloads mirror ``TalkDetailView`` access rules (public talks are downloadable without
 an account; hidden events send anonymous visitors to log in and return 404 to non-members). The
-export of a user's own talks always requires a login because the "I'm going" marks live on the
-account. Talks that are only bookmarked stay out of it: many are saved to watch the recording later,
-and would fill the calendar with overlapping entries.
+export of a user's own talks always requires a login because the "Attend" marks live on the account.
+Talks that are only bookmarked stay out of it: many are saved to watch the recording later, and
+would fill the calendar with overlapping entries.
 """
 
 import hmac
@@ -87,7 +87,7 @@ def talk_ical_view(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 def _saved_talks_calendar(request: HttpRequest, user: CustomUser) -> Calendar:
-    """Build an iCalendar object with the accessible, scheduled talks *user* is going to."""
+    """Build an iCalendar object with the accessible, scheduled talks *user* attends."""
     talks = (
         Talk.objects.select_related("room", "event")
         .prefetch_related("speakers")
@@ -109,7 +109,7 @@ def _saved_talks_calendar(request: HttpRequest, user: CustomUser) -> Calendar:
 @login_required
 @require_safe
 def saved_talks_ical_view(request: HttpRequest) -> HttpResponse:
-    """Download the scheduled talks the logged-in user is going to as an ``.ics`` file."""
+    """Download the scheduled talks the logged-in user attends as an ``.ics`` file."""
     user = cast("CustomUser", request.user)
     cal = _saved_talks_calendar(request, user)
     return ical_response(cal, filename="my-talks.ics", private_no_cache=True)
@@ -165,7 +165,7 @@ def _resolve_saved_feed_user(signed_token: str) -> CustomUser | None:
 
 @require_safe
 def saved_talks_feed_view(request: HttpRequest, signed_token: str) -> HttpResponse:
-    """Serve the signed subscribable ``.ics`` feed of the talks an attendee is going to."""
+    """Serve the signed subscribable ``.ics`` feed of the talks a user attends."""
     user = _resolve_saved_feed_user(signed_token)
     if user is None:
         raise Http404

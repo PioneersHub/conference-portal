@@ -1,8 +1,8 @@
 {% load i18n %}
 {% comment %}
   The saved filter of the talk list and the schedule. Callers pass `autosubmit` when the form needs a
-  reload to apply it. "I'm going" is left out for logged-out visitors, whose bookmarks live in the
-  browser and carry no such mark.
+  reload to apply it. "Attending or attended" is left out for logged-out visitors, whose bookmarks
+  live in the browser and carry no such mark.
 {% endcomment %}
 <label class="sr-only" for="saved-filter">{% translate "Filter by saved talks" %}</label>
 <select id="saved-filter"
@@ -12,6 +12,7 @@
   <option value="">{% trans "All Talks" %}</option>
   <option value="1" {% if filter_saved == "1" %}selected{% endif %}>{% trans "Saved only" %}</option>
   {% if user.is_authenticated %}
-    <option value="going" {% if filter_saved == "going" %}selected{% endif %}>{% trans "I'm going" %}</option>
+    <option value="going"
+            {% if filter_saved == "going" %}selected{% endif %}>{% trans "Attending or attended" %}</option>
   {% endif %}
 </select>

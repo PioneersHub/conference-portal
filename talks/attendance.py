@@ -1,9 +1,9 @@
 """
-What a signed-in visitor plans to attend: the saved filter, and the talks that clash.
+What a signed-in visitor attends: the saved filter, and the talks that clash.
 
 A bookmark alone is often a note to watch the recording later, so it never counts as a clash. Only
-talks marked with "I'm going" (``SavedTalk.going``) are compared with each other, and only until
-they are over.
+talks marked with "Attend" (``SavedTalk.going``) are compared with each other, and only until they
+are over. That holds for remote attendees as well, who cannot follow two talks at once either.
 """
 
 from typing import TYPE_CHECKING, Any, Final, NamedTuple, cast
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from users.models import CustomUser
 
 
-#: The values of ``?saved=``: every bookmarked talk, or only the ones the visitor is going to.
+#: The values of ``?saved=``: every bookmarked talk, or only the ones the visitor attends.
 SAVED_ALL: Final = "1"
 SAVED_GOING: Final = "going"
 
@@ -81,9 +81,9 @@ def find_clashes(talks: Iterable[Talk]) -> list[Clash]:
 
 def clashes_for(user: CustomUser) -> list[Clash]:
     """
-    Return the clashes among the talks *user* is going to that are not over yet.
+    Return the clashes among the talks *user* attends that are not over yet.
 
-    All events count, whichever one the page shows, because nobody can be in two places at once.
+    All events count, whichever one the page shows, because nobody can follow two talks at once.
     "Over" is the same rule as ``Talk.get_timing``, margin included.
     """
     talks = (

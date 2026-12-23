@@ -1,8 +1,9 @@
 {% load svg_tags %}
 {% load i18n %}
+{% load saved_tags %}
 {% translate "Remove bookmark" as remove_title %}
 {% translate "Bookmark talk" as save_title %}
-{% translate "I'm going" as going_label %}
+{% going_label talk is_going as going_text %}
 {% comment %}
   Icon-only variant for schedule cards. See save_button.html for how the two buttons depend on
   each other, for clash_scope, and for how the signed-out path works; the wrapper here is the
@@ -16,7 +17,8 @@
 {# See save_button.html: type="button" stays outside the branch so it is never conditional. #}
 {# data-save-muted-class lets saved-talks.js drop the unsaved color when painting a bookmark on. #}
 <button type="button"
-        {% if user.is_authenticated %} hx-post="{% url 'toggle_save_talk' talk.pk %}?clash_scope={{ clash_scope }}" hx-target="#sched-save-{{ variant }}{{ talk.pk }}" hx-swap="innerHTML" hx-disable="this" {% else %} data-save-toggle="{{ talk.pk }}" {% endif %}
+        id="sched-bookmark-{{ variant }}{{ talk.pk }}"
+        {% if user.is_authenticated %} hx-post="{% url 'toggle_save_talk' talk.pk %}?clash_scope={{ clash_scope }}" hx-target="#sched-save-{{ variant }}{{ talk.pk }}" hx-swap="innerHTML" hx-sync="closest div:drop" {% else %} data-save-toggle="{{ talk.pk }}" {% endif %}
         data-save-talk="{{ talk.pk }}"
         data-saved="{% if is_saved %}1{% else %}0{% endif %}"
         class="inline-flex items-center justify-center min-h-11 min-w-11 -m-2 rounded hover:bg-black/10 transition-colors {% if is_saved %}text-yellow-500{% else %}text-gray-400{% endif %}"
@@ -28,16 +30,16 @@
   <span data-save-icon-solid class="{% if not is_saved %}hidden{% endif %}">{% svg 'bookmark-solid' "h-4 w-4" %}</span>
   <span data-save-icon-outline class="{% if is_saved %}hidden{% endif %}">{% svg 'bookmark' "h-4 w-4" %}</span>
 </button>
-{% if user.is_authenticated and talk.can_be_attended %}
+{% if user.is_authenticated and going_text %}
   <button type="button"
           id="sched-going-{{ variant }}{{ talk.pk }}"
-          hx-post="{% url 'toggle_going' talk.pk %}?clash_scope={{ clash_scope }}"
+          hx-post="{% url 'toggle_going' talk.pk %}?clash_scope={{ clash_scope }}&amp;going={% if is_going %}0{% else %}1{% endif %}"
           hx-target="#sched-save-{{ variant }}{{ talk.pk }}"
           hx-swap="innerHTML"
-          hx-sync="this:drop"
+          hx-sync="closest div:drop"
           class="inline-flex items-center justify-center min-h-11 min-w-11 -m-2 rounded hover:bg-black/10 transition-colors {% if is_going %}text-green-600 dark:text-green-400{% else %}text-gray-400{% endif %}"
-          title="{{ going_label }}"
-          aria-label="{{ going_label }}"
+          title="{{ going_text }}"
+          aria-label="{{ going_text }}"
           aria-pressed="{% if is_going %}true{% else %}false{% endif %}">
     {% if is_going %}
       {% svg 'check-circle-solid' "h-4 w-4" %}

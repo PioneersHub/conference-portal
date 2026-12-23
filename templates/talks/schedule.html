@@ -108,7 +108,7 @@
             <a href="{% url 'saved_talks_ical' %}{% if selected_event and selected_event != 'all' %}?event={{ selected_event }}{% endif %}"
                class="btn-secondary inline-flex items-center justify-center gap-1.5 min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded">
               {% svg 'calendar' "h-4 w-4" %}
-              {% trans "Export talks I'm going to (.ics)" %}
+              {% trans "Export talks I attend (.ics)" %}
             </a>
             <a href="{% url 'user_profile' %}#saved-calendar-feed"
                class="btn-neutral inline-flex items-center justify-center min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded">
@@ -306,9 +306,9 @@
     {% else %}
       <div class="bg-surface p-6 rounded text-center text-subtle">
         {% if has_schedule %}
-          {% if filter_saved == "going" %}
+          {% if filter_saved == "going" and not going_talk_ids %}
             {% blocktrans trimmed %}
-              No talks here that you are going to. Tap "I'm going" on a talk to plan your day.
+              You have not marked any talks yet. Tap "Attend" on a talk to plan your day, or "I attended" on the page of a past talk.
             {% endblocktrans %}
           {% else %}
             {% trans "No talks match your filters." %}

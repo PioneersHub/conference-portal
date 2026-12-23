@@ -1343,7 +1343,7 @@ class Talk(models.Model):
         return self.is_scheduled and self.get_timing() == self.TalkTiming.CURRENT
 
     def can_be_attended(self) -> bool:
-        """Return True while a visitor can still plan to be there: it has a slot and is not over."""
+        """Return True while a visitor can still plan to attend: it has a slot and is not over."""
         return self.is_scheduled and self.get_timing() != self.TalkTiming.PAST
 
     def has_active_streaming(self) -> bool:

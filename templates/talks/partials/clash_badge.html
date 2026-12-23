@@ -2,8 +2,8 @@
 {% load svg_tags %}
 {% load saved_tags %}
 {% comment %}
-  Marks a talk that overlaps another one the visitor is going to. Rendered hidden on every talk that
-  can still clash, so that site.js can show it after a tap on "I'm going" without a reload.
+  Marks a talk that overlaps another one the visitor attends. Rendered hidden on every talk that
+  can still clash, so that site.js can show it after a tap on "Attend" without a reload.
 {% endcomment %}
 {% if user.is_authenticated and talk.can_be_attended %}
   <span data-clash-badge="{{ talk.pk }}"
