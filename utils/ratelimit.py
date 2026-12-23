@@ -38,8 +38,6 @@ logger = structlog.get_logger(__name__)
 # raises depends entirely on which backend it is: ``redis.exceptions.RedisError`` here, something
 # else under memcached. Naming them would mean importing drivers this module has no other use for,
 # and a miss would reintroduce exactly the 500 this exists to prevent.
-_UNREACHABLE_CACHE = "cache backend errors are driver-specific; see the module docstring"
-
 
 # Bumped if the stored value ever changes shape, so old entries cannot be misread.
 #
@@ -78,7 +76,7 @@ def is_rate_limited(scope: str, identity: str, rule: RateLimit) -> bool:
     """
     try:
         stored = cache.get(_bucket_key(scope, identity, rule.window_seconds), 0)
-    except Exception:  # noqa: BLE001  # see _UNREACHABLE_CACHE
+    except Exception:  # noqa: BLE001  # driver-specific errors, see top of module
         logger.warning("Rate-limit cache unreachable, reporting not limited", scope=scope)
         return False
     return int(stored) >= rule.limit
@@ -103,7 +101,7 @@ def consume(scope: str, identity: str, rule: RateLimit) -> int:
             # missing key as zero, so re-seed instead of letting a boundary crossing 500.
             cache.set(key, 1, timeout=rule.window_seconds)
             return 1
-    except Exception:  # noqa: BLE001  # see _UNREACHABLE_CACHE
+    except Exception:  # noqa: BLE001  # driver-specific errors, see top of module
         logger.warning("Rate-limit cache unreachable, allowing the action", scope=scope)
         return 0
 
@@ -142,7 +140,7 @@ def refund(scope: str, identity: str, rule: RateLimit) -> None:
         # The window rolled over before the refund. There is nothing to give back, and seeding
         # the new window with -1 would hand out a free extra question.
         return
-    except Exception:  # noqa: BLE001  # see _UNREACHABLE_CACHE
+    except Exception:  # noqa: BLE001  # driver-specific errors, see top of module
         # Nothing to do: the claim this would refund did not land either.
         logger.warning("Rate-limit cache unreachable, skipping refund", scope=scope)
 
