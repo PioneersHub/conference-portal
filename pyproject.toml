@@ -62,21 +62,21 @@ dependencies = [
 [dependency-groups]
 dev = [
     "bandit[sarif]>=1.9.4",
-    "django-stubs[compatible-mypy]>=6.1.2",
+    "django-stubs[compatible-mypy]>=6.1.3",
     "djlint>=1.54.9",
-    "faker>=40.69.0",
+    "faker>=40.83.0",
     "ipython>=9.19.1",
     "mypy>=2.4.1",
     "pandas-stubs>=3.1.2.261202",
-    "prek>=0.6.0",
+    "prek>=0.6.2",
     "ruff>=0.17.8",
     "zizmor>=1.33.1",
-    "zuban>=0.11.1",
+    "zuban>=0.11.2",
 ]
 test = [
-    "hypothesis>=6.170.28",
-    "inline-snapshot>=0.37.0",
-    "model-bakery>=1.25.0",
+    "hypothesis>=6.177.3",
+    "inline-snapshot>=0.38.0",
+    "model-bakery>=1.25.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-django>=4.14.0",
@@ -89,13 +89,13 @@ prod = [
     # psycopg3 (a.k.a. `psycopg`) is the actively-maintained successor to psycopg2.
     # ``[binary]`` ships its own libpq wheel so the Docker image does not need libpq-dev.
     # Add the ``pool`` extra to enable Django's native connection pool (`DJANGO_DB_POOL=True`).
-    "psycopg[binary]>=3.3.9",
+    "psycopg[binary]>=3.3.10",
     # Client for Django's built-in RedisCache (`DJANGO_CACHE_URL=redis://...`). Django ships the
     # backend itself, so django-redis is not needed - only the driver.
-    "redis>=8.2.0",
+    "redis>=8.2.1",
 ]
 docs = [
-    "zensical>=0.1.5",
+    "zensical>=0.1.7",
 ]
 
 [project.urls]
