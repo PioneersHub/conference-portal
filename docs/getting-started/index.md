@@ -86,8 +86,9 @@ without any API tokens.
 runs these stages in order:
 
 1. **Dependencies.** Install `uv` if missing, create the `.venv`, run
-    `uv sync --group dev --group test`, and install the pre-commit hooks with `prek install`. It
-    also sets `DJANGO_READ_VARS_FILE` based on whether `django-vars.env` exists (see
+    `uv sync --group dev --group test`, and install the pre-commit hooks with `prek install`,
+    unless the hook in place already runs both prek and beads. It also sets
+    `DJANGO_READ_VARS_FILE` based on whether `django-vars.env` exists (see
     [Configuration](configuration.md)).
 2. **Tailwind CSS.** Download the standalone Tailwind binary into `.venv/bin` (or symlink one
     already on your `PATH`) and ensure the `assets/css` and `static/css` folders exist.

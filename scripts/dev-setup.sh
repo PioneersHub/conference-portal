@@ -213,8 +213,7 @@ setup_dependencies() {
     fi
     uv sync "${sync_groups[@]}"
 
-    log "Installing pre-commit hooks..."
-    $VENV_DIR/bin/prek install
+    install_git_hooks
 
     if [[ ! -f "django-vars.env" ]]; then
         warn "django-vars.env file not found. Reading settings from environment variables..."
@@ -223,6 +222,20 @@ setup_dependencies() {
         log "Reading settings from django-vars.env file..."
         export DJANGO_READ_VARS_FILE=True
     fi
+}
+
+# Install the pre-commit hook, unless the one in place runs both prek and beads. `bd init` points git
+# at .beads/hooks, which is checked in, and `prek install` would replace the hook there with its own,
+# without the beads part.
+install_git_hooks() {
+    local hook
+    hook="$(git rev-parse --git-path hooks/pre-commit)"
+    if grep -qs "BEGIN BEADS INTEGRATION" "$hook" && grep -qs "hook-impl" "$hook"; then
+        log "The pre-commit hook already runs prek and beads, leaving it as it is."
+        return
+    fi
+    log "Installing pre-commit hooks..."
+    "$VENV_DIR/bin/prek" install
 }
 
 # Wait until the dev Postgres container accepts connections. Over TCP on purpose: while it creates
