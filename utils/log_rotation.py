@@ -11,7 +11,7 @@ same instant can also both rename, and the second rename replaces the first one'
 
 import fcntl
 import os
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -54,8 +54,14 @@ class SharedTimedRotatingFileHandler(TimedRotatingFileHandler):
 @contextmanager
 def _exclusive_lock(path: str) -> Iterator[None]:
     """Hold an exclusive ``flock`` on *path*, creating it if needed, for the ``with`` block."""
-    descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o640)
+    # Owner only: the server processes and the management commands that log here share one user.
+    descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
+        # The mode above counts only for a new file, and older releases made it group-readable.
+        # Some bind mounts refuse the change. An error here would stop the rotation, and the handler
+        # would then lose every later record, which is far worse than a lock that is too open.
+        with suppress(OSError):
+            os.fchmod(descriptor, 0o600)
         fcntl.flock(descriptor, fcntl.LOCK_EX)
         yield
     finally:

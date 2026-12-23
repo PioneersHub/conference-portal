@@ -6,8 +6,12 @@ rollover time, as separate processes do.
 """
 
 import logging
+import os
+import stat
 import time
 from typing import TYPE_CHECKING
+
+import pytest
 
 from utils.log_rotation import SharedTimedRotatingFileHandler
 
@@ -89,3 +93,47 @@ def test_the_lock_file_is_not_taken_for_an_old_log(tmp_path: Path) -> None:
 
     assert str(tmp_path / "django.log.lock") not in handler.getFilesToDelete()
     handler.close()
+
+
+@pytest.mark.parametrize("left_by_an_older_release", [False, True])
+def test_only_the_owner_can_open_the_lock_file(
+    tmp_path: Path, *, left_by_an_older_release: bool
+) -> None:
+    """Another account that can open the lock could hold it, and block every process at midnight."""
+    path = tmp_path / "django.log"
+    lock = tmp_path / "django.log.lock"
+    if left_by_an_older_release:
+        lock.touch()
+        lock.chmod(0o640)
+    handler = _handler(path)
+    _emit(handler, "x")
+    _midnight(handler)
+    # Without a umask, so that a strict one on this machine cannot hide a mode that is too open
+    previous_umask = os.umask(0)
+    try:
+        _emit(handler, "y")
+    finally:
+        os.umask(previous_umask)
+    handler.close()
+
+    assert stat.S_IMODE(lock.stat().st_mode) == 0o600  # noqa: PLR2004
+
+
+def test_a_lock_whose_mode_cannot_change_does_not_stop_the_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A mount that refuses the mode change must not cost the records written after midnight."""
+
+    def refuse(descriptor: int, mode: int) -> None:
+        raise PermissionError(descriptor, mode)
+
+    monkeypatch.setattr("utils.log_rotation.os.fchmod", refuse)
+    path = tmp_path / "django.log"
+    handler = _handler(path)
+    _emit(handler, "before")
+    _midnight(handler)
+
+    _emit(handler, "after")
+    handler.close()
+
+    assert path.read_text().splitlines() == ["after"]

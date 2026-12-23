@@ -125,6 +125,7 @@ escapejs
 evenodd
 extrahead
 fbsd
+fchmod
 fieldset
 fillvalue
 filterwarnings
