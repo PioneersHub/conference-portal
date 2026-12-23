@@ -91,11 +91,15 @@ management address of that host.
 
 ### 1. Generate a per-target CI deploy key
 
-Run this command on your laptop without a passphrase:
+Run this command on your laptop, in a directory outside this repository so that the private key
+cannot be committed by accident. The key has no passphrase, because CI cannot type one:
 
 ```bash
 ssh-keygen -t ed25519 -f ci-<target> -C "ci-deploy@<target>" -N ""
 ```
+
+This creates the private key `ci-<target>`, which goes into GitHub in step 5, and the public key
+`ci-<target>.pub`, which goes onto the server in step 2. Delete both files after step 5.
 
 ### 2. Install the public key pinned to the target
 
@@ -153,12 +157,33 @@ log directories.
 3. Add yourself as a required reviewer.
 4. Add these four environment secrets:
 
-| Secret            | Value                                              |
-| ----------------- | -------------------------------------------------- |
-| `SSH_DEPLOY_KEY`  | Full contents of the private `ci-<target>` file    |
-| `SSH_HOST`        | Management address of `<server>`                   |
-| `SSH_USER`        | Unprivileged deploy account on `<server>`          |
-| `SSH_KNOWN_HOSTS` | Output of `ssh-keyscan -p 22 <management-address>` |
+| Secret            | Value                                           |
+| ----------------- | ----------------------------------------------- |
+| `SSH_DEPLOY_KEY`  | Full contents of the private `ci-<target>` file |
+| `SSH_HOST`        | Management address of `<server>`                |
+| `SSH_USER`        | Unprivileged deploy account on `<server>`       |
+| `SSH_KNOWN_HOSTS` | Public host key of `<server>` (see below)       |
+
+`SSH_KNOWN_HOSTS` lets GitHub check that it is talking to the real server, because the workflow
+refuses to connect to a host it does not know. Run this on your laptop, with exactly the address
+used for `SSH_HOST`:
+
+```bash
+ssh-keyscan -p 22 -t ed25519 <management-address> | tee /dev/stderr | ssh-keygen -lf -
+```
+
+It prints the host key, a line that starts with `<management-address> ssh-ed25519`, and then its
+`SHA256:` fingerprint.
+
+`ssh-keyscan` trusts whatever answers, so compare the fingerprint with the one the server reports
+for itself. On `<server>`, run:
+
+```bash
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+If both `SHA256:` values match, paste the host key line into the secret. Update the secret whenever
+the server is reinstalled or its host key changes.
 
 Keep all four values as secrets because the management host and deploy account name are not public.
 The deploy workflow checks for all four secrets before connecting and stops right away if any secret
