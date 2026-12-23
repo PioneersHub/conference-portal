@@ -85,7 +85,7 @@ ______________________________________________________________________
 
 ## One-time setup
 
-Complete steps 1 through 5 once per target site. Replace `<target>` with the site domain,
+Complete steps 1 through 6 once per target site. Replace `<target>` with the site domain,
 `<deploy-user>` with the unprivileged deploy account on that host, and `<server>` with the
 management address of that host.
 
@@ -189,7 +189,34 @@ Keep all four values as secrets because the management host and deploy account n
 The deploy workflow checks for all four secrets before connecting and stops right away if any secret
 is missing.
 
-### 6. Protect the main branch
+### 6. Prepare the site for its first deploy
+
+`deploy-event` changes only `IMAGE_NAME` and `IMAGE_TAG` in `.env`. It never copies `compose.yaml`
+or other settings to the server, so `~/<target>/compose.yaml` and `~/<target>/.env` must exist (see
+[Production deployment](index.md)). When a release changes `docker/compose.yaml` or needs a new
+setting, update the server by hand before you deploy it.
+
+A failed deploy rolls back to the `IMAGE_TAG` in `.env`, but only if that looks like a commit SHA.
+If the site already runs an image that was deployed by hand, with a tag such as `latest`, the first
+CI deploy has nothing to roll back to. Give the running image a usable tag first. On `<server>`, as
+`<deploy-user>`, with `<prefix>` being `CONTAINER_PREFIX` from `.env`:
+
+```bash
+cd ~/<target> &&
+  cp -p .env .env.before-ci &&
+  image="$(docker inspect -f '{{.Image}}' <prefix>-django)" &&
+  tag="$(echo "$image" | cut -c8-19)" &&
+  docker tag "$image" "ghcr.io/pioneershub/event-talks:$tag" &&
+  sed -i -E '/^IMAGE_(NAME|TAG)=/d' .env &&
+  printf '\nIMAGE_NAME=ghcr.io/pioneershub/event-talks\nIMAGE_TAG=%s\n' "$tag" >> .env &&
+  docker compose config --images
+```
+
+The tag is the start of the image ID, which has the same form as a commit SHA. The last command must
+list `ghcr.io/pioneershub/event-talks` with that tag. The running container is not touched. If a
+command fails, the ones after it do not run.
+
+### 7. Protect the main branch
 
 Enable branch protection on `main` and require the `ci` workflow (`checks.yml`) to pass before
 merge. Because the deploy workflow accepts only commits on `main`, branch protection prevents
@@ -264,7 +291,7 @@ ______________________________________________________________________
     names an allowlisted target with no existing environment, GitHub creates an unprotected environment
     with no reviewer gate.
 
-1. Run one-time setup steps 1 through 5 for the new domain.
+1. Run one-time setup steps 1 through 6 for the new domain.
 2. Add the domain to `ALLOWED_TARGETS` in
     [`docker/deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh).
 3. Add the domain in three places inside
@@ -286,6 +313,17 @@ and `CONTAINER_PREFIX`. If you place two sites on one host, set a distinct `DJAN
 4. Read the deploy log to make sure that the health check passed.
 
 Deploys to different targets run in parallel. Only one deploy per target runs at a time.
+
+Old images stay on the server, so that a rollback does not need the registry. To free disk space,
+list them and remove the tags that no site uses:
+
+```bash
+docker image ls 'ghcr.io/pioneershub/event-talks*'
+docker image rm ghcr.io/pioneershub/event-talks:<old-sha> ghcr.io/pioneershub/event-talks-static:<old-sha>
+```
+
+Do not use `docker image prune` for this on a shared server: it deletes the untagged images of every
+project on it.
 
 ## Rollback
 
