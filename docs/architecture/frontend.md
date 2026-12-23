@@ -112,8 +112,11 @@ the htmx 4 names, for example `htmx:after:swap` and `htmx:after:process`.
     `question_vote`, passing the current `status_filter` via `hx-vals`, then swaps the whole
     `#question-list` (`hx-swap="outerHTML"`) so the re-sorted, re-counted list comes back in one
     round trip.
-- **Saving talks.** The save button (`partials/save_button.html`) posts to `toggle_save_talk` and
-    replaces just its own `#save-btn-{pk}` container with the toggled state.
+- **Saving talks.** The bookmark posts to `toggle_save_talk` and "I'm going" to `toggle_going`. Each
+    tap can change both buttons, so they share one `#save-btn-{pk}` container
+    (`partials/save_button.html`), which the answer replaces. The answer also brings the clash
+    banner out-of-band, and `static/js/site.js` then shows or hides the "Conflict" badges of all
+    cards to match the banner.
 
 !!! note "CSRF with HTMX"
 

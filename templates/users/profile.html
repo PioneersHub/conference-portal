@@ -65,9 +65,11 @@
       </div>
     {% endif %}
     <div id="saved-calendar-feed" class="section-gap mt-8 pt-6 border-strong">
-      <h2 class="text-lg font-semibold mb-2">{% trans "Saved Talks Calendar Feed" %}</h2>
+      <h2 class="text-lg font-semibold mb-2">{% trans "Calendar Feed" %}</h2>
       <p class="text-sm text-subtle mb-3">
-        {% trans "Subscribe in your calendar app to keep your saved talks updated automatically. Treat this link as private." %}
+        {% blocktrans trimmed %}
+          Subscribe in your calendar app to see the talks you marked with "I'm going", always up to date. Talks you only saved are not in it. Treat this link as private.
+        {% endblocktrans %}
       </p>
       {% if saved_feed_url %}
         <div class="space-y-3">

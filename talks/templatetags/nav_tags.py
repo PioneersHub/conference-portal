@@ -15,6 +15,7 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 
 from staffing.access import staffing_home
+from talks.attendance import saved_filter
 
 
 if TYPE_CHECKING:
@@ -80,7 +81,7 @@ def build_nav_items(request: HttpRequest, *, has_public_event: bool) -> list[Nav
     to six cramped tabs.
     """
     view_name = _current_view_name(request)
-    saved_only = request.GET.get("saved") == "1"
+    saved_only = bool(saved_filter(request))
     authenticated = request.user.is_authenticated
     is_volunteer = bool(getattr(request.user, "volunteers_at_any_event", False))
 

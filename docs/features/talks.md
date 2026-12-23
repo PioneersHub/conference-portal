@@ -31,8 +31,8 @@ See
 
 The talk list (`TalkListView`, served at `/talks/`) renders a single, scrollable column of talk
 cards sorted by start time. Each card shows the title, speakers, a timing badge, date and room (with
-live room capacity status when filling up or full), presentation type and track, a schedule conflict
-badge when two saved talks overlap, and a row of action buttons.
+live room capacity status when filling up or full), presentation type and track, a conflict badge
+when the talk overlaps another one the visitor is going to, and a row of action buttons.
 
 Source:
 [`talks/views.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/views.py),
@@ -54,7 +54,7 @@ A colored status bar on the left edge of each card mirrors the badge.
 ### Filters
 
 The filter bar offers, in this order, dropdowns for event, day, room, presentation type, and track,
-plus a status dropdown and a "Saved only" checkbox. The filter options are not hard-coded: they are
+plus dropdowns for the status and for saved talks. The filter options are not hard-coded: they are
 derived from the talks actually visible in the selected event and search scope, so an empty room or
 a track with no talks never appears.
 
@@ -66,7 +66,7 @@ a track with no talks never appears.
 | Presentation type | `presentation_type` | One of the `Talk.PresentationType` values             |
 | Track             | `track`             | Track name                                            |
 | Status            | `status`            | `current`, `upcoming`, or `completed`                 |
-| Saved only        | `saved`             | `1` to show only the user's bookmarked talks          |
+| Saved             | `saved`             | `1` for bookmarked talks, `going` for attended ones   |
 
 Room, day, track, and type are validated against the event-scoped queryset before they are applied,
 and then combined into a single `.filter()`. This matters in two ways:
@@ -155,9 +155,9 @@ is
 It includes:
 
 - **Header**: title, speaker names (linking to the in-app speaker directory at
-    `/talks/speakers/<id>/`), and a bookmark button. For volunteers, one line per
-    [staff role](staffing.md) names who holds it, and one-tap room capacity buttons let room staff
-    mark a room Open, Filling up, or Full.
+    `/talks/speakers/<id>/`), a bookmark button, and an "I'm going" button. For volunteers, one line
+    per [staff role](staffing.md) names who holds it, and one-tap room capacity buttons let room
+    staff mark a room Open, Filling up, or Full.
 - **Metadata box**: date, start and end time, room (with live capacity badge when filling or full),
     presentation type badge, and track badge.
 - **Video embed**: when `get_video_link()` returns a URL, the talk is shown in a responsive 16:9
@@ -216,24 +216,39 @@ Nothing is linked automatically, because two people can have the same name.
 
 ## Saved talks, conflicts, and calendar feeds
 
+A talk has two buttons, because "I want to see this" and "I will be there" are different things:
+
+- The **bookmark** saves a talk. Many attendees use it as a list of recordings to watch later, so it
+    never leads to a conflict warning.
+- **I'm going** says that the attendee plans to be there while the talk runs. It also bookmarks the
+    talk. Taking it back keeps the bookmark, and removing the bookmark takes it back.
+
 Any visitor can bookmark talks. For signed-in attendees, bookmarks are stored in `SavedTalk` (with a
 unique `(user, talk)` constraint); anonymous visitors save talks in browser `localStorage` and merge
-them automatically upon login. Signed-in attendees see time-conflict warnings when saved talks
-overlap and can either export a one-time `.ics` file (`/talks/saved/calendar.ics`) or create a
-revocable `webcal://` subscription feed on their profile page.
+them automatically upon login. "I'm going" needs an account and is the `going` field of the same
+row. The button is offered until the talk is over, and only for a talk that has a time slot.
+
+When two talks that an attendee is going to overlap, a banner names them and their cards show a
+"Conflict" badge. The list and the home page name the overlaps of all events, the schedule those of
+the day it shows, and the page of a talk only its own. Talks that are over are left out.
+
+The saved list (`?saved=1`) has a switch between all saved talks and the ones the attendee is going
+to (`?saved=going`). Only the latter are in the calendar: attendees can export a one-time `.ics`
+file (`/talks/saved/calendar.ics`) or create a revocable `webcal://` subscription feed on their
+profile page.
 
 Source:
 [`talks/views_saved.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/views_saved.py),
+[`talks/attendance.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/attendance.py),
 model
 [`talks/models_rating.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models_rating.py).
 
-The `toggle_save_talk` endpoint flips the bookmark: if the talk is already saved it is removed,
-otherwise it is created. It accepts only POST. The bookmark icon appears on the detail page, every
-list card, and every schedule card.
+The `toggle_save_talk` and `toggle_going` endpoints each flip one of the two and accept only POST.
+The buttons appear on the detail page, every list card, and every schedule card.
 
-To keep list rendering fast, the views build a set of the current user's saved talk ids once per
-page (`SavedTalk.talk_ids_for`) and the template tests membership with the `is_in` filter rather
-than querying per row.
+To keep list rendering fast, the views load the current user's marks once per page
+(`SavedTalk.marks_for`) and the template tests membership with the `is_in` filter rather than
+querying per row.
 
 !!! tip "Saved-tags helper"
 
@@ -259,9 +274,10 @@ The talk pages lean on HTMX so common interactions happen without a full page re
     shows (`talks/list_fingerprint.py`), and the poll sends it back. While nothing changed, the view
     answers 204 and htmx keeps the page, so an unchanged poll costs a few aggregate queries instead
     of a full render. A tab in the background skips the poll and polls once when it is shown again.
-- **Bookmark toggle**: the save button posts to `toggle_save_talk` and swaps itself with the updated
-    state. Schedule cards use a compact icon-only partial; list and detail pages use the labeled
-    button. The view picks the partial based on the `HX-Target` header.
+- **Bookmark and "I'm going"**: each button posts to its own endpoint and swaps both with the
+    updated state. The answer also updates the clash banner out-of-band. Schedule cards use a
+    compact icon-only partial; list and detail pages use the labeled button. The view picks the
+    partial based on the `HX-Target` header.
 
-For non-HTMX clients every endpoint degrades gracefully: the bookmark toggle flashes a message and
-redirects back to the detail page.
+For non-HTMX clients every endpoint degrades gracefully: the two toggles flash a message and
+redirect back to the detail page.

@@ -51,7 +51,7 @@ from .views_qa import (
 )
 from .views_qr import talk_qr_view, talk_questions_qr_view
 from .views_rating import delete_rating, get_talk_rating_stats, rate_talk
-from .views_saved import merge_saved_talks, toggle_save_talk
+from .views_saved import merge_saved_talks, toggle_going, toggle_save_talk
 from .views_schedule import schedule_view
 from .views_speakers import speaker_detail_view, speaker_list_view
 
@@ -94,6 +94,7 @@ urlpatterns = [
     path("<int:talk_id>/rating-stats/", get_talk_rating_stats, name="talk_rating_stats"),
     # Save/Bookmark URLs
     path("<int:talk_id>/save/", toggle_save_talk, name="toggle_save_talk"),
+    path("<int:talk_id>/going/", toggle_going, name="toggle_going"),
     path("<int:talk_id>/note/", save_talk_note, name="save_talk_note"),
     path("notes/export.md", export_notes_markdown, name="export_notes_markdown"),
     path("saved/merge/", merge_saved_talks, name="merge_saved_talks"),

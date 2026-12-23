@@ -5,6 +5,9 @@
     <h2 class="text-xl font-bold">{% trans "Coming Up Next" %}</h2>
     <a href="{% url 'talk_list' %}" class="link-primary text-sm">{% trans "View All" %}</a>
   </div>
+  {% if user.is_authenticated %}
+    {% include "talks/partials/clash_banner.html" %}
+  {% endif %}
   {% if upcoming_talks %}
     {% comment %}
       Day, time and room lead the card as a wrapping row. They used to be absolutely positioned
@@ -50,10 +53,11 @@
                     {{ talk.room }}
                   </span>
                 {% endif %}
+                {% include "talks/partials/clash_badge.html" %}
               </div>
               {# ── Bookmark toggle button ──────── #}
-              {% with is_saved=talk.pk|is_in:saved_talk_ids %}
-                <div class="relative shrink-0" id="sched-save-{{ talk.pk }}">
+              {% with is_saved=talk.pk|is_in:saved_talk_ids is_going=talk.pk|is_in:going_talk_ids %}
+                <div class="relative shrink-0 flex gap-3" id="sched-save-{{ talk.pk }}">
                   {% include "talks/partials/schedule_save_button.html" %}
                 </div>
               {% endwith %}

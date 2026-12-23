@@ -119,19 +119,12 @@
           </label>
         </fieldset>
         {# Signed-in users filter server-side; anonymous visitors filter localStorage client-side. #}
-        <label class="inline-flex items-center gap-2 min-h-11 cursor-pointer select-none">
-          <input type="checkbox"
-                 name="saved"
-                 value="1"
-                 {% if filter_saved == "1" %}checked{% endif %} />
-          {% svg 'bookmark-solid' "h-4 w-4 text-yellow-500" %}
-          <span>{% trans "Saved only" %}</span>
-        </label>
+        {% include "talks/partials/saved_filter_select.html" %}
         {% if user.is_authenticated %}
           <a href="{% url 'saved_talks_ical' %}{% if selected_event and selected_event != 'all' %}?event={{ selected_event }}{% endif %}"
              class="btn-secondary inline-flex items-center justify-center gap-1.5 min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded">
             {% svg 'calendar' "h-4 w-4" %}
-            {% trans "Export saved (.ics)" %}
+            {% trans "Export talks I'm going to (.ics)" %}
           </a>
           <a href="{% url 'user_profile' %}#saved-calendar-feed"
              class="btn-neutral inline-flex items-center justify-center min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded">
@@ -165,14 +158,9 @@
              id="list-fingerprint"
              name="fp"
              value="{{ list_fingerprint }}">
-      {% if conflicting_talk_ids %}
-        <output class="alert-warning mb-4 flex items-center gap-2 text-sm"
-                data-conflict-banner>
-          {% svg 'exclamation-triangle' "h-5 w-5 shrink-0" %}
-          <span>
-            {% blocktrans count counter=conflicting_talk_ids|length %}You have {{ counter }} saved talk with a schedule conflict.{% plural %}You have {{ counter }} saved talks with schedule conflicts.{% endblocktrans %}
-          </span>
-        </output>
+      {% include "talks/partials/saved_switch.html" %}
+      {% if user.is_authenticated %}
+        {% include "talks/partials/clash_banner.html" %}
       {% endif %}
       <div class="space-y-3 sm:space-y-4"
            {% if not user.is_authenticated and filter_saved == "1" %}data-filter-saved-local="1"{% endif %}>
@@ -221,12 +209,7 @@
                   <span class="badge badge-gray">{{ talk.room }}</span>
                   {% include "talks/partials/room_capacity_badge.html" with room=talk.room %}
                 {% endif %}
-                {% if talk.pk|is_in:conflicting_talk_ids %}
-                  <span class="badge badge-yellow whitespace-nowrap">
-                    {% svg 'exclamation-triangle' "h-3 w-3 mr-1" %}
-                    {% trans "Conflict" %}
-                  </span>
-                {% endif %}
+                {% include "talks/partials/clash_badge.html" %}
               </div>
               <a href="{% url 'talk_detail' talk.pk %}"
                  class="link-title text-base sm:text-lg after:absolute after:inset-0 after:content-['']">
@@ -245,7 +228,7 @@
                 the talk page, so below sm they give their space to the talks themselves.
               {% endcomment %}
               <div class="mt-3 flex flex-wrap gap-2 relative">
-                {% include "talks/partials/save_button.html" with talk=talk is_saved=talk.pk|is_in:saved_talk_ids %}
+                {% include "talks/partials/save_button.html" with talk=talk is_saved=talk.pk|is_in:saved_talk_ids is_going=talk.pk|is_in:going_talk_ids %}
                 {% if talk.get_video_link %}
                   <a href="{% url 'talk_detail' talk.pk %}"
                      class="btn-danger inline-flex items-center gap-1 px-3 min-h-10 rounded">
@@ -287,7 +270,15 @@
             </div>
           </div>
         {% empty %}
-          <div class="bg-surface p-6 rounded text-center text-subtle">{% trans "No talks found" %}</div>
+          <div class="bg-surface p-6 rounded text-center text-subtle">
+            {% if filter_saved == "going" %}
+              {% blocktrans trimmed %}
+                No talks here that you are going to. Tap "I'm going" on a talk to plan your day.
+              {% endblocktrans %}
+            {% else %}
+              {% trans "No talks found" %}
+            {% endif %}
+          </div>
         {% endfor %}
         {% if not user.is_authenticated and filter_saved == "1" %}
           <div data-local-saved-empty

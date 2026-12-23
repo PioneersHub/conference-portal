@@ -90,7 +90,10 @@ class TestAttendeeAndOrganizerJourneys:
         assert rate_resp.status_code == HTTPStatus.OK
         assert Rating.objects.get(talk=talk, user=user).score == 5  # noqa: PLR2004
 
-        # 5. Attendee exports their saved agenda as valid RFC 5545 iCalendar.
+        # 5. Attendee marks the bookmarked talk and exports their day as valid RFC 5545 iCalendar.
+        assert (
+            attendee.post(reverse("toggle_going", args=[talk.pk])).status_code == HTTPStatus.FOUND
+        )
         ical_resp = attendee.get(reverse("saved_talks_ical"))
         assert ical_resp.status_code == HTTPStatus.OK
         cal = Calendar.from_ical(ical_resp.content)

@@ -46,8 +46,16 @@ class TestSavedTalksCalendarFeed:
             start_time=datetime(2026, 4, 15, 11, 0, tzinfo=UTC),
             duration=timedelta(minutes=30),
         )
-        SavedTalk.objects.create(user=user, talk=talk)
-        SavedTalk.objects.create(user=user, talk=inaccessible_talk)
+        only_saved = baker.make(
+            Talk,
+            event=event,
+            title="Watch Later",
+            start_time=talk.start_time,
+            duration=talk.duration,
+        )
+        SavedTalk.objects.create(user=user, talk=talk, going=True)
+        SavedTalk.objects.create(user=user, talk=inaccessible_talk, going=True)
+        SavedTalk.objects.create(user=user, talk=only_saved)
 
         # Profile initially has no feed link
         client.force_login(user)
@@ -80,6 +88,7 @@ class TestSavedTalksCalendarFeed:
         body = feed_resp.content.decode()
         assert "Subscribed Talk" in body
         assert "Hidden Talk" not in body
+        assert "Watch Later" not in body
 
         # Rotate token -> old link immediately returns 404, new link works
         client.force_login(user)

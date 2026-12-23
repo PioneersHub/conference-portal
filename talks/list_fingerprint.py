@@ -9,9 +9,10 @@ nothing. The rendered list carries this fingerprint, the poll sends it back, and
 A fingerprint must change whenever the rendered list could. That is the talks themselves (also a
 talk added or removed), how many of them have started or ended (the live badges), their ratings, the
 speakers and rooms shown on each talk, the room recordings that give a talk its video link, the
-events' settings (visibility unlocks videos), and the viewer: language, saved talks, and the event
-access that decides what they see. Speakers and rooms are hashed by content, not by
-``Talk.updated_at``, because the Pretalx import renames them without saving the talk.
+events' settings (visibility unlocks videos), and the viewer: language, saved talks, the clashes
+between the ones they are going to, and the event access that decides what they see. Speakers and
+rooms are hashed by content, not by ``Talk.updated_at``, because the Pretalx import renames them
+without saving the talk.
 
 Polls that differ only in a field the list does not show cost one extra render. Anything else the
 list draws from must be added here, or an open list keeps answering 204 after it changed.
@@ -26,6 +27,7 @@ from django.utils import timezone
 from django.utils.translation import get_language
 
 from events.models import Event
+from talks.attendance import clashes_for
 from talks.models import ROOM_CAPACITY_STATUS_TTL, TIMING_MARGIN, Room, Streaming, Talk
 from talks.models_rating import Rating, SavedTalk
 
@@ -107,15 +109,23 @@ def _query(request: HttpRequest) -> str:
 
 
 def _viewer(request: HttpRequest) -> list[Any]:
-    """Return what about the viewer changes the list: who they are, their saves, their access."""
+    """Return what about the viewer changes the list: identity, saves, clashes and access."""
     if not request.user.is_authenticated:
         return ["anonymous"]
     user = cast("CustomUser", request.user)
+    marks = SavedTalk.marks_for(user)
     return [
         user.pk,
         user.is_staff,
         user.is_superuser,
-        sorted(SavedTalk.objects.filter(user=user).values_list("talk_id", flat=True)),
+        sorted(marks.saved),
+        sorted(marks.going),
+        # The banner names these talks, and they can belong to an event the list does not show.
+        [
+            (talk.pk, talk.title, talk.start_time, talk.duration)
+            for clash in (clashes_for(user) if marks.going else [])
+            for talk in clash
+        ],
         sorted(user.events.values_list("pk", flat=True)),
         sorted(user.team_event_ids),
         sorted(user.moderated_event_ids),

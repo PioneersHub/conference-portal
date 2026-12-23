@@ -36,6 +36,9 @@
     {% for message in messages %}
       <output class="block {% if message.level_tag == 'error' %}alert-error{% elif message.level_tag == 'warning' %}alert-warning{% elif message.level_tag == 'success' %}alert-success{% else %}alert-info{% endif %} mb-4">{{ message }}</output>
     {% endfor %}
+    {% if user.is_authenticated %}
+      {% include "talks/partials/clash_banner.html" %}
+    {% endif %}
     <article class="panel">
       {% if talk_image_url %}
         {# aspect-video, not aspect-w-16/aspect-h-9: those come from a Tailwind v3 plugin this #}
@@ -52,7 +55,7 @@
       <div class="p-4 sm:p-6 {% if not talk_image_url %}pt-6 sm:pt-8{% endif %}">
         <!-- Title and Speaker -->
         <div class="mb-6">
-          <div class="flex justify-between items-start gap-3">
+          <div class="flex flex-col sm:flex-row sm:justify-between items-start gap-3">
             <h1 class="text-2xl sm:text-3xl font-bold text-heading">{{ talk.title }}</h1>
             {% include "talks/partials/save_button.html" %}
           </div>
@@ -503,6 +506,14 @@
                 {% trans "Sign in for Q&A" %}
               </a>
             {% endif %}
+          {% endif %}
+          {# The mark lives on the account, so a logged-out visitor is asked to sign in first. #}
+          {% if not user.is_authenticated and talk.can_be_attended %}
+            <a href="{% url 'account_login' %}?next={% url 'talk_detail' talk.pk %}"
+               class="btn-secondary inline-flex items-center justify-center gap-2 min-h-12 px-4 rounded-lg">
+              {% svg 'check-circle' "h-4 w-4" %}
+              {% trans "Sign in to plan your day" %}
+            </a>
           {% endif %}
           {% if talk.is_scheduled %}
             <a href="{% url 'talk_ical' talk.pk %}"

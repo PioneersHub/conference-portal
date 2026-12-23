@@ -10,8 +10,6 @@ from .models import Talk
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
-
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.contrib.auth.models import AnonymousUser
     from django_htmx.middleware import HtmxDetails
@@ -111,29 +109,3 @@ def pretalx_code_q(code: str) -> Q:
     if not code:
         return Q(pk__in=())
     return Q(pretalx_code__iexact=code)
-
-
-def find_conflicting_talk_ids(talks: Iterable[Talk]) -> set[int]:
-    """
-    Return IDs of scheduled talks whose ``[start_time, end_time)`` overlaps another talk in *talks*.
-
-    Back-to-back talks (where one ends exactly when the next begins), unscheduled talks, and zero-
-    duration talks do not conflict.
-    """
-    intervals: list[tuple[datetime, datetime, int]] = []
-    for talk in talks:
-        if not talk.is_scheduled or not talk.duration or talk.duration.total_seconds() <= 0:
-            continue
-        intervals.append((talk.start_time, talk.start_time + talk.duration, talk.pk))
-    intervals.sort(key=lambda item: (item[0], item[1]))
-    conflicting: set[int] = set()
-    max_end: datetime | None = None
-    max_end_id: int | None = None
-    for start, end, talk_id in intervals:
-        if max_end is not None and max_end_id is not None and start < max_end:
-            conflicting.add(talk_id)
-            conflicting.add(max_end_id)
-        if max_end is None or end > max_end:
-            max_end = end
-            max_end_id = talk_id
-    return conflicting

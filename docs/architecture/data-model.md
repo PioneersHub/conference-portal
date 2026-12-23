@@ -244,16 +244,22 @@ Key fields: `talk` (`on_delete=CASCADE`), `user` (`on_delete=CASCADE`), `score`
 
 A user's bookmark of a talk.
 
-Key fields: `user` (`on_delete=CASCADE`), `talk` (`on_delete=CASCADE`), `created_at`. The
+Key fields: `user` (`on_delete=CASCADE`), `talk` (`on_delete=CASCADE`), `created_at`, `going`. The
 `unique_user_saved_talk` constraint keeps one bookmark per `(user, talk)`.
-`SavedTalk.talk_ids_for(user)` returns the set of saved talk ids for fast membership checks in list
-templates.
+
+`going` is set by the "I'm going" button and means that the user plans to be there while the talk
+runs. A plain bookmark is often a note to watch the recording later, so only talks with `going` are
+checked for overlaps and exported to the calendar. Deleting the bookmark deletes the mark with it.
+
+`SavedTalk.marks_for(user)` returns the ids of the saved talks and of the ones the user is going to,
+in one query, for fast membership checks in list templates.
 
 ### AttendeeCalendarToken
 
 Revocable per-user token (`user` OneToOneField, `token`, `created_at`, `rotated_at`) backing the
-signed subscribable saved-talks iCalendar feed (`/talks/saved/feed/<signed_token>.ics`). Rotating or
-deleting the row invalidates earlier links immediately.
+signed subscribable iCalendar feed of the talks the user is going to
+(`/talks/saved/feed/<signed_token>.ics`). Rotating or deleting the row invalidates earlier links
+immediately.
 
 ### TalkNote
 

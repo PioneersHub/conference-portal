@@ -1,0 +1,15 @@
+{% load i18n %}
+{% load svg_tags %}
+{% load saved_tags %}
+{% comment %}
+  Marks a talk that overlaps another one the visitor is going to. Rendered hidden on every talk that
+  can still clash, so that site.js can show it after a tap on "I'm going" without a reload.
+{% endcomment %}
+{% if user.is_authenticated and talk.can_be_attended %}
+  <span data-clash-badge="{{ talk.pk }}"
+        class="badge badge-yellow whitespace-nowrap {{ badge_class }}"
+        {% if not talk.pk|is_in:clashing_talk_ids %}hidden{% endif %}>
+    {% svg 'exclamation-triangle' "h-3 w-3 mr-1" %}
+    {% trans "Conflict" %}
+  </span>
+{% endif %}

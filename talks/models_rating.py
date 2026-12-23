@@ -7,7 +7,7 @@ with ``talks.models``.
 """
 
 import secrets
-from typing import TYPE_CHECKING, ClassVar, Final
+from typing import TYPE_CHECKING, ClassVar, Final, NamedTuple
 
 from django.conf import settings
 from django.db import models
@@ -88,8 +88,20 @@ class Rating(models.Model):
         return f"{self.user} rated {self.talk}: {self.score}/{MAX_RATING_SCORE}"
 
 
+class SavedMarks(NamedTuple):
+    """The ids of the talks a user bookmarked, and of the ones among them they are going to."""
+
+    saved: set[int]
+    going: set[int]
+
+
 class SavedTalk(models.Model):
-    """Represents a user's saved/bookmarked talk."""
+    """
+    A talk the user bookmarked, perhaps only to watch the recording later.
+
+    ``going`` says more: they plan to be there while the talk runs. Only those talks can clash with
+    each other, so only those are compared for overlaps and put in the user's calendar.
+    """
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -106,6 +118,10 @@ class SavedTalk(models.Model):
     created_at = models.DateTimeField(
         default=timezone.now,
         help_text=_("When this talk was saved"),
+    )
+    going = models.BooleanField(
+        default=False,
+        help_text=_("Whether the user plans to be there while the talk runs"),
     )
 
     class Meta:
@@ -134,7 +150,16 @@ class SavedTalk(models.Model):
         Templates use the result for fast ``talk.pk in saved_talk_ids`` membership checks on each
         row of a talk list, which is why a ``set`` (not a queryset) is returned.
         """
-        return set(cls.objects.filter(user=user).values_list("talk_id", flat=True))
+        return cls.marks_for(user).saved
+
+    @classmethod
+    def marks_for(cls, user: CustomUser) -> SavedMarks:
+        """Return which talks this user saved and which they are going to, in one query."""
+        rows = list(cls.objects.filter(user=user).values_list("talk_id", "going"))
+        return SavedMarks(
+            saved={talk_id for talk_id, _going in rows},
+            going={talk_id for talk_id, going in rows if going},
+        )
 
 
 def _new_attendee_calendar_token() -> str:

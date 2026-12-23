@@ -21,7 +21,7 @@ This codebase powers the public sites [talks.pycon.de](https://talks.pycon.de) a
 - **Schedule** - grid view organized by room and time slot
 - **Ratings** - attendees can rate talks (1-5 stars) with optional comments, visible only to admins
 - **Q&A** - attendees ask and vote on questions; moderators approve, reject, or mark them answered
-- **Saved talks** - bookmark talks for quick access later
+- **Saved talks** - bookmark talks for later, and mark the ones you are going to
 - **Live streaming** - embed Vimeo/YouTube streams per room with automatic detection
 - **Social cards** - auto-generated talk images with speaker avatars for sharing on social media
 - **Passwordless login** - email-based login codes; no passwords for regular users

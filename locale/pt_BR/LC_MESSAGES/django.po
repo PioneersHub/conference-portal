@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: conference-portal\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 19:30+0100\n"
+"POT-Creation-Date: 2026-12-23 02:30+0100\n"
 "PO-Revision-Date: 2026-06-17 21:02+0200\n"
 "Last-Translator: Julio Batista Silva <python@juliobs.com>\n"
 "Language-Team: Julio Batista Silva <python@juliobs.com>\n"
@@ -1421,17 +1421,17 @@ msgstr ""
 msgid "Your wishes are saved."
 msgstr "Suas preferências foram salvas."
 
-#: staffing/views_ical.py
+#: staffing/views_ical.py talks/views_ical.py
 msgid "Calendar feed link created."
 msgstr "Link do feed de calendário criado."
 
-#: staffing/views_ical.py
+#: staffing/views_ical.py talks/views_ical.py
 msgid "Calendar feed link reset. Any earlier link will no longer work."
 msgstr ""
 "Link do feed de calendário redefinido. Links anteriores deixarão de "
 "funcionar."
 
-#: staffing/views_ical.py
+#: staffing/views_ical.py talks/views_ical.py
 msgid "Calendar feed link revoked."
 msgstr "Link do feed de calendário revogado."
 
@@ -2373,6 +2373,10 @@ msgid "When this talk was saved"
 msgstr "Quando esta palestra foi salva"
 
 #: talks/models_rating.py
+msgid "Whether the user plans to be there while the talk runs"
+msgstr "Se a pessoa pretende estar presente durante a palestra"
+
+#: talks/models_rating.py
 msgid "Saved Talk"
 msgstr "Palestra salva"
 
@@ -2464,21 +2468,6 @@ msgstr "Acontecendo agora"
 #: talks/views.py
 msgid "Completed"
 msgstr "Concluída"
-
-#: talks/views_ical.py
-msgid "Saved talks calendar feed link created."
-msgstr "Link do feed de calendário de palestras salvas criado."
-
-#: talks/views_ical.py
-msgid ""
-"Saved talks calendar feed link reset. Any earlier link will no longer work."
-msgstr ""
-"Link do feed de calendário de palestras salvas redefinido. Links anteriores "
-"deixarão de funcionar."
-
-#: talks/views_ical.py
-msgid "Saved talks calendar feed link revoked."
-msgstr "Link do feed de calendário de palestras salvas revogado."
 
 #: talks/views_open_spaces.py
 #, python-format
@@ -2640,6 +2629,22 @@ msgstr "Palestra salva!"
 #: talks/views_saved.py
 msgid "Talk removed from saved."
 msgstr "Palestra removida dos salvos."
+
+#: talks/views_saved.py
+msgid "You are no longer going to this talk. It stays in your saved talks."
+msgstr ""
+"Você não vai mais a esta palestra. Ela continua nas suas palestras salvas."
+
+#: talks/views_saved.py
+msgid "You are going to this talk."
+msgstr "Você vai a esta palestra."
+
+#: talks/views_saved.py
+msgid ""
+"This talk is over or has no time slot yet, so you cannot plan to attend it."
+msgstr ""
+"Esta palestra já terminou ou ainda não tem horário, então você não pode "
+"planejar ir a ela."
 
 #: templates/404.html
 #, python-format
@@ -4377,6 +4382,25 @@ msgstr "Nenhum Open Space ou Lightning Talk proposto ainda. Seja o primeiro!"
 msgid "Open Spaces are not enabled for your current events."
 msgstr "Os Open Spaces não estão ativados para os seus eventos atuais."
 
+#: templates/talks/partials/clash_badge.html
+msgid "Conflict"
+msgstr "Conflito"
+
+#: templates/talks/partials/clash_banner.html
+msgid "You are going to talks that overlap:"
+msgstr "Você vai a palestras com horários sobrepostos:"
+
+#: templates/talks/partials/clash_banner.html
+msgid "and"
+msgstr "e"
+
+#: templates/talks/partials/clash_banner.html
+#, python-format
+msgid "and %(counter)s more overlap"
+msgid_plural "and %(counter)s more overlaps"
+msgstr[0] "e mais %(counter)s sobreposição"
+msgstr[1] "e mais %(counter)s sobreposições"
+
 #: templates/talks/partials/dashboard_stats.html
 msgid "Total Talks"
 msgstr "Total de palestras"
@@ -4524,6 +4548,34 @@ msgstr "Remover dos salvos"
 #: templates/talks/partials/save_button.html
 msgid "Save talk"
 msgstr "Salvar palestra"
+
+#: templates/talks/partials/save_button.html
+#: templates/talks/partials/saved_filter_select.html
+#: templates/talks/partials/saved_switch.html
+#: templates/talks/partials/schedule_save_button.html
+msgid "I'm going"
+msgstr "Eu vou"
+
+#: templates/talks/partials/saved_filter_select.html
+msgid "Filter by saved talks"
+msgstr "Filtrar por palestras salvas"
+
+#: templates/talks/partials/saved_filter_select.html
+#: templates/talks/speaker_list.html
+msgid "All Talks"
+msgstr "Todas as palestras"
+
+#: templates/talks/partials/saved_filter_select.html
+msgid "Saved only"
+msgstr "Apenas salvas"
+
+#: templates/talks/partials/saved_switch.html
+msgid "Saved talks"
+msgstr "Palestras salvas"
+
+#: templates/talks/partials/saved_switch.html
+msgid "All saved"
+msgstr "Todas as salvas"
 
 #: templates/talks/partials/schedule_save_button.html
 msgid "Remove bookmark"
@@ -4807,12 +4859,8 @@ msgid "Case sensitive"
 msgstr "Diferenciar maiúsculas de minúsculas"
 
 #: templates/talks/schedule.html templates/talks/talk_list.html
-msgid "Saved only"
-msgstr "Apenas salvas"
-
-#: templates/talks/schedule.html templates/talks/talk_list.html
-msgid "Export saved (.ics)"
-msgstr "Exportar salvas (.ics)"
+msgid "Export talks I'm going to (.ics)"
+msgstr "Exportar as palestras a que vou (.ics)"
 
 #: templates/talks/schedule.html templates/talks/talk_list.html
 msgid "Calendar feed"
@@ -4825,17 +4873,6 @@ msgstr "Filtrar"
 #: templates/talks/schedule.html templates/talks/talk_list.html
 msgid "Clear all"
 msgstr "Limpar tudo"
-
-#: templates/talks/schedule.html
-#, python-format
-msgid ""
-"You have %(counter)s saved talk that overlaps another saved talk on this "
-"day."
-msgid_plural "You have %(counter)s saved talks that overlap on this day."
-msgstr[0] ""
-"Você tem %(counter)s palestra salva que coincide com outra palestra salva "
-"neste dia."
-msgstr[1] "Você tem %(counter)s palestras salvas que coincidem neste dia."
 
 #: templates/talks/schedule.html
 msgid "Jump to Now"
@@ -4851,14 +4888,18 @@ msgid "NOW"
 msgstr "AGORA"
 
 #: templates/talks/schedule.html templates/talks/talk_list.html
-msgid "Conflict"
-msgstr "Conflito"
-
-#: templates/talks/schedule.html templates/talks/talk_list.html
 msgid "No saved talks yet. Bookmark talks to build your personal list."
 msgstr ""
 "Ainda não há palestras salvas. Favorite palestras para montar sua lista "
 "pessoal."
+
+#: templates/talks/schedule.html templates/talks/talk_list.html
+msgid ""
+"No talks here that you are going to. Tap \"I'm going\" on a talk to plan "
+"your day."
+msgstr ""
+"Não há aqui palestras a que você vai. Toque em “Eu vou” em uma palestra para"
+" planejar seu dia."
 
 #: templates/talks/schedule.html
 msgid "No talks match your filters."
@@ -4876,10 +4917,6 @@ msgstr "Nenhuma palestra agendada."
 #: templates/talks/speaker_detail.html
 msgid "Back to Speakers"
 msgstr "Voltar para Palestrantes"
-
-#: templates/talks/speaker_list.html
-msgid "All Talks"
-msgstr "Todas as palestras"
 
 #: templates/talks/speaker_list.html
 msgid "Search speakers"
@@ -5059,6 +5096,10 @@ msgid "Sign in for Q&A"
 msgstr "Entrar para perguntas e respostas"
 
 #: templates/talks/talk_detail.html
+msgid "Sign in to plan your day"
+msgstr "Entre para planejar seu dia"
+
+#: templates/talks/talk_detail.html
 msgid "Add to Calendar (.ics)"
 msgstr "Adicionar ao calendário (.ics)"
 
@@ -5113,13 +5154,6 @@ msgstr "Escopo da busca"
 #: templates/talks/talk_list.html
 msgid "Description"
 msgstr "Descrição"
-
-#: templates/talks/talk_list.html
-#, python-format
-msgid "You have %(counter)s saved talk with a schedule conflict."
-msgid_plural "You have %(counter)s saved talks with schedule conflicts."
-msgstr[0] "Você tem %(counter)s palestra salva com conflito de horário."
-msgstr[1] "Você tem %(counter)s palestras salvas com conflitos de horário."
 
 #: templates/talks/talk_list.html
 msgid "UNSCHEDULED"
@@ -5285,16 +5319,18 @@ msgid "Open staffing"
 msgstr "Abrir a escala"
 
 #: templates/users/profile.html
-msgid "Saved Talks Calendar Feed"
-msgstr "Feed de calendário de palestras salvas"
+msgid "Calendar Feed"
+msgstr "Feed de calendário"
 
 #: templates/users/profile.html
 msgid ""
-"Subscribe in your calendar app to keep your saved talks updated "
-"automatically. Treat this link as private."
+"Subscribe in your calendar app to see the talks you marked with \"I'm "
+"going\", always up to date. Talks you only saved are not in it. Treat this "
+"link as private."
 msgstr ""
-"Assine no seu aplicativo de calendário para manter suas palestras salvas "
-"atualizadas automaticamente. Trate este link como privado."
+"Assine no seu aplicativo de calendário para ver, sempre atualizadas, as "
+"palestras marcadas com “Eu vou”. As palestras apenas salvas não aparecem. "
+"Trate este link como privado."
 
 #: templates/users/profile.html
 msgid "Subscribe (webcal)"
@@ -5786,6 +5822,40 @@ msgstr "Conclua a verificação antispam e tente novamente."
 #: utils/turnstile.py
 msgid "The anti-spam check did not pass. Please try again."
 msgstr "A verificação antispam não passou. Tente novamente."
+
+#~ msgid "Saved talks calendar feed link created."
+#~ msgstr "Link do feed de calendário de palestras salvas criado."
+
+#~ msgid ""
+#~ "Saved talks calendar feed link reset. Any earlier link will no longer work."
+#~ msgstr ""
+#~ "Link do feed de calendário de palestras salvas redefinido. Links anteriores "
+#~ "deixarão de funcionar."
+
+#~ msgid "Saved talks calendar feed link revoked."
+#~ msgstr "Link do feed de calendário de palestras salvas revogado."
+
+#~ msgid "Export saved (.ics)"
+#~ msgstr "Exportar salvas (.ics)"
+
+#, python-format
+#~ msgid ""
+#~ "You have %(counter)s saved talk that overlaps another saved talk on this "
+#~ "day."
+#~ msgid_plural "You have %(counter)s saved talks that overlap on this day."
+#~ msgstr[0] ""
+#~ "Você tem %(counter)s palestra salva que coincide com outra palestra salva "
+#~ "neste dia."
+#~ msgstr[1] "Você tem %(counter)s palestras salvas que coincidem neste dia."
+
+#, python-format
+#~ msgid "You have %(counter)s saved talk with a schedule conflict."
+#~ msgid_plural "You have %(counter)s saved talks with schedule conflicts."
+#~ msgstr[0] "Você tem %(counter)s palestra salva com conflito de horário."
+#~ msgstr[1] "Você tem %(counter)s palestras salvas com conflitos de horário."
+
+#~ msgid "Saved Talks Calendar Feed"
+#~ msgstr "Feed de calendário de palestras salvas"
 
 #~ msgid "System error while creating account. Please try again later."
 #~ msgstr "Erro do sistema ao criar a conta. Tente novamente mais tarde."

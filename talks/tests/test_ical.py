@@ -1,4 +1,4 @@
-"""Tests for single-talk and saved-agenda iCalendar (.ics) downloads."""
+"""Tests for the iCalendar (.ics) downloads of one talk and of the talks a user is going to."""
 
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
@@ -125,24 +125,24 @@ class TestTalkIcalDownload:
 
 @pytest.mark.django_db
 class TestSavedTalksIcalDownload:
-    """Saved-agenda .ics includes only the viewer's saved scheduled accessible talks."""
+    """The .ics holds only the scheduled, accessible talks the viewer is going to."""
 
-    def test_exports_only_users_saved_scheduled_talks_and_respects_event_filter(
+    def test_exports_only_scheduled_talks_the_user_is_going_to(
         self,
         client: Client,
         public_event: Event,
         hidden_event: Event,
     ) -> None:
-        """Unscheduled, other-user, and inaccessible talks are excluded; ?event= filters."""
+        """Bookmarks, unscheduled and other people's talks stay out; ?event= narrows further."""
         user = baker.make(CustomUser, email="saver@example.com")
         user.events.add(public_event, hidden_event)
         other_user = baker.make(CustomUser, email="other@example.com")
         other_user.events.add(public_event)
 
         start = datetime(2026, 4, 16, 9, 0, tzinfo=UTC)
-        saved_pub = baker.make(Talk, event=public_event, title="Saved Public", start_time=start)
-        saved_hid = baker.make(
-            Talk, event=hidden_event, title="Saved Hidden", start_time=start + timedelta(hours=1)
+        going_pub = baker.make(Talk, event=public_event, title="Going Public", start_time=start)
+        going_hid = baker.make(
+            Talk, event=hidden_event, title="Going Hidden", start_time=start + timedelta(hours=1)
         )
         unscheduled = baker.make(
             Talk, event=public_event, title="Unscheduled", start_time=FAR_FUTURE
@@ -151,33 +151,35 @@ class TestSavedTalksIcalDownload:
             Talk, event=public_event, title="Other User Talk", start_time=start + timedelta(hours=2)
         )
 
-        SavedTalk.objects.create(user=user, talk=saved_pub)
-        SavedTalk.objects.create(user=user, talk=saved_hid)
-        SavedTalk.objects.create(user=user, talk=unscheduled)
-        SavedTalk.objects.create(user=other_user, talk=others_talk)
+        SavedTalk.objects.create(user=user, talk=going_pub, going=True)
+        SavedTalk.objects.create(user=user, talk=going_hid, going=True)
+        SavedTalk.objects.create(user=user, talk=unscheduled, going=True)
+        SavedTalk.objects.create(user=other_user, talk=others_talk, going=True)
+        # Only bookmarked, perhaps for the recording, by the user and by someone who is going.
+        SavedTalk.objects.create(user=user, talk=others_talk)
 
         client.force_login(user)
 
-        # Full export contains both accessible saved scheduled talks.
+        # The full export has the talks of every event.
         resp = client.get(reverse("saved_talks_ical"))
         assert resp.status_code == HTTPStatus.OK
         assert resp["Cache-Control"] == "private, no-cache"
         summaries = [str(e["SUMMARY"]) for e in Calendar.from_ical(resp.content).walk("VEVENT")]
-        assert summaries == ["Saved Public", "Saved Hidden"]
+        assert summaries == ["Going Public", "Going Hidden"]
 
-        # Filtered by event contains only that event's saved talk.
+        # Filtered by event it has only that event's talk.
         filtered = client.get(reverse("saved_talks_ical"), {"event": public_event.pk})
         filtered_summaries = [
             str(e["SUMMARY"]) for e in Calendar.from_ical(filtered.content).walk("VEVENT")
         ]
-        assert filtered_summaries == ["Saved Public"]
+        assert filtered_summaries == ["Going Public"]
 
     def test_saved_talks_ical_no_n_plus_one(
         self,
         client: Client,
         public_event: Event,
     ) -> None:
-        """Exporting many saved talks with rooms and speakers stays O(1) in SQL queries."""
+        """Exporting many talks with rooms and speakers stays O(1) in SQL queries."""
         user = baker.make(CustomUser, email="ical-perf@example.com")
         start = datetime(2026, 4, 16, 9, 0, tzinfo=UTC)
         for idx in range(5):
@@ -191,7 +193,7 @@ class TestSavedTalksIcalDownload:
                 start_time=start + timedelta(hours=idx),
             )
             talk.speakers.add(speaker)
-            SavedTalk.objects.create(user=user, talk=talk)
+            SavedTalk.objects.create(user=user, talk=talk, going=True)
 
         client.force_login(user)
         with assert_no_n_plus_one():

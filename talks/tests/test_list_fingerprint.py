@@ -225,6 +225,35 @@ class TestEveryChangeTheListShowsRendersIt:
 
         assert _poll(client, event, fingerprint) == HTTPStatus.OK
 
+    def test_a_talk_the_reader_is_going_to(
+        self, client: Client, member: CustomUser, event: Event, talk: Talk
+    ) -> None:
+        """Marked in another tab: the bookmark was there already, only the mark is new."""
+        saved = SavedTalk.objects.create(user=member, talk=talk)
+        fingerprint = _fingerprint(client, event)
+        saved.going = True
+        saved.save()
+
+        assert _poll(client, event, fingerprint) == HTTPStatus.OK
+
+    def test_a_clash_with_a_talk_of_another_event(
+        self, client: Client, member: CustomUser, event: Event, talk: Talk
+    ) -> None:
+        """The banner names a talk the list does not show, so a new title there counts too."""
+        elsewhere = Event.objects.create(
+            name="Elsewhere", slug="elsewhere", visibility=Event.Visibility.PUBLIC
+        )
+        other = baker.make(
+            Talk, event=elsewhere, start_time=talk.start_time, duration=timedelta(minutes=30)
+        )
+        for each in (talk, other):
+            SavedTalk.objects.create(user=member, talk=each, going=True)
+        fingerprint = _fingerprint(client, event)
+        other.title = "Renamed elsewhere"
+        other.save()
+
+        assert _poll(client, event, fingerprint) == HTTPStatus.OK
+
     def test_another_filter(self, client: Client, event: Event, room: Room, talk: Talk) -> None:
         """Another filter is another list, whatever the fingerprint says."""
         fingerprint = _fingerprint(client, event)

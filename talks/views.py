@@ -35,6 +35,14 @@ from staffing.services import staffing_for
 from staffing.views import staffing_grid_url
 from utils.params import parse_id
 
+from .attendance import (
+    CLASH_SCOPE_TALK,
+    SAVED_GOING,
+    clashes_for,
+    clashes_of,
+    saved_context,
+    saved_filter,
+)
 from .list_fingerprint import FINGERPRINT_PARAM, talk_list_fingerprint
 from .models import (
     TIMING_MARGIN,
@@ -53,7 +61,6 @@ from .models import (
 from .models_qa import Answer, Question
 from .search import SearchOptions
 from .utils import (
-    find_conflicting_talk_ids,
     get_talk_by_id_or_pretalx,
     parse_iso_date,
     pretalx_code_q,
@@ -166,10 +173,15 @@ class TalkDetailView(DetailView[Talk]):
                 talk=talk,
                 user=self.request.user,
             ).first()
-            context["is_saved"] = SavedTalk.objects.filter(
-                talk=talk,
-                user=self.request.user,
-            ).exists()
+            saved = SavedTalk.objects.filter(talk=talk, user=self.request.user).first()
+            context["is_saved"] = saved is not None
+            context["is_going"] = saved is not None and saved.going
+            context["clash_scope"] = CLASH_SCOPE_TALK
+            context["clashes"] = (
+                clashes_of(talk, clashes_for(cast("CustomUser", self.request.user)))
+                if context["is_going"]
+                else []
+            )
             context["user_note"] = TalkNote.objects.filter(
                 talk=talk,
                 user=self.request.user,
@@ -396,10 +408,12 @@ class TalkListView(ListView[Talk]):
         # Filter by saved talks. Anonymous bookmarks are not in the database (there is no user
         # to hang them off), and filtering on AnonymousUser raises TypeError rather than
         # returning nothing, so skip the filter entirely for logged-out visitors.
-        if self.request.GET.get("saved") == "1" and self.request.user.is_authenticated:
-            queryset = queryset.filter(
-                saved_by__user=self.request.user,
-            )
+        saved = saved_filter(self.request)
+        if saved and self.request.user.is_authenticated:
+            mine = Q(saved_by__user=self.request.user)
+            if saved == SAVED_GOING:
+                mine &= Q(saved_by__going=True)
+            queryset = queryset.filter(mine)
 
         # Filter by talk status
         status = self.request.GET.get("status", "")
@@ -429,13 +443,7 @@ class TalkListView(ListView[Talk]):
         context["filters_active"] = _filters_active(context, search_options)
         context["list_fingerprint"] = self._fingerprint()
 
-        # Build a set of saved talk IDs for the current user. Anonymous visitors keep their
-        # bookmarks in the browser, so there is nothing to look up for them.
-        context["saved_talk_ids"] = (
-            SavedTalk.talk_ids_for(cast("CustomUser", self.request.user))
-            if self.request.user.is_authenticated
-            else set()
-        )
+        context.update(saved_context(self.request))
 
         # Rating summary visibility: overall for the selected event, and per talk for ?event=all.
         selected_event = self._resolve_selected_event()
@@ -455,18 +463,6 @@ class TalkListView(ListView[Talk]):
         rendered_talks = list(page_obj.object_list if page_obj else context.get("talks", []))
         prefetch_streamings(rendered_talks)
         unlock_video_access(rendered_talks, self.request.user)
-        saved_talk_ids: set[int] = context.get("saved_talk_ids", set())
-        if len(saved_talk_ids) > 1 and rendered_talks:
-            # Check conflicts across all of the viewer's saved talks in the selected event scope,
-            # not only the currently filtered list, so filtering by room or track never hides an
-            # overlap. Intersect with rendered talks so the banner reflects conflicts visible here.
-            all_saved = self._apply_event_filter(
-                Talk.objects.accessible_to(self.request.user).filter(pk__in=saved_talk_ids),
-            ).only("id", "start_time", "duration")
-            rendered_ids = {t.pk for t in rendered_talks}
-            context["conflicting_talk_ids"] = find_conflicting_talk_ids(all_saved) & rendered_ids
-        else:
-            context["conflicting_talk_ids"] = set()
 
         return context
 
@@ -533,7 +529,7 @@ class TalkListView(ListView[Talk]):
         context["search_in"] = self.request.GET.getlist("search_in") or ["all"]
         context["search_whole_word"] = search_options.whole_word
         context["search_case_sensitive"] = search_options.case_sensitive
-        context["filter_saved"] = self.request.GET.get("saved", "")
+        context["filter_saved"] = saved_filter(self.request)
 
         # Status filter
         context["selected_status"] = self.request.GET.get("status", "")
@@ -690,15 +686,12 @@ def upcoming_talks(request: HttpRequest) -> HttpResponse:
     # anyone whose default event shows them, or who is staff for it.
     for talk in talks:
         talk.show_rating_summary = _can_see_rating_summary(request.user, talk.event)
-    saved_talk_ids: set[int] = set()
-    if request.user.is_authenticated:
-        saved_talk_ids = SavedTalk.talk_ids_for(cast("CustomUser", request.user))
     # Pass real dates for the Today/Tomorrow badges: the template cannot do date arithmetic
     # (chaining |date|add on the {% now %} string never produced a valid date).
     today = timezone.localdate()
     context = {
+        **saved_context(request),
         "upcoming_talks": talks,
-        "saved_talk_ids": saved_talk_ids,
         "today": today.isoformat(),
         "tomorrow": (today + timedelta(days=1)).isoformat(),
     }

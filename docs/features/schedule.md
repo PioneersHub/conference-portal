@@ -79,11 +79,11 @@ this, the per-card calls to `get_video_link()`, `get_transcription_url()`, and
 ## Card rendering and current-talk highlighting
 
 Each card links to the talk detail page and shows the title (clamped to two lines), speaker names, a
-presentation-type badge, a duration badge in minutes, and a conflict badge when two saved talks
-overlap in time. Room headers and agenda cards also surface live room capacity badges (`Filling up`
-or `Room full`) when set by room volunteers. A bookmark toggle sits in the top-right corner, and on
-mobile phones an agenda view with a "Jump to Now" button is shown by default with a toggle to switch
-to the full grid (`?view=grid`).
+presentation-type badge, a duration badge in minutes, and a conflict badge when the talk overlaps
+another one the attendee is going to. Room headers and agenda cards also surface live room capacity
+badges (`Filling up` or `Room full`) when set by room volunteers. A bookmark and an "I'm going"
+toggle sit in the top-right corner, and on mobile phones an agenda view with a "Jump to Now" button
+is shown by default with a toggle to switch to the full grid (`?view=grid`).
 
 The card is tinted by the same timing logic used on the talk list:
 
@@ -95,7 +95,7 @@ This makes the "now" line of the conference easy to spot while scrolling the gri
 
 ## Filtering
 
-The schedule has its own filter bar (search box, presentation type, track, and "Saved only"). Unlike
+The schedule has its own filter bar (search box, presentation type, track, and saved talks). Unlike
 the talk list, these filters are applied in Python against the already-built grid items rather than
 at the database level, because the grid is constructed for the whole day first:
 
@@ -104,7 +104,8 @@ at the database level, because the grid is constructed for the whole day first:
     the talk list: both views share `SearchOptions` (see [Talks](talks.md#how-the-term-is-matched)),
     so the same query cannot return different talks here.
 - **Track** and **presentation type** match exactly.
-- **Saved only** keeps talks whose id is in the current user's saved set.
+- **Saved only** keeps the talks the current user bookmarked, and **I'm going** only the ones they
+    marked that way.
 
 When no filter is active the full day is shown. When filters remove every talk, the page shows "No
 talks match your filters" rather than the empty-day message, so the attendee knows the day has

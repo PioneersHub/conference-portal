@@ -1,0 +1,36 @@
+{% load i18n %}
+{% load svg_tags %}
+{% comment %}
+  Names the talks the visitor is going to that overlap. Bookmarked talks never show up here.
+
+  The output element stays on the page while it is empty, and a tap on a button only replaces what
+  is inside it. Screen readers announce a change inside an element they already know, not one that
+  arrives together with its text. data-clash-ids is for site.js, which shows the "Conflict" badge on
+  exactly these talks after such a tap.
+{% endcomment %}
+<output id="clash-banner"
+        class="block"
+        {% if oob %}hx-swap-oob="innerHTML"{% endif %}>
+  {% if clashes %}
+    <span class="alert-warning mb-4 flex items-start gap-2 text-sm"
+          data-clash-ids="{% for talk_id in clashing_talk_ids %}{{ talk_id }} {% endfor %}">
+      {% svg 'exclamation-triangle' "h-5 w-5 shrink-0" %}
+      <span>
+        <span class="block font-medium">{% trans "You are going to talks that overlap:" %}</span>
+        {% for clash in clashes|slice:":3" %}
+          <span class="block">
+            {{ clash.second.start_time|date:"D, g:i A" }}:
+            <a href="{% url 'talk_detail' clash.first.pk %}" class="underline">{{ clash.first.title }}</a>
+            {% trans "and" %}
+            <a href="{% url 'talk_detail' clash.second.pk %}" class="underline">{{ clash.second.title }}</a>
+          </span>
+        {% endfor %}
+        {% if clashes|length > 3 %}
+          <span class="block">
+            {% blocktrans count counter=clashes|length|add:"-3" %}and {{ counter }} more overlap{% plural %}and {{ counter }} more overlaps{% endblocktrans %}
+          </span>
+        {% endif %}
+      </span>
+    </span>
+  {% endif %}
+</output>

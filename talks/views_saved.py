@@ -1,5 +1,5 @@
 """
-Saved-talk views: the toggle, and the merge of bookmarks made while logged out.
+Saved-talk views: the two toggles, and the merge of bookmarks made while logged out.
 
 Split out from ``talks.views`` so the bookmark endpoints are isolated from the browsing and rating
 views.
@@ -18,6 +18,13 @@ from django.views.decorators.http import require_POST
 
 from utils.params import MAX_DB_ID
 
+from .attendance import (
+    CLASH_SCOPE_DAY,
+    CLASH_SCOPE_TALK,
+    clashes_for,
+    clashing_talk_ids,
+    scoped_clashes,
+)
 from .models import SavedTalk, Talk
 from .utils import htmx_target_id, wants_htmx_fragment
 
@@ -39,8 +46,8 @@ def toggle_save_talk(request: HttpRequest, talk_id: int) -> HttpResponse:
     """
     Toggle a talk's saved/bookmarked status for the current user.
 
-    If the talk is already saved, it removes the saved status. Otherwise, it saves the talk. Returns
-    an HTMX partial with the updated bookmark button.
+    If the talk is already saved, it removes the saved status, and with it the "I'm going" mark.
+    Otherwise, it saves the talk. Returns an HTMX partial with the updated buttons.
 
     ``login_required`` alongside ``LoginRequiredMiddleware``, matching ``merge_saved_talks`` and
     every other write endpoint here. The middleware already closes this view, but ``talks.urls``
@@ -58,32 +65,75 @@ def toggle_save_talk(request: HttpRequest, talk_id: int) -> HttpResponse:
     if not created:
         saved_talk.delete()
 
-    is_saved = created
-    is_htmx = wants_htmx_fragment(request)
-
-    if is_htmx:
-        # Schedule cards use a compact icon-only partial (no text label).
-        target_id = htmx_target_id(request)
-        template = (
-            "talks/partials/schedule_save_button.html"
-            if target_id.startswith("sched-save-")
-            else "talks/partials/save_button.html"
-        )
-        # The schedule renders each talk twice, as an agenda row and as a grid card. The new
-        # button must point its next tap at the wrapper that held this one, so it keeps the
-        # agenda row's id prefix. Without it the second tap swapped the hidden grid card.
-        variant = "agenda-" if target_id.startswith("sched-save-agenda-") else ""
-        return render(
-            request,
-            template,
-            {"talk": talk, "is_saved": is_saved, "variant": variant},
-        )
-
-    if is_saved:
+    if wants_htmx_fragment(request):
+        return _render_buttons(request, talk, is_saved=created, is_going=False)
+    if created:
         messages.success(request, _("Talk saved!"))
     else:
         messages.info(request, _("Talk removed from saved."))
     return redirect("talk_detail", pk=talk_id)
+
+
+@login_required
+@require_POST
+def toggle_going(request: HttpRequest, talk_id: int) -> HttpResponse:
+    """
+    Mark a talk as one the user plans to be at, or take that back.
+
+    Marking it bookmarks it as well, and taking it back keeps the bookmark, so "going" is always a
+    part of the saved list. A talk that is over or has no slot cannot be marked. A page left open
+    can still offer that, and the answer then simply shows the talk as it is.
+    """
+    user = cast("CustomUser", request.user)
+    talk = get_object_or_404(Talk.objects.accessible_to(user), pk=talk_id)
+    saved_talk = SavedTalk.objects.filter(user=user, talk=talk).first()
+
+    if saved_talk is not None and saved_talk.going:
+        SavedTalk.objects.filter(pk=saved_talk.pk).update(going=False)
+        is_saved, is_going = True, False
+        notice = _("You are no longer going to this talk. It stays in your saved talks.")
+    elif talk.can_be_attended():
+        SavedTalk.objects.update_or_create(user=user, talk=talk, defaults={"going": True})
+        is_saved, is_going = True, True
+        notice = _("You are going to this talk.")
+    else:
+        is_saved, is_going = saved_talk is not None, False
+        notice = _("This talk is over or has no time slot yet, so you cannot plan to attend it.")
+
+    if wants_htmx_fragment(request):
+        return _render_buttons(request, talk, is_saved=is_saved, is_going=is_going)
+    messages.info(request, notice)
+    return redirect("talk_detail", pk=talk_id)
+
+
+def _render_buttons(
+    request: HttpRequest,
+    talk: Talk,
+    *,
+    is_saved: bool,
+    is_going: bool,
+) -> HttpResponse:
+    """Return the buttons that were tapped in their new state, and the clash banner to go with."""
+    # Schedule cards use a compact icon-only partial (no text label).
+    target_id = htmx_target_id(request)
+    # Only the known values go back into the page.
+    sent = request.GET.get("clash_scope", "")
+    clash_scope = sent if sent in {CLASH_SCOPE_TALK, CLASH_SCOPE_DAY} else ""
+    clashes = scoped_clashes(clash_scope, talk, clashes_for(cast("CustomUser", request.user)))
+    context = {
+        "talk": talk,
+        "is_saved": is_saved,
+        "is_going": is_going,
+        "compact": target_id.startswith("sched-save-"),
+        # The schedule renders each talk twice, as an agenda row and as a grid card. The new
+        # button must point its next tap at the wrapper that held this one, so it keeps the
+        # agenda row's id prefix. Without it the second tap swapped the hidden grid card.
+        "variant": "agenda-" if target_id.startswith("sched-save-agenda-") else "",
+        "clash_scope": clash_scope,
+        "clashes": clashes,
+        "clashing_talk_ids": clashing_talk_ids(clashes),
+    }
+    return render(request, "talks/partials/saved_response.html", context)
 
 
 def _parse_merge_ids(body: bytes) -> list[int] | None:

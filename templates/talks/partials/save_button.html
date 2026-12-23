@@ -2,21 +2,32 @@
 {% load i18n %}
 {% translate "Remove from saved" as remove_title %}
 {% translate "Save talk" as save_title %}
+{% translate "I'm going" as going_label %}
 {% comment %}
-  Two variants of the same control. Signed in, HTMX posts to the server and swaps this markup
+  The bookmark, and next to it "I'm going" for a signed-in visitor while the talk can still be
+  attended. One wrapper holds both, because marking a talk as going saves it and removing the
+  bookmark takes the mark back, so a tap on either redraws the two.
+
+  clash_scope says what the clash banner of this page covers (see talks/attendance.py). It is empty
+  on a page whose banner covers everything.
+
+  The "I'm going" button uses hx-sync against a double tap, not hx-disable: a disabled button loses
+  the keyboard focus, and htmx can only give the focus back to the new button if the old one had it.
+
+  Two variants of the bookmark. Signed in, HTMX posts to the server and swaps this markup
   back. Signed out there is no row to write, so the button carries data-save-toggle and
   saved-talks.js keeps the state in localStorage. The translated labels ride along in data
   attributes so the script never has to hardcode English.
 {% endcomment %}
 <div id="save-btn-{{ talk.pk }}"
-     class="inline-flex"
+     class="inline-flex flex-wrap sm:flex-nowrap sm:shrink-0 gap-2"
      data-save-talk="{{ talk.pk }}"
      data-saved="{% if is_saved %}1{% else %}0{% endif %}">
   {# type="button" outside the branch: signed in it was absent, so the control defaulted to #}
   {# submit. It sits outside every form today, but a branch-local type is invisible to djlint's #}
   {# H043 check, so nothing would report it if one ever moved inside one. #}
   <button type="button"
-          {% if user.is_authenticated %} hx-post="{% url 'toggle_save_talk' talk.pk %}" hx-target="#save-btn-{{ talk.pk }}" hx-swap="outerHTML" hx-disable="this" {% else %} data-save-toggle="{{ talk.pk }}" {% endif %}
+          {% if user.is_authenticated %} hx-post="{% url 'toggle_save_talk' talk.pk %}?clash_scope={{ clash_scope }}" hx-target="#save-btn-{{ talk.pk }}" hx-swap="outerHTML" hx-disable="this" {% else %} data-save-toggle="{{ talk.pk }}" {% endif %}
           class="btn-secondary inline-flex items-center min-h-11 px-3 py-2 rounded gap-1 {% if is_saved %}text-yellow-500{% endif %}"
           title="{% if is_saved %}{{ remove_title }}{% else %}{{ save_title }}{% endif %}"
           data-title-saved="{{ remove_title }}"
@@ -30,4 +41,21 @@
           data-label-saved="{{ saved_label }}"
           data-label-unsaved="{{ unsaved_label }}">{% if is_saved %}{{ saved_label }}{% else %}{{ unsaved_label }}{% endif %}</span>
   </button>
+  {% if user.is_authenticated and talk.can_be_attended %}
+    <button type="button"
+            id="going-btn-{{ talk.pk }}"
+            hx-post="{% url 'toggle_going' talk.pk %}?clash_scope={{ clash_scope }}"
+            hx-target="#save-btn-{{ talk.pk }}"
+            hx-swap="outerHTML"
+            hx-sync="this:drop"
+            class="{% if is_going %}btn-secondary{% else %}btn-neutral{% endif %} inline-flex items-center min-h-11 px-3 py-2 rounded gap-1 whitespace-nowrap"
+            aria-pressed="{% if is_going %}true{% else %}false{% endif %}">
+      {% if is_going %}
+        {% svg 'check-circle-solid' "h-4 w-4" %}
+      {% else %}
+        {% svg 'check-circle' "h-4 w-4" %}
+      {% endif %}
+      {{ going_label }}
+    </button>
+  {% endif %}
 </div>

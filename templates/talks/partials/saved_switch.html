@@ -1,0 +1,25 @@
+{% load i18n %}
+{% load svg_tags %}
+{% comment %}
+  On the saved list: every bookmarked talk, or only the ones the visitor is going to. Shown only to
+  signed-in visitors, because the mark lives on the account.
+
+  "fp" is the fingerprint the list's poll sends along. It must not end up in a link.
+{% endcomment %}
+{% if user.is_authenticated and filter_saved %}
+  {% translate "Saved talks" as saved_switch_label %}
+  <nav class="segmented mb-4" aria-label="{{ saved_switch_label }}">
+    <a href="{% querystring saved='1' fp=None %}"
+       class="segmented-item"
+       {% if filter_saved == "1" %}aria-current="page"{% endif %}>
+      {% svg 'bookmark' "h-4 w-4" %}
+      {% translate "All saved" %}
+    </a>
+    <a href="{% querystring saved='going' fp=None %}"
+       class="segmented-item"
+       {% if filter_saved == "going" %}aria-current="page"{% endif %}>
+      {% svg 'check-circle' "h-4 w-4" %}
+      {% translate "I'm going" %}
+    </a>
+  </nav>
+{% endif %}

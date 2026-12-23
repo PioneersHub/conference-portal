@@ -1,0 +1,8 @@
+{# The answer to a tap on a bookmark or "I'm going" button: both buttons again, since each tap can #}
+{# change the two of them, and the clash banner for the pages that have one. #}
+{% if compact %}
+  {% include "talks/partials/schedule_save_button.html" %}
+{% else %}
+  {% include "talks/partials/save_button.html" %}
+{% endif %}
+{% include "talks/partials/clash_banner.html" with oob=True %}

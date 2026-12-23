@@ -103,20 +103,12 @@
               <span>{% trans "Case sensitive" %}</span>
             </label>
           </fieldset>
-          <label class="inline-flex items-center gap-2 min-h-11 cursor-pointer select-none">
-            <input type="checkbox"
-                   name="saved"
-                   value="1"
-                   {% if filter_saved == "1" %}checked{% endif %}
-                   data-autosubmit />
-            {% svg 'bookmark-solid' "h-4 w-4 text-yellow-500" %}
-            <span>{% trans "Saved only" %}</span>
-          </label>
+          {% include "talks/partials/saved_filter_select.html" with autosubmit=True %}
           {% if user.is_authenticated %}
             <a href="{% url 'saved_talks_ical' %}{% if selected_event and selected_event != 'all' %}?event={{ selected_event }}{% endif %}"
                class="btn-secondary inline-flex items-center justify-center gap-1.5 min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded">
               {% svg 'calendar' "h-4 w-4" %}
-              {% trans "Export saved (.ics)" %}
+              {% trans "Export talks I'm going to (.ics)" %}
             </a>
             <a href="{% url 'user_profile' %}#saved-calendar-feed"
                class="btn-neutral inline-flex items-center justify-center min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded">
@@ -138,14 +130,9 @@
         {% endif %}
       </form>
     </details>
-    {% if conflicting_talk_ids %}
-      <output class="alert-warning mb-4 flex items-center gap-2 text-sm"
-              data-conflict-banner>
-        {% svg 'exclamation-triangle' "h-5 w-5 shrink-0" %}
-        <span>
-          {% blocktrans count counter=conflicting_talk_ids|length %}You have {{ counter }} saved talk that overlaps another saved talk on this day.{% plural %}You have {{ counter }} saved talks that overlap on this day.{% endblocktrans %}
-        </span>
-      </output>
+    {% include "talks/partials/saved_switch.html" %}
+    {% if user.is_authenticated %}
+      {% include "talks/partials/clash_banner.html" %}
     {% endif %}
     {% if schedule_items %}
       {% comment %}
@@ -224,12 +211,7 @@
                               {% trans "NOW" %}
                             </span>
                           {% endif %}
-                          {% if talk.pk|is_in:conflicting_talk_ids %}
-                            <span class="badge badge-yellow">
-                              {% svg 'exclamation-triangle' "h-3 w-3 mr-1" %}
-                              {% trans "Conflict" %}
-                            </span>
-                          {% endif %}
+                          {% include "talks/partials/clash_badge.html" %}
                         </div>
                         <a href="{% url 'talk_detail' talk.pk %}"
                            class="link-title text-base after:absolute after:inset-0 after:content-['']">{{ talk.title }}</a>
@@ -239,8 +221,9 @@
                           {% if talk.track %}<span class="badge badge-blue">{{ talk.track }}</span>{% endif %}
                         </div>
                       </div>
-                      {% with is_saved=talk.pk|is_in:saved_talk_ids %}
-                        <div class="relative shrink-0" id="sched-save-agenda-{{ talk.pk }}">
+                      {% with is_saved=talk.pk|is_in:saved_talk_ids is_going=talk.pk|is_in:going_talk_ids %}
+                        <div class="relative shrink-0 flex gap-3"
+                             id="sched-save-agenda-{{ talk.pk }}">
                           {% include "talks/partials/schedule_save_button.html" with variant="agenda-" %}
                         </div>
                       {% endwith %}
@@ -299,19 +282,13 @@
                       {% if item.duration_min %}
                         <span class="badge badge-gray text-[10px]">{% blocktrans with duration=item.duration_min %}{{ duration }}min{% endblocktrans %}</span>
                       {% endif %}
-                      {% if talk.pk|is_in:conflicting_talk_ids %}
-                        <span class="badge badge-yellow text-[10px]">
-                          {% svg 'exclamation-triangle' "h-3 w-3 mr-0.5" %}
-                          {% trans "Conflict" %}
-                        </span>
-                      {% endif %}
+                      {% include "talks/partials/clash_badge.html" with badge_class="text-[10px]" %}
                     </div>
                   </a>
                   {# ── Bookmark toggle button ──────── #}
-                  {% with is_saved=talk.pk|is_in:saved_talk_ids %}
-                    <div class="absolute top-1 right-1" id="sched-save-{{ talk.pk }}">
-                      {% include "talks/partials/schedule_save_button.html" %}
-                    </div>
+                  {% with is_saved=talk.pk|is_in:saved_talk_ids is_going=talk.pk|is_in:going_talk_ids %}
+                    <div class="absolute top-1 right-1 flex flex-col"
+                         id="sched-save-{{ talk.pk }}">{% include "talks/partials/schedule_save_button.html" %}</div>
                   {% endwith %}
                 </div>
               {% endwith %}
@@ -329,7 +306,13 @@
     {% else %}
       <div class="bg-surface p-6 rounded text-center text-subtle">
         {% if has_schedule %}
-          {% trans "No talks match your filters." %}
+          {% if filter_saved == "going" %}
+            {% blocktrans trimmed %}
+              No talks here that you are going to. Tap "I'm going" on a talk to plan your day.
+            {% endblocktrans %}
+          {% else %}
+            {% trans "No talks match your filters." %}
+          {% endif %}
         {% else %}
           {% if selected_date %}
             {% blocktrans with date=selected_date|date:"l, F j, Y" %}No talks scheduled for {{ date }}.{% endblocktrans %}

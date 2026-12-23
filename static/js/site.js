@@ -286,6 +286,21 @@
     });
   })();
 
+  // ── Clash badges ────────────────────────────────────────────────────────────────────────────
+  // A tap on "I'm going" can start or end a clash with another card on the page. The answer
+  // replaces the banner, which lists the talks that clash; the badges of all cards follow it.
+  // Not htmx:after:swap: that fires on the tapped button, which the swap has just removed from the
+  // page, so it never reaches the body. This one fires on what was swapped, the banner included.
+  document.body.addEventListener('htmx:after:settle', function () {
+    var banner = document.getElementById('clash-banner');
+    if (!banner) { return; }
+    var list = banner.querySelector('[data-clash-ids]');
+    var ids = list ? list.dataset.clashIds.trim().split(' ') : [];
+    document.querySelectorAll('[data-clash-badge]').forEach(function (badge) {
+      badge.hidden = ids.indexOf(badge.dataset.clashBadge) === -1;
+    });
+  });
+
   // ── Polls in hidden tabs and active inline forms ────────────────────────────────────────────
   // A list left open in a background tab refreshed itself every few minutes for nobody. An element
   // marked data-poll-when-visible skips its poll while the tab is hidden, and polls once (its

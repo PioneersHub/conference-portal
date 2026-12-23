@@ -1,6 +1,6 @@
 """Views for the Pretalx-style CSS Grid schedule."""
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from django.db.models.functions import TruncDate
 from django.shortcuts import render
@@ -9,10 +9,18 @@ from django.views.decorators.http import require_safe
 
 from events.session import events_visible_to, selected_event_id
 
+from .attendance import (
+    CLASH_SCOPE_DAY,
+    SAVED_GOING,
+    clashes_on,
+    clashing_talk_ids,
+    saved_context,
+    saved_filter,
+)
 from .grid_utils import build_grid_slices, build_time_labels, grid_line_name
-from .models import Room, SavedTalk, Talk
+from .models import Room, Talk
 from .search import SearchOptions
-from .utils import find_conflicting_talk_ids, parse_iso_date
+from .utils import parse_iso_date
 
 
 if TYPE_CHECKING:
@@ -21,8 +29,6 @@ if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.contrib.auth.models import AnonymousUser
     from django.http import HttpRequest, HttpResponse
-
-    from users.models import CustomUser
 
 
 def _get_schedule_dates(
@@ -134,7 +140,7 @@ def _talk_matches_filters(
     search: SearchOptions,
 ) -> bool:
     """Return True if a talk matches all active filters."""
-    if filters.get("saved") == "1" and talk.pk not in saved_talk_ids:
+    if filters.get("saved") and talk.pk not in saved_talk_ids:
         return False
     filter_track = filters.get("track", "")
     if filter_track and talk.track != filter_track:
@@ -237,11 +243,10 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
             event_id=event_id,
         )
 
-    # Saved talk IDs for bookmark icons and schedule conflict detection
-    saved_talk_ids: set[int] = set()
-    if request.user.is_authenticated:
-        saved_talk_ids = SavedTalk.talk_ids_for(cast("CustomUser", request.user))
-    conflicting_talk_ids = find_conflicting_talk_ids(t for t in talks if t.pk in saved_talk_ids)
+    # Which talks show a bookmark or "I'm going", and which of the latter clash
+    saved = saved_context(request)
+    saved["clashes"] = clashes_on(selected_date, saved["clashes"])
+    saved["clashing_talk_ids"] = clashing_talk_ids(saved["clashes"])
 
     # Asked before filtering, and of the items rather than the talks: a talk without a room has no
     # place on the schedule, so a day with only such talks is empty whatever the filters say.
@@ -249,7 +254,7 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
 
     # Filters -----------------------------------------------------------------
     search = SearchOptions.from_request(request)
-    filter_saved = request.GET.get("saved", "")
+    filter_saved = saved_filter(request)
     # Track & type options for filter dropdowns
     all_tracks = sorted({t.track for t in talks if t.track})
     existing_types = sorted({t.presentation_type for t in talks if t.presentation_type})
@@ -272,7 +277,7 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
     schedule_items = _apply_schedule_filters(
         schedule_items,
         schedule_filters,
-        saved_talk_ids,
+        saved["going_talk_ids" if filter_saved == SAVED_GOING else "saved_talk_ids"],
         search,
     )
 
@@ -282,6 +287,8 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
     now_slot_time = _find_now_slot_time(selected_date, schedule_items)
 
     context = {
+        **saved,
+        "clash_scope": CLASH_SCOPE_DAY,
         "available_dates": available_dates,
         "selected_date": selected_date,
         "has_multiple_years": has_multiple_years,
@@ -292,8 +299,6 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
         "grid_template_rows": grid_template_rows,
         "time_labels": time_labels,
         "talks": talks,
-        "saved_talk_ids": saved_talk_ids,
-        "conflicting_talk_ids": conflicting_talk_ids,
         "search_query": search.query,
         "search_whole_word": search.whole_word,
         "search_case_sensitive": search.case_sensitive,

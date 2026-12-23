@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: conference-portal\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 19:30+0100\n"
+"POT-Creation-Date: 2026-12-23 02:30+0100\n"
 "PO-Revision-Date: 2026-06-17 21:03+0200\n"
 "Last-Translator: Julio Batista Silva <python@juliobs.com>\n"
 "Language-Team: Julio Batista Silva <python@juliobs.com>\n"
@@ -1438,16 +1438,16 @@ msgstr ""
 msgid "Your wishes are saved."
 msgstr "Ihre Wünsche sind gespeichert."
 
-#: staffing/views_ical.py
+#: staffing/views_ical.py talks/views_ical.py
 msgid "Calendar feed link created."
 msgstr "Kalender-Feed-Link erstellt."
 
-#: staffing/views_ical.py
+#: staffing/views_ical.py talks/views_ical.py
 msgid "Calendar feed link reset. Any earlier link will no longer work."
 msgstr ""
 "Kalender-Feed-Link zurückgesetzt. Frühere Links funktionieren nicht mehr."
 
-#: staffing/views_ical.py
+#: staffing/views_ical.py talks/views_ical.py
 msgid "Calendar feed link revoked."
 msgstr "Kalender-Feed-Link widerrufen."
 
@@ -1532,7 +1532,9 @@ msgstr "Wähle %(min)d bis %(max)d Profile einer Person aus."
 
 #: talks/admin.py
 msgid "These are profiles of different people. Link one person at a time."
-msgstr "Das sind Profile verschiedener Personen. Verknüpfe immer nur eine Person auf einmal."
+msgstr ""
+"Das sind Profile verschiedener Personen. Verknüpfe immer nur eine Person auf"
+" einmal."
 
 #: talks/admin.py
 #, python-format
@@ -2400,6 +2402,10 @@ msgid "When this talk was saved"
 msgstr "Wann dieser Vortrag gespeichert wurde"
 
 #: talks/models_rating.py
+msgid "Whether the user plans to be there while the talk runs"
+msgstr "Ob die Person beim Vortrag dabei sein will"
+
+#: talks/models_rating.py
 msgid "Saved Talk"
 msgstr "Gespeicherter Vortrag"
 
@@ -2491,21 +2497,6 @@ msgstr "Findet jetzt statt"
 #: talks/views.py
 msgid "Completed"
 msgstr "Abgeschlossen"
-
-#: talks/views_ical.py
-msgid "Saved talks calendar feed link created."
-msgstr "Kalender-Feed-Link für gespeicherte Vorträge erstellt."
-
-#: talks/views_ical.py
-msgid ""
-"Saved talks calendar feed link reset. Any earlier link will no longer work."
-msgstr ""
-"Kalender-Feed-Link für gespeicherte Vorträge zurückgesetzt. Frühere Links "
-"funktionieren nicht mehr."
-
-#: talks/views_ical.py
-msgid "Saved talks calendar feed link revoked."
-msgstr "Kalender-Feed-Link für gespeicherte Vorträge widerrufen."
 
 #: talks/views_open_spaces.py
 #, python-format
@@ -2672,6 +2663,23 @@ msgstr "Vortrag gespeichert!"
 #: talks/views_saved.py
 msgid "Talk removed from saved."
 msgstr "Vortrag aus Gespeicherten entfernt."
+
+#: talks/views_saved.py
+msgid "You are no longer going to this talk. It stays in your saved talks."
+msgstr ""
+"Sie gehen nicht mehr zu diesem Vortrag. Er bleibt in Ihren gespeicherten "
+"Vorträgen."
+
+#: talks/views_saved.py
+msgid "You are going to this talk."
+msgstr "Sie gehen zu diesem Vortrag."
+
+#: talks/views_saved.py
+msgid ""
+"This talk is over or has no time slot yet, so you cannot plan to attend it."
+msgstr ""
+"Dieser Vortrag ist vorbei oder hat noch keinen Termin, daher können Sie ihn "
+"nicht einplanen."
 
 #: templates/404.html
 #, python-format
@@ -4446,6 +4454,25 @@ msgstr ""
 msgid "Open Spaces are not enabled for your current events."
 msgstr "Open Spaces sind für Ihre aktuellen Veranstaltungen nicht aktiviert."
 
+#: templates/talks/partials/clash_badge.html
+msgid "Conflict"
+msgstr "Überschneidung"
+
+#: templates/talks/partials/clash_banner.html
+msgid "You are going to talks that overlap:"
+msgstr "Sie gehen zu Vorträgen, die sich überschneiden:"
+
+#: templates/talks/partials/clash_banner.html
+msgid "and"
+msgstr "und"
+
+#: templates/talks/partials/clash_banner.html
+#, python-format
+msgid "and %(counter)s more overlap"
+msgid_plural "and %(counter)s more overlaps"
+msgstr[0] "und %(counter)s weitere Überschneidung"
+msgstr[1] "und %(counter)s weitere Überschneidungen"
+
 #: templates/talks/partials/dashboard_stats.html
 msgid "Total Talks"
 msgstr "Vorträge gesamt"
@@ -4593,6 +4620,34 @@ msgstr "Aus Gespeicherten entfernen"
 #: templates/talks/partials/save_button.html
 msgid "Save talk"
 msgstr "Vortrag speichern"
+
+#: templates/talks/partials/save_button.html
+#: templates/talks/partials/saved_filter_select.html
+#: templates/talks/partials/saved_switch.html
+#: templates/talks/partials/schedule_save_button.html
+msgid "I'm going"
+msgstr "Ich gehe hin"
+
+#: templates/talks/partials/saved_filter_select.html
+msgid "Filter by saved talks"
+msgstr "Nach gespeicherten Vorträgen filtern"
+
+#: templates/talks/partials/saved_filter_select.html
+#: templates/talks/speaker_list.html
+msgid "All Talks"
+msgstr "Alle Vorträge"
+
+#: templates/talks/partials/saved_filter_select.html
+msgid "Saved only"
+msgstr "Nur gespeicherte"
+
+#: templates/talks/partials/saved_switch.html
+msgid "Saved talks"
+msgstr "Gespeicherte Vorträge"
+
+#: templates/talks/partials/saved_switch.html
+msgid "All saved"
+msgstr "Alle gespeicherten"
 
 #: templates/talks/partials/schedule_save_button.html
 msgid "Remove bookmark"
@@ -4878,12 +4933,8 @@ msgid "Case sensitive"
 msgstr "Groß-/Kleinschreibung beachten"
 
 #: templates/talks/schedule.html templates/talks/talk_list.html
-msgid "Saved only"
-msgstr "Nur gespeicherte"
-
-#: templates/talks/schedule.html templates/talks/talk_list.html
-msgid "Export saved (.ics)"
-msgstr "Gespeicherte exportieren (.ics)"
+msgid "Export talks I'm going to (.ics)"
+msgstr "Meine geplanten Vorträge exportieren (.ics)"
 
 #: templates/talks/schedule.html templates/talks/talk_list.html
 msgid "Calendar feed"
@@ -4896,19 +4947,6 @@ msgstr "Filter"
 #: templates/talks/schedule.html templates/talks/talk_list.html
 msgid "Clear all"
 msgstr "Alle zurücksetzen"
-
-#: templates/talks/schedule.html
-#, python-format
-msgid ""
-"You have %(counter)s saved talk that overlaps another saved talk on this "
-"day."
-msgid_plural "You have %(counter)s saved talks that overlap on this day."
-msgstr[0] ""
-"Sie haben %(counter)s gespeicherten Vortrag, der sich an diesem Tag mit "
-"einem anderen gespeicherten Vortrag überschneidet."
-msgstr[1] ""
-"Sie haben %(counter)s gespeicherte Vorträge, die sich an diesem Tag "
-"überschneiden."
 
 #: templates/talks/schedule.html
 msgid "Jump to Now"
@@ -4924,14 +4962,18 @@ msgid "NOW"
 msgstr "JETZT"
 
 #: templates/talks/schedule.html templates/talks/talk_list.html
-msgid "Conflict"
-msgstr "Überschneidung"
-
-#: templates/talks/schedule.html templates/talks/talk_list.html
 msgid "No saved talks yet. Bookmark talks to build your personal list."
 msgstr ""
 "Noch keine gespeicherten Vorträge. Merken Sie Vorträge vor, um Ihre "
 "persönliche Liste zu erstellen."
+
+#: templates/talks/schedule.html templates/talks/talk_list.html
+msgid ""
+"No talks here that you are going to. Tap \"I'm going\" on a talk to plan "
+"your day."
+msgstr ""
+"Hier gibt es keine Vorträge, zu denen Sie gehen. Tippen Sie bei einem "
+"Vortrag auf „Ich gehe hin“, um Ihren Tag zu planen."
 
 #: templates/talks/schedule.html
 msgid "No talks match your filters."
@@ -4949,10 +4991,6 @@ msgstr "Keine Vorträge geplant."
 #: templates/talks/speaker_detail.html
 msgid "Back to Speakers"
 msgstr "Zurück zu Vortragenden"
-
-#: templates/talks/speaker_list.html
-msgid "All Talks"
-msgstr "Alle Vorträge"
 
 #: templates/talks/speaker_list.html
 msgid "Search speakers"
@@ -5134,6 +5172,10 @@ msgid "Sign in for Q&A"
 msgstr "Für Fragen & Antworten anmelden"
 
 #: templates/talks/talk_detail.html
+msgid "Sign in to plan your day"
+msgstr "Anmelden, um Ihren Tag zu planen"
+
+#: templates/talks/talk_detail.html
 msgid "Add to Calendar (.ics)"
 msgstr "Zum Kalender hinzufügen (.ics)"
 
@@ -5188,15 +5230,6 @@ msgstr "Suchbereich"
 #: templates/talks/talk_list.html
 msgid "Description"
 msgstr "Beschreibung"
-
-#: templates/talks/talk_list.html
-#, python-format
-msgid "You have %(counter)s saved talk with a schedule conflict."
-msgid_plural "You have %(counter)s saved talks with schedule conflicts."
-msgstr[0] ""
-"Sie haben %(counter)s gespeicherten Vortrag mit einer Terminüberschneidung."
-msgstr[1] ""
-"Sie haben %(counter)s gespeicherte Vorträge mit Terminüberschneidungen."
 
 #: templates/talks/talk_list.html
 msgid "UNSCHEDULED"
@@ -5363,16 +5396,18 @@ msgid "Open staffing"
 msgstr "Einsatzplanung öffnen"
 
 #: templates/users/profile.html
-msgid "Saved Talks Calendar Feed"
-msgstr "Kalender-Feed für gespeicherte Vorträge"
+msgid "Calendar Feed"
+msgstr "Kalender-Feed"
 
 #: templates/users/profile.html
 msgid ""
-"Subscribe in your calendar app to keep your saved talks updated "
-"automatically. Treat this link as private."
+"Subscribe in your calendar app to see the talks you marked with \"I'm "
+"going\", always up to date. Talks you only saved are not in it. Treat this "
+"link as private."
 msgstr ""
-"Abonnieren Sie diesen Link in Ihrer Kalender-App, damit Ihre gespeicherten "
-"Vorträge automatisch aktuell bleiben. Behandeln Sie diesen Link vertraulich."
+"Abonnieren Sie diesen Link in Ihrer Kalender-App, um die mit „Ich gehe hin“ "
+"markierten Vorträge immer aktuell zu sehen. Nur gespeicherte Vorträge sind "
+"nicht enthalten. Behandeln Sie diesen Link vertraulich."
 
 #: templates/users/profile.html
 msgid "Subscribe (webcal)"
@@ -5882,6 +5917,44 @@ msgstr "Bitte führen Sie die Spam-Prüfung durch und versuchen Sie es erneut."
 msgid "The anti-spam check did not pass. Please try again."
 msgstr ""
 "Die Spam-Prüfung war nicht erfolgreich. Bitte versuchen Sie es erneut."
+
+#~ msgid "Saved talks calendar feed link created."
+#~ msgstr "Kalender-Feed-Link für gespeicherte Vorträge erstellt."
+
+#~ msgid ""
+#~ "Saved talks calendar feed link reset. Any earlier link will no longer work."
+#~ msgstr ""
+#~ "Kalender-Feed-Link für gespeicherte Vorträge zurückgesetzt. Frühere Links "
+#~ "funktionieren nicht mehr."
+
+#~ msgid "Saved talks calendar feed link revoked."
+#~ msgstr "Kalender-Feed-Link für gespeicherte Vorträge widerrufen."
+
+#~ msgid "Export saved (.ics)"
+#~ msgstr "Gespeicherte exportieren (.ics)"
+
+#, python-format
+#~ msgid ""
+#~ "You have %(counter)s saved talk that overlaps another saved talk on this "
+#~ "day."
+#~ msgid_plural "You have %(counter)s saved talks that overlap on this day."
+#~ msgstr[0] ""
+#~ "Sie haben %(counter)s gespeicherten Vortrag, der sich an diesem Tag mit "
+#~ "einem anderen gespeicherten Vortrag überschneidet."
+#~ msgstr[1] ""
+#~ "Sie haben %(counter)s gespeicherte Vorträge, die sich an diesem Tag "
+#~ "überschneiden."
+
+#, python-format
+#~ msgid "You have %(counter)s saved talk with a schedule conflict."
+#~ msgid_plural "You have %(counter)s saved talks with schedule conflicts."
+#~ msgstr[0] ""
+#~ "Sie haben %(counter)s gespeicherten Vortrag mit einer Terminüberschneidung."
+#~ msgstr[1] ""
+#~ "Sie haben %(counter)s gespeicherte Vorträge mit Terminüberschneidungen."
+
+#~ msgid "Saved Talks Calendar Feed"
+#~ msgstr "Kalender-Feed für gespeicherte Vorträge"
 
 #~ msgid "System error while creating account. Please try again later."
 #~ msgstr ""

@@ -101,8 +101,8 @@ class RatingAdmin(admin.ModelAdmin[Rating]):
 class SavedTalkAdmin(admin.ModelAdmin[SavedTalk]):
     """Admin configuration for the SavedTalk model."""
 
-    list_display = ("user", "talk", "created_at")
-    list_filter = ("created_at",)
+    list_display = ("user", "talk", "going", "created_at")
+    list_filter = ("going", "created_at")
     search_fields = ("user__email", "talk__title")
     raw_id_fields = ("user", "talk")
     readonly_fields = ("created_at",)

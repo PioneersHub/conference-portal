@@ -1,9 +1,11 @@
 """
-ICalendar (.ics) export views for single talks and a user's saved agenda.
+ICalendar (.ics) export views for single talks and the talks a user is going to.
 
 Single-talk downloads mirror ``TalkDetailView`` access rules (public talks are downloadable without
 an account; hidden events send anonymous visitors to log in and return 404 to non-members). The
-saved-agenda export always requires a login because saved talks live on the user account.
+export of a user's own talks always requires a login because the "I'm going" marks live on the
+account. Talks that are only bookmarked stay out of it: many are saved to watch the recording later,
+and would fill the calendar with overlapping entries.
 """
 
 import hmac
@@ -85,20 +87,20 @@ def talk_ical_view(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 def _saved_talks_calendar(request: HttpRequest, user: CustomUser) -> Calendar:
-    """Build an iCalendar object containing *user*'s accessible, scheduled saved talks."""
+    """Build an iCalendar object with the accessible, scheduled talks *user* is going to."""
     talks = (
         Talk.objects.select_related("room", "event")
         .prefetch_related("speakers")
         .accessible_to(user)
         .scheduled()
-        .filter(saved_by__user=user)
+        .filter(saved_by__user=user, saved_by__going=True)
         .order_by("start_time")
     )
     event_id = parse_id(request.GET.get("event"))
     if event_id is not None:
         talks = talks.filter(event_id=event_id)
 
-    cal = new_calendar("Saved Talks")
+    cal = new_calendar("My Talks")
     for talk in talks:
         _add_talk_event(cal, talk, request)
     return cal
@@ -107,10 +109,10 @@ def _saved_talks_calendar(request: HttpRequest, user: CustomUser) -> Calendar:
 @login_required
 @require_safe
 def saved_talks_ical_view(request: HttpRequest) -> HttpResponse:
-    """Download the logged-in user's saved scheduled talks as an ``.ics`` file."""
+    """Download the scheduled talks the logged-in user is going to as an ``.ics`` file."""
     user = cast("CustomUser", request.user)
     cal = _saved_talks_calendar(request, user)
-    return ical_response(cal, filename="saved-talks.ics", private_no_cache=True)
+    return ical_response(cal, filename="my-talks.ics", private_no_cache=True)
 
 
 _FEED_SIGNER_SALT = "saved-talks-calendar-feed"
@@ -163,12 +165,12 @@ def _resolve_saved_feed_user(signed_token: str) -> CustomUser | None:
 
 @require_safe
 def saved_talks_feed_view(request: HttpRequest, signed_token: str) -> HttpResponse:
-    """Serve the signed subscribable ``.ics`` feed of an attendee's saved talks."""
+    """Serve the signed subscribable ``.ics`` feed of the talks an attendee is going to."""
     user = _resolve_saved_feed_user(signed_token)
     if user is None:
         raise Http404
     cal = _saved_talks_calendar(request, user)
-    return ical_response(cal, filename="saved-talks.ics", inline=True, private_no_cache=True)
+    return ical_response(cal, filename="my-talks.ics", inline=True, private_no_cache=True)
 
 
 @login_required
@@ -180,14 +182,14 @@ def saved_talks_feed_rotate_view(request: HttpRequest) -> HttpResponse:
     if created:
         messages.success(
             request,
-            _("Saved talks calendar feed link created."),
+            _("Calendar feed link created."),
             extra_tags="profile",
         )
     else:
         record.rotate()
         messages.success(
             request,
-            _("Saved talks calendar feed link reset. Any earlier link will no longer work."),
+            _("Calendar feed link reset. Any earlier link will no longer work."),
             extra_tags="profile",
         )
     return redirect("user_profile")
@@ -202,7 +204,7 @@ def saved_talks_feed_revoke_view(request: HttpRequest) -> HttpResponse:
     if deleted:
         messages.success(
             request,
-            _("Saved talks calendar feed link revoked."),
+            _("Calendar feed link revoked."),
             extra_tags="profile",
         )
     return redirect("user_profile")
