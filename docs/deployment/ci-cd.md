@@ -201,23 +201,56 @@ ______________________________________________________________________
 
 Each build writes a signed
 [build provenance attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds)
-to GitHub and GHCR. Server-side verification is off by default.
+to GitHub and GHCR. `deploy-event` can check it before it deploys an image. This check is optional
+and off by default: deploys work without it.
 
-To enable provenance checks on `<server>`:
+To turn it on, use an account with `sudo` on `<server>`, except where a step says otherwise:
 
-1. Install the GitHub CLI with `sudo apt install gh`.
-2. Export `GH_TOKEN` for `<deploy-user>`. The GitHub CLI needs a token even for public images. A
-    fine-grained token with read-only access to public repositories is enough.
-3. Set `VERIFY_ATTESTATION="true"` in `/usr/local/bin/deploy-event`.
+1. Install the GitHub CLI from
+    [GitHub's own package repository](https://github.com/cli/cli/blob/trunk/docs/install_linux.md#debian).
+    Do not use the package that Ubuntu 24.04 ships: it is too old and has no `gh attestation`
+    command.
 
-To test verification manually on `<server>`:
+2. On GitHub, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
+    with read-only access to public repositories and no other permissions. The GitHub CLI needs a
+    token even for public images.
 
-```bash
-gh attestation verify oci://ghcr.io/pioneershub/event-talks:<sha> \
-  --repo PioneersHub/conference-portal \
-  --signer-workflow PioneersHub/conference-portal/.github/workflows/deploy.yml \
-  --bundle-from-oci
-```
+3. On `<server>`, as `<deploy-user>`, save the token in a file that only this account can read. Run
+    this command on its own, then paste the token and press Enter:
+
+    ```bash
+    (umask 077 && mkdir -p ~/.config && read -rsp "Token: " t && echo "$t" > ~/.config/deploy-event-gh-token)
+    ```
+
+    Then load it at the top of `~/.bashrc`:
+
+    ```bash
+    sed -i '1i export GH_TOKEN="$(cat ~/.config/deploy-event-gh-token)"' ~/.bashrc
+    ```
+
+    It has to be at the top. Ubuntu's `.bashrc` stops early for a connection without a terminal,
+    which is what a deploy is, so a line at the end is never reached.
+
+4. Back in the account with `sudo`, check an image that CI has already published. `<image-tag>` is
+    the first 12 characters of its commit SHA. The command runs without a terminal, so it also
+    tests that the token is loaded for a deploy:
+
+    ```bash
+    sudo -u <deploy-user> -H bash -c '. ~/.bashrc; gh attestation verify \
+      oci://ghcr.io/pioneershub/event-talks:<image-tag> \
+      --repo PioneersHub/conference-portal \
+      --signer-workflow PioneersHub/conference-portal/.github/workflows/deploy.yml \
+      --bundle-from-oci && echo "Verified"'
+    ```
+
+5. If it prints `Verified`, turn the check on, also with `sudo`:
+
+    ```bash
+    sudo sed -i 's/VERIFY_ATTESTATION:-false/VERIFY_ATTESTATION:-true/' /usr/local/bin/deploy-event
+    ```
+
+    Repeat this step whenever you reinstall `deploy-event`. From then on, a deploy stops before it
+    changes anything if the check fails.
 
 Enable immutable tags on the GHCR packages so published SHA tags cannot be overwritten.
 
