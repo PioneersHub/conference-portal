@@ -110,10 +110,14 @@ dcl config | grep 'image: talks'
 !!! tip "Rebuilding after a template or static change"
 
     Templates and the static manifest are baked into the image, so editing a template on the host
-    changes nothing until you rebuild and recreate the container:
+    changes nothing until you rebuild and recreate the container. In a new shell, export `IMAGE_NAME`
+    and `IMAGE_TAG` again first, as above:
 
     ```bash
+    rm -rf staticfiles
     docker buildx bake --allow=fs.read=..
+    rm -rf ../.local/staticfiles
+    mv staticfiles ../.local/staticfiles
     dcl up -d --force-recreate django
     ```
 
