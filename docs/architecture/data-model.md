@@ -28,6 +28,7 @@ erDiagram
     Room ||--o{ Streaming : "streams"
 
     Talk }o--o{ Speaker : "presented by"
+    Person |o--o{ Speaker : "has profiles"
     Talk ||--o{ Rating : "rated by"
     Talk ||--o{ SavedTalk : "bookmarked as"
     Talk ||--o{ Question : "asked about"
@@ -164,9 +165,17 @@ Key fields: `name`, `biography`, `avatar` (URL on Pretalx), `photo` (our own cop
 `photo_source` equals `avatar`; see `Speaker.photo_url`), optional `gender` (text choices) with
 `gender_self_description`, `pronouns`, `pretalx_id` (unique, the match key for imports), and
 optional `user` (`on_delete=SET_NULL`, linking a speaker to a portal account so they can post
-official Q&A answers on their own talks).
+official Q&A answers on their own talks), and optional `person` (`on_delete=SET_NULL`, see below).
 
 Relationships: many-to-many with `Talk` (reverse `talks`).
+
+### Person
+
+Joins the `Speaker` rows of one human being who used several Pretalx accounts, usually one per
+event. It has no data of its own except `created_at`: each profile keeps its own name, biography,
+and photo, and the import goes on updating it by `pretalx_id`. Links are made by hand (see
+[Speakers with several profiles](../features/talks.md#speakers-with-several-profiles)) through
+`talks/people.py`, which also deletes a person with fewer than two profiles.
 
 ### Talk
 

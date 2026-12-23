@@ -44,12 +44,12 @@
     </form>
     <div id="speaker-grid">
       {% partialdef speaker-grid inline %}
-        {% if speakers %}
+        {% if cards %}
           <p class="text-sm text-subtle mb-3">
-            {% blocktrans count counter=speakers|length %}{{ counter }} speaker{% plural %}{{ counter }} speakers{% endblocktrans %}
+            {% blocktrans count counter=cards|length %}{{ counter }} speaker{% plural %}{{ counter }} speakers{% endblocktrans %}
           </p>
           <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {% for speaker in speakers %}
+            {% for speaker, talk_count in cards %}
               <a href="{% url 'speaker_detail' speaker.pk %}"
                  class="card-compact flex items-start gap-3 hover:shadow-md transition-shadow">
                 {% if speaker.photo_url %}
@@ -71,7 +71,7 @@
                     <div class="text-xs text-subtle mt-0.5">{{ speaker.pronouns }}</div>
                   {% endif %}
                   <div class="text-xs text-brand-blue mt-1">
-                    {% blocktrans count counter=speaker.accessible_talk_count %}{{ counter }} talk{% plural %}{{ counter }} talks{% endblocktrans %}
+                    {% blocktrans count counter=talk_count %}{{ counter }} talk{% plural %}{{ counter }} talks{% endblocktrans %}
                   </div>
                 </div>
               </a>

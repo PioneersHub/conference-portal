@@ -4,22 +4,30 @@ Admin configuration for core talk models (Room, Streaming, Speaker, Talk).
 Q&A admins live in ``talks.admin_qa``, and rating/saved admins in ``talks.admin_rating``.
 """
 
+from collections import Counter
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Avg, Count, Exists, OuterRef
+from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import format_html
-from django.utils.translation import gettext_lazy as _
+from django.utils.html import format_html, format_html_join
+from django.utils.translation import (
+    gettext_lazy as _,
+    ngettext,
+)
 
 from staffing.admin import TalkRoleSlotsInline
 
 from .models import Rating, Room, Speaker, Streaming, Talk, prefetch_streamings
+from .people import comparable_name, link_profiles, same_name_not_linked, unlink_profiles
 from .utils import pretalx_code_q
 
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from django.contrib.admin.views.main import ChangeList
     from django.db.models import QuerySet
     from django.http import HttpRequest, HttpResponse
@@ -223,6 +231,41 @@ class StreamingAdmin(admin.ModelAdmin[Streaming]):
         return "-"
 
 
+# How many profiles one action may link. Nobody has more accounts than this, so a larger choice is a
+# mistake, for example a whole page of the list.
+MIN_PROFILES_TO_LINK, MAX_PROFILES_TO_LINK = 2, 5
+
+
+class LinkedProfilesFilter(admin.SimpleListFilter):
+    """Find profiles that are linked, and those that may have to be."""
+
+    title = _("Linked profiles")
+    parameter_name = "linked"
+
+    def lookups(
+        self,
+        request: HttpRequest,  # noqa: ARG002
+        model_admin: Any,  # noqa: ARG002
+    ) -> list[tuple[str, StrOrPromise]]:
+        """Return the two-choice filter options."""
+        return [
+            ("yes", _("Linked")),
+            ("same-name", _("Same name, not linked")),
+        ]
+
+    def queryset(
+        self,
+        request: HttpRequest,  # noqa: ARG002
+        queryset: QuerySet[Speaker],
+    ) -> QuerySet[Speaker]:
+        """Keep only the linked profiles, or those that share a name but are not linked."""
+        if self.value() == "yes":
+            return queryset.filter(person__isnull=False)
+        if self.value() == "same-name":
+            return queryset.filter(pk__in=same_name_not_linked())
+        return queryset
+
+
 @admin.register(Speaker)
 class SpeakerAdmin(admin.ModelAdmin[Speaker]):
     """
@@ -241,10 +284,13 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
         "gender",
         "pronouns",
         "talk_count",
+        "linked_profiles",
     )
-    list_filter = ("gender",)
+    list_filter = (LinkedProfilesFilter, "gender")
     search_fields = ("name", "biography", "pronouns")
     autocomplete_fields = ("user",)
+    readonly_fields = ("linked_profiles",)
+    actions = ("link_as_same_person", "unlink")
 
     fieldsets: ClassVar[list[Any]] = [
         (
@@ -262,15 +308,21 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
         (
             _("Integration"),
             {
-                "fields": ("pretalx_id", "user"),
+                "fields": ("pretalx_id", "user", "linked_profiles"),
                 "classes": ("collapse",),
             },
         ),
     ]
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Speaker]:
-        """Annotate queryset with talk count to avoid N+1 queries."""
-        return super().get_queryset(request).annotate(_talk_count=Count("talks", distinct=True))
+        """Load the talk count and the linked profiles with the rows, to avoid N+1 queries."""
+        return (
+            super()
+            .get_queryset(request)
+            .annotate(_talk_count=Count("talks", distinct=True))
+            .select_related("person")
+            .prefetch_related("person__profiles")
+        )
 
     @admin.display(description=_("Avatar"))
     def display_avatar(self, obj: Speaker) -> str:
@@ -287,6 +339,67 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
     def talk_count(self, obj: Speaker) -> int:
         """Display the number of talks by this speaker."""
         return _annotated_count(obj, "_talk_count")
+
+    @admin.display(description=_("Linked profiles"))
+    def linked_profiles(self, obj: Speaker) -> str:
+        """Link to the other profiles of the same person."""
+        others: Iterable[Speaker] = () if obj.person is None else obj.person.profiles.all()
+        links = format_html_join(
+            ", ",
+            '<a href="{}">{} ({})</a>',
+            (
+                (reverse("admin:talks_speaker_change", args=[one.pk]), one.name, one.pretalx_id)
+                for one in others
+                if one.pk != obj.pk
+            ),
+        )
+        return links or "-"
+
+    @admin.action(description=_("Link as the same person"), permissions=["change"])
+    def link_as_same_person(self, request: HttpRequest, queryset: QuerySet[Speaker]) -> None:
+        """Link the selected profiles, unless the choice looks like a mistake."""
+        chosen = dict(queryset.values_list("pk", "name"))
+        wrong_number = _("Select %(min)d to %(max)d profiles of one person.") % {
+            "min": MIN_PROFILES_TO_LINK,
+            "max": MAX_PROFILES_TO_LINK,
+        }
+        if not MIN_PROFILES_TO_LINK <= len(chosen) <= MAX_PROFILES_TO_LINK:
+            self.message_user(request, wrong_number, messages.ERROR)
+            return
+        # Two pairs from the "Same name, not linked" filter would become one person.
+        repeated = Counter(comparable_name(name) for name in chosen.values())
+        if sum(count > 1 for count in repeated.values()) > 1:
+            self.message_user(
+                request,
+                _("These are profiles of different people. Link one person at a time."),
+                messages.ERROR,
+            )
+            return
+        profiles = link_profiles(chosen.keys())
+        if not profiles:  # Somebody deleted one of them a moment ago.
+            self.message_user(request, wrong_number, messages.ERROR)
+            return
+        self.message_user(
+            request,
+            _("Linked as the same person: %(profiles)s.")
+            % {"profiles": ", ".join(f"{one.name} ({one.pretalx_id})" for one in profiles)},
+            messages.SUCCESS,
+        )
+
+    @admin.action(description=_("Remove the link to other profiles"), permissions=["change"])
+    def unlink(self, request: HttpRequest, queryset: QuerySet[Speaker]) -> None:
+        """
+        Take the selected profiles out of their links.
+
+        The profiles themselves stay.
+        """
+        count = unlink_profiles(list(queryset.values_list("pk", flat=True)))
+        self.message_user(
+            request,
+            ngettext("%(count)d profile unlinked.", "%(count)d profiles unlinked.", count)
+            % {"count": count},
+            messages.SUCCESS,
+        )
 
 
 def _talk_changelist_class() -> type[ChangeList]:

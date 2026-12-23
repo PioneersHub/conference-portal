@@ -46,23 +46,25 @@
           class="text-xl font-semibold text-heading mb-3">
         {% blocktrans count counter=talks|length %}Talk{% plural %}Talks{% endblocktrans %}
       </h2>
-      <div class="space-y-3">
-        {% for talk in talks %}
-          <a href="{% url 'talk_detail' talk.pk %}"
-             class="block card-compact hover:shadow-md transition-shadow">
-            <div class="flex flex-wrap items-center gap-2 text-xs mb-1">
-              <span class="badge badge-green">{{ talk.get_presentation_type_display }}</span>
-              {% if talk.track %}<span class="badge badge-blue">{{ talk.track }}</span>{% endif %}
-              {% if talk.is_scheduled %}
-                <span class="badge badge-gray">{{ talk.start_time|date:"D, g:i A" }}</span>
-              {% endif %}
-              {% if talk.room %}<span class="badge badge-gray">{{ talk.room }}</span>{% endif %}
-            </div>
-            <div class="font-semibold text-heading text-base">{{ talk.title }}</div>
-            <div class="text-xs text-subtle mt-1">{{ talk.event.name }}</div>
-          </a>
-        {% endfor %}
-      </div>
+      {% for event, event_talks in talks_by_event %}
+        <h3 class="text-sm font-semibold text-subtle mb-2 {% if not forloop.first %}mt-5{% endif %}">{{ event.name }}</h3>
+        <div class="space-y-3">
+          {% for talk in event_talks %}
+            <a href="{% url 'talk_detail' talk.pk %}"
+               class="block card-compact hover:shadow-md transition-shadow">
+              <div class="flex flex-wrap items-center gap-2 text-xs mb-1">
+                <span class="badge badge-green">{{ talk.get_presentation_type_display }}</span>
+                {% if talk.track %}<span class="badge badge-blue">{{ talk.track }}</span>{% endif %}
+                {% if talk.is_scheduled %}
+                  <span class="badge badge-gray">{{ talk.start_time|date:"D, g:i A" }}</span>
+                {% endif %}
+                {% if talk.room %}<span class="badge badge-gray">{{ talk.room }}</span>{% endif %}
+              </div>
+              <div class="font-semibold text-heading text-base">{{ talk.title }}</div>
+            </a>
+          {% endfor %}
+        </div>
+      {% endfor %}
     </section>
   </div>
 {% endblock content %}

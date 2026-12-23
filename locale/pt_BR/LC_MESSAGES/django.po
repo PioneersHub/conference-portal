@@ -1477,6 +1477,18 @@ msgid "Transcription"
 msgstr "Transcrição"
 
 #: talks/admin.py
+msgid "Linked profiles"
+msgstr "Perfis vinculados"
+
+#: talks/admin.py
+msgid "Linked"
+msgstr "Vinculado"
+
+#: talks/admin.py
+msgid "Same name, not linked"
+msgstr "Mesmo nome, sem vínculo"
+
+#: talks/admin.py
 msgid "Personal Information"
 msgstr "Informações pessoais"
 
@@ -1492,6 +1504,35 @@ msgstr "Avatar"
 #, python-brace-format
 msgid "Avatar of {}"
 msgstr "Avatar de {}"
+
+#: talks/admin.py
+msgid "Link as the same person"
+msgstr "Vincular como a mesma pessoa"
+
+#: talks/admin.py
+#, python-format
+msgid "Select %(min)d to %(max)d profiles of one person."
+msgstr "Selecione de %(min)d a %(max)d perfis de uma pessoa."
+
+#: talks/admin.py
+msgid "These are profiles of different people. Link one person at a time."
+msgstr "São perfis de pessoas diferentes. Vincule uma pessoa por vez."
+
+#: talks/admin.py
+#, python-format
+msgid "Linked as the same person: %(profiles)s."
+msgstr "Vinculados como a mesma pessoa: %(profiles)s."
+
+#: talks/admin.py
+msgid "Remove the link to other profiles"
+msgstr "Remover o vínculo com outros perfis"
+
+#: talks/admin.py
+#, python-format
+msgid "%(count)d profile unlinked."
+msgid_plural "%(count)d profiles unlinked."
+msgstr[0] "%(count)d perfil desvinculado."
+msgstr[1] "%(count)d perfis desvinculados."
 
 #: talks/admin.py
 msgid "Scheduling"
@@ -1810,6 +1851,14 @@ msgstr "Transmissões"
 #: talks/models.py
 msgid "This streaming overlaps with another streaming for the same room."
 msgstr "Esta transmissão se sobrepõe a outra transmissão na mesma sala."
+
+#: talks/models.py
+msgid "Person"
+msgstr "Pessoa"
+
+#: talks/models.py
+msgid "People"
+msgstr "Pessoas"
 
 #: talks/models.py
 msgid "Man"

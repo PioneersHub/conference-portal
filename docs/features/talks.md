@@ -191,6 +191,29 @@ than silently bypassing a per-event opt-out.
 submission code, and redirects to the canonical detail URL. This lets a Pretalx link such as
 `/talks/ABCDEF/` land on the right talk. The same pattern exists for the Q&A page.
 
+## Speaker directory
+
+The directory (`/talks/speakers/`) lists the speakers who have a talk the visitor may see. The page
+of a speaker (`/talks/speakers/<id>/`) shows the biography and all of those talks, grouped by event
+with the newest event first.
+
+### Speakers with several profiles
+
+A speaker who uses a new Pretalx account for the next event gets a second profile here. Organizers
+can link such profiles without merging them:
+
+1. Open **Speakers** on the admin site and choose the filter **Same name, not linked**. Somebody who
+    changed their name does not appear there: use the search instead.
+2. Select the profiles of one person and run the action **Link as the same person**.
+
+The action **Remove the link to other profiles** takes the selected profiles out again.
+
+After that, the page of each profile lists the talks of all linked profiles, but keeps its own photo
+and biography. With all events selected, the directory shows the person once, with the profile of
+the newest talk. Talks and profiles from events that the visitor may not see stay hidden.
+
+Nothing is linked automatically, because two people can have the same name.
+
 ## Saved talks, conflicts, and calendar feeds
 
 Any visitor can bookmark talks. For signed-in attendees, bookmarks are stored in `SavedTalk` (with a

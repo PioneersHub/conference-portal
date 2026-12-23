@@ -354,6 +354,7 @@ webp
 wolfi
 worktree
 wsgi
+xact
 xlink
 youtu
 ytimg

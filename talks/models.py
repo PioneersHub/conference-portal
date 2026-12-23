@@ -281,6 +281,33 @@ class Streaming(models.Model):
         return self.start_time <= now <= self.end_time
 
 
+class Person(models.Model):
+    """
+    Joins the speaker profiles of one human being.
+
+    Some speakers sign up on Pretalx with a new account for each event, so they have a ``Speaker``
+    row per account. Each row keeps its own biography and photo, and the import goes on updating it
+    by its ``pretalx_id``. This record only says that they belong together. It has no name of its
+    own, because a second copy of the name could go out of date.
+
+    ``talks.people`` makes and removes these links.
+    """
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    profiles: RelatedManager[Speaker]
+
+    class Meta:
+        """Metadata for the Person model."""
+
+        verbose_name = _("Person")
+        verbose_name_plural = _("People")
+
+    def __str__(self) -> str:
+        """Return the number of the record, the only thing it knows by itself."""
+        return f"Person {self.pk}"
+
+
 class Speaker(models.Model):
     """Represents a conference speaker."""
 
@@ -367,6 +394,17 @@ class Speaker(models.Model):
             "Portal user linked to this speaker "
             "(allows posting official Q&A answers on their talks)"
         ),
+    )
+
+    # Set for profiles that belong to the same human being, see ``Person``. Only ``talks.people``
+    # writes it, so that no person is left with a single profile or none.
+    person = models.ForeignKey(
+        Person,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="profiles",
     )
 
     talks: RelatedManager[Talk]
