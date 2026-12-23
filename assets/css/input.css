@@ -326,6 +326,43 @@
     display: none;
   }
 
+  /* The controls inside a filter panel: stacked on a phone, wrapping rows from md up. Selects, text
+     fields, links and buttons each have their own padding, so without one shared height a row of
+     them looks ragged. The rule is here, not on each control, so a new control lines up too. */
+  .filter-bar {
+    @apply px-4 pb-4 grid gap-3 md:flex md:flex-wrap md:items-center;
+  }
+
+  .filter-bar > :is(select, input) {
+    @apply md:h-10 md:text-sm;
+  }
+
+  /* A minimum here, because the text of a link or button can wrap in a longer language. */
+  .filter-bar > :is(a, button) {
+    @apply min-h-11 md:min-h-10 md:text-sm;
+  }
+
+  /* A browser puts a legend on a line of its own above the fieldset, which pushes the checkboxes
+     below the middle of the row. A floated legend is laid out like any other child, so from md up
+     it sits next to its checkboxes. The fieldset must be a block there: Safari ignores the float
+     inside a flex container. The margin keeps the next control further away than the checkboxes are
+     from each other, or two groups in a row would read as one. */
+  .filter-group {
+    @apply flex flex-wrap gap-x-4 gap-y-2 items-center md:block md:mr-4;
+  }
+
+  .filter-group > * {
+    @apply md:float-left md:not-last:mr-4;
+  }
+
+  .filter-group > legend {
+    @apply text-sm text-subtle mb-1 md:mb-0 md:leading-10;
+  }
+
+  .filter-check {
+    @apply inline-flex items-center gap-2 min-h-11 cursor-pointer select-none md:min-h-10 md:text-sm;
+  }
+
   /* Single-column agenda: the mobile face of the schedule grid. */
   .agenda-slot {
     @apply sticky top-0 z-10 -mx-3 px-3 py-2 text-xs font-semibold uppercase tracking-wider;

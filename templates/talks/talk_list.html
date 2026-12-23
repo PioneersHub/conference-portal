@@ -58,7 +58,7 @@
             hx-trigger="change"
             hx-include="#filters-form, #search-form"
             hx-indicator="#loading-indicator"
-            class="px-4 pb-4 grid gap-3 md:flex md:flex-wrap md:items-center">
+            class="filter-bar">
         <label class="sr-only" for="event-filter">{% translate "Filter by event" %}</label>
         <select id="event-filter" name="event" class="form-select w-full md:w-auto">
           <option value="all">{% trans "All Events" %}</option>
@@ -73,23 +73,23 @@
         <label class="sr-only" for="track-filter">{% translate "Filter by track" %}</label>
         <label class="sr-only" for="status-filter">{% translate "Filter by status" %}</label>
         {% include "talks/partials/filter_selects.html" %}
-        <fieldset class="flex flex-wrap gap-x-4 gap-y-2 items-center">
-          <legend class="text-sm text-subtle mb-1">{% trans "Search scope" %}</legend>
-          <label class="inline-flex items-center gap-2 min-h-11">
+        <fieldset class="filter-group">
+          <legend>{% trans "Search scope" %}</legend>
+          <label class="filter-check">
             <input type="checkbox"
                    name="search_in"
                    value="title"
                    {% if 'all' in search_in or 'title' in search_in %}checked{% endif %} />
             <span>{% trans "Title" %}</span>
           </label>
-          <label class="inline-flex items-center gap-2 min-h-11">
+          <label class="filter-check">
             <input type="checkbox"
                    name="search_in"
                    value="description"
                    {% if 'all' in search_in or 'description' in search_in %}checked{% endif %} />
             <span>{% trans "Description" %}</span>
           </label>
-          <label class="inline-flex items-center gap-2 min-h-11">
+          <label class="filter-check">
             <input type="checkbox"
                    name="search_in"
                    value="author"
@@ -101,16 +101,16 @@
           Searching for a short acronym is what these are for: "AST" otherwise arrives as a
           substring and brings back "fast", "Sebastian" and "astronomy" with it.
         {% endcomment %}
-        <fieldset class="flex flex-wrap gap-x-4 gap-y-2 items-center">
-          <legend class="text-sm text-subtle mb-1">{% trans "Matching" %}</legend>
-          <label class="inline-flex items-center gap-2 min-h-11">
+        <fieldset class="filter-group">
+          <legend class="sr-only">{% trans "Matching" %}</legend>
+          <label class="filter-check">
             <input type="checkbox"
                    name="whole_word"
                    value="1"
                    {% if search_whole_word %}checked{% endif %} />
             <span>{% trans "Whole word" %}</span>
           </label>
-          <label class="inline-flex items-center gap-2 min-h-11">
+          <label class="filter-check">
             <input type="checkbox"
                    name="case_sensitive"
                    value="1"
@@ -122,12 +122,12 @@
         {% include "talks/partials/saved_filter_select.html" %}
         {% if user.is_authenticated %}
           <a href="{% url 'saved_talks_ical' %}{% if selected_event and selected_event != 'all' %}?event={{ selected_event }}{% endif %}"
-             class="btn-secondary inline-flex items-center justify-center gap-1.5 min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded">
+             class="btn-secondary inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm rounded">
             {% svg 'calendar' "h-4 w-4" %}
             {% trans "Export talks I attend (.ics)" %}
           </a>
           <a href="{% url 'user_profile' %}#saved-calendar-feed"
-             class="btn-neutral inline-flex items-center justify-center min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded">
+             class="btn-neutral inline-flex items-center justify-center px-3 py-1.5 text-sm rounded">
             {% trans "Calendar feed" %}
           </a>
         {% endif %}
@@ -137,7 +137,7 @@
             search box and the boxes ticked, so the page disagreed with its own results.
         {% endcomment %}
         <a href="{% url 'talk_list' %}?event={{ selected_event }}"
-           class="btn-neutral justify-center min-h-11 md:min-h-0">{% trans "Clear all" %}</a>
+           class="btn-neutral justify-center">{% trans "Clear all" %}</a>
       </form>
     </details>
     <!-- Define the talks partial -->

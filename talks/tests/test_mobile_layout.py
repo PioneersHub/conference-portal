@@ -305,6 +305,35 @@ class TestTalkListLayout:
 
 
 # ---------------------------------------------------------------------------
+# Filter bar: one height and one centre line, on both pages
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+class TestFilterBarAlignment:
+    """The talk list and the schedule share the classes that keep a row of controls level."""
+
+    @pytest.mark.parametrize("url_name", ["talk_list", "schedule"])
+    def test_controls_carry_the_shared_classes(
+        self,
+        client: Client,
+        public_event: Event,
+        url_name: str,
+    ) -> None:
+        """A checkbox group styled on its own drops below the selects next to it."""
+        _scheduled_talk(public_event)
+
+        body = client.get(reverse(url_name)).content.decode()
+
+        assert 'class="filter-bar"' in body
+        fieldsets = re.findall(r"<fieldset[^>]*>.*?</fieldset>", body, re.DOTALL)
+        assert fieldsets, "the checkbox groups are missing"
+        for fieldset in fieldsets:
+            assert fieldset.startswith('<fieldset class="filter-group">')
+            checkboxes = fieldset.count('type="checkbox"')
+            assert checkboxes > 0
+            assert fieldset.count('class="filter-check"') == checkboxes
+
+
+# ---------------------------------------------------------------------------
 # Schedule: agenda below md, grid above
 # ---------------------------------------------------------------------------
 @pytest.mark.django_db
