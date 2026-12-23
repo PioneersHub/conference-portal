@@ -156,7 +156,7 @@ jobs:
       # Exposes ACTIONS_* tokens so the raw `docker buildx bake` below can use the
       # GitHub Actions layer cache (type=gha).
       - name: Expose GitHub Actions cache tokens
-        uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
+        uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -269,7 +269,7 @@ jobs:
       # Security tab on the run that fails because of them.
       - name: Upload the report to code scanning
         if: ${{ !cancelled() }}
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy.sarif
           category: trivy
