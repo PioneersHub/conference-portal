@@ -70,6 +70,29 @@ A `scratch`-based stage containing nothing but the collected, content-hashed sta
 Bake exports it to `docker/staticfiles/` on disk. In CI it is pushed to GHCR as its own image
 (`event-talks-static`) that the server extracts during deploy.
 
+### Chainguard images in production
+
+The base image of the app (`wolfi-base`) and the database image (`postgres`) come from Chainguard's
+free tier, pinned as `latest` plus a digest. Only the current `latest` is sure to download without a
+login, so keep the pins fresh:
+
+- **Update the digests, build, and deploy on the same day.** The pinned images are then the current
+    ones. Update the `postgres` digest in `compose.yaml` and `.github/workflows/checks.yml`
+    together; Renovate does both in one pull request.
+- **Pull before you stop anything.** `docker compose pull db` shows whether the image is available
+    while the site is still up. A server that already runs the pinned image does not download it
+    again, but a new server does.
+- **If a pinned digest is refused,** move to the current one instead of removing the pin. CI pulls
+    the database image too, so its PostgreSQL job fails for the same reason and needs the same fix.
+- **Do not switch an existing site to `postgres:19-trixie`** by changing only the image. It sorts
+    text with another library version, so indexes on text columns can return wrong results. Changing
+    to it needs a dump and a restore into a new volume.
+
+A new `postgres` digest can also bring a new major version. See
+[Upgrade PostgreSQL](operations.md#upgrade-postgresql-to-a-new-major-version). For local testing
+with another image, see
+[Full stack in Docker](../development/docker-local.md#if-the-pinned-chainguard-image-does-not-download).
+
 ## Manual build and run
 
 The automated pipeline in [CI/CD](ci-cd.md) is the normal path. The manual flow below is useful for

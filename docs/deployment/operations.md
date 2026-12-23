@@ -60,7 +60,8 @@ can bring a new major version. CI then fails in the step "Same PostgreSQL major 
 production volume". Handle that pull request in this order:
 
 1. Leave it open until you have time for the migration, but do not wait long. The servers keep
-    running the image they have, without new security fixes.
+    running the image they have, without new security fixes. CI and new machines have to download
+    the old digest, which [Chainguard can refuse](index.md#chainguard-images-in-production).
 2. On its branch, change the number in the volume name in `compose.yaml`, so that CI passes.
 3. Migrate every site with the `compose.yaml` from that branch.
 4. Merge it right after the last site. Before that, the main branch would put a migrated site back

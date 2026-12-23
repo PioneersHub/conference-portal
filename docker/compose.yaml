@@ -4,6 +4,9 @@ services:
     # free tier only offers ":latest", so the tag does not name the major version and a new digest
     # can bring PostgreSQL 20. CI compares the server's major version with the one in the name of
     # the pgdata volume below, so such a digest fails there instead of on the server.
+    #
+    # If this digest does not download, see "If the pinned Chainguard image does not download" in
+    # docs/development/docker-local.md for local testing, and docs/deployment/index.md for a server.
     image: cgr.dev/chainguard/postgres:latest@sha256:0341b34f50150752cd2b18d07f1433c3998424b8de0957d8d8b03214aee2823d
     container_name: ${CONTAINER_PREFIX}-postgres
     restart: unless-stopped

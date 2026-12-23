@@ -130,6 +130,44 @@ dcl up -d --wait db
 The database credentials (`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`) come from
 `docker/.env`. The compose file waits for the Postgres healthcheck before starting Django.
 
+### If the pinned Chainguard image does not download
+
+`compose.yaml` and the `Dockerfile` pin Chainguard images as `latest` plus a digest. `latest` moves
+almost daily, so the pinned digest is soon an older build. The free tier only promises the current
+`latest`: older digests usually still download, but Chainguard can refuse one or ask for a login. A
+machine that already has the image is not affected.
+
+For local testing you do not need the exact digest or a Chainguard account. Change the `image:` line
+of the `db` service in your copy of `compose.yaml` to one of these, and do not commit it:
+
+- `cgr.dev/chainguard/postgres:latest`, if it is still PostgreSQL 19. Check with:
+
+    ```bash
+    docker run --rm --pull always --entrypoint postgres cgr.dev/chainguard/postgres:latest --version
+    ```
+
+- `postgres:19-trixie`, the official image. Start it with an empty volume: the two images sort text
+    with different library versions, so PostgreSQL warns about a collation mismatch on a volume that
+    the other image created. `dcl down -v` deletes the local database volume.
+
+`scripts/dev-setup.sh` can also take the image from a variable. From the repository root:
+
+```bash
+DEV_DB_IMAGE=postgres:19-trixie RESTORE_BACKUP=path/to/postgres-backup.sql scripts/dev-setup.sh
+```
+
+If the base image of the app (`wolfi-base`) is the one that fails, follow
+[step 2](#2-build-the-image-and-export-static-files) in full, including the exported names and the
+moved static files, but replace its `docker buildx bake` line with this one:
+
+```bash
+docker buildx bake --allow=fs.read=.. \
+    --set '*.args.WOLFI_BASE=cgr.dev/chainguard/wolfi-base:latest'
+```
+
+Production always uses the pinned digests. See
+[Chainguard images](../deployment/index.md#chainguard-images-in-production).
+
 ## 4. (Optional) Restore a database backup
 
 Skip this step if you do not have a backup to restore.
