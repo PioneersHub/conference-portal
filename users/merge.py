@@ -232,6 +232,10 @@ def _lock_staffing_of(orphan: CustomUser, target: CustomUser) -> None:
 
 def _move_rows(orphan: CustomUser, target: CustomUser) -> None:
     """Do the work of ``move_owned_rows`` once the staffing locks are held."""
+    # When both accounts saved a talk, the kept account's row wins below. A plain bookmark there is
+    # no decision against going, so carry the mark over before the other row is dropped.
+    going = SavedTalk.objects.filter(user=orphan, going=True)
+    SavedTalk.objects.filter(user=target, talk__in=going.values("talk")).update(going=True)
     for model, field, unique_keys in _OWNED_ROWS:
         # Documented Django API despite the underscore; ``objects`` is not on every model type.
         manager = model._default_manager  # noqa: SLF001

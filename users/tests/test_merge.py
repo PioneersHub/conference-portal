@@ -153,6 +153,23 @@ def test_keeps_the_targets_row_when_both_hold_the_same_key(
     assert duplicate.user_id == orphan.pk  # type: ignore[attr-defined]
 
 
+@pytest.mark.parametrize(("kept", "dropped"), [(False, True), (True, False)])
+def test_a_talk_both_accounts_saved_stays_marked_as_going(
+    orphan: CustomUser,
+    target: CustomUser,
+    talk: Talk,
+    kept: bool,  # noqa: FBT001
+    dropped: bool,  # noqa: FBT001
+) -> None:
+    """Only one of the two rows survives, and the "I'm going" mark of either must not get lost."""
+    SavedTalk.objects.create(user=target, talk=talk, going=kept)
+    SavedTalk.objects.create(user=orphan, talk=talk, going=dropped)
+
+    move_owned_rows(orphan, target)
+
+    assert SavedTalk.objects.get(user=target, talk=talk).going
+
+
 def test_a_talk_assignment_does_not_block_a_shift_assignment(
     event: Event,
     talk: Talk,
