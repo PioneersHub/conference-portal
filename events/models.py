@@ -13,6 +13,7 @@ from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
 
 from .branding import event_media_icons, generate_event_icons, remove_event_icons
+from .branding_cache import invalidate_branding_cache
 
 
 if TYPE_CHECKING:
@@ -306,8 +307,6 @@ class Event(models.Model):
             # The post_save signal dropped the branding cache before the icon files changed. Outside
             # a transaction that runs at once, and a render in between would cache the old icons
             # again, so drop it once more now that the files are in place.
-            from event_talks.context_processors import invalidate_branding_cache  # noqa: PLC0415
-
             transaction.on_commit(invalidate_branding_cache)
 
     def _sync_icons(self, previous_icon_name: str, previous_slug: str) -> bool:

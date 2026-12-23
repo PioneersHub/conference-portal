@@ -474,7 +474,7 @@ def test_branding_cache_is_dropped_after_the_icons_exist(
         seen.append(bool(event_media_icons("cache-order")))
 
     monkeypatch.setattr("events.signals.invalidate_branding_cache", record)
-    monkeypatch.setattr("event_talks.context_processors.invalidate_branding_cache", record)
+    monkeypatch.setattr("events.models.invalidate_branding_cache", record)
     with override_settings(MEDIA_ROOT=tmp_path):
         Event.objects.create(
             name="Cache Order",

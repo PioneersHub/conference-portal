@@ -11,6 +11,7 @@ from django.utils import translation
 
 from event_talks import context_processors
 from event_talks.context_processors import branding
+from events import branding_cache
 from events.models import Event
 from users.models import CustomUser
 
@@ -516,22 +517,22 @@ class TestBrandingCache:
 
     def test_per_user_version_keys_expire(self, mocker: MockerFixture) -> None:
         """A per-user version key gets a timeout, so one key per user ever seen cannot pile up."""
-        spy = mocker.patch("event_talks.context_processors.cache", wraps=cache)
+        spy = mocker.patch("events.branding_cache.cache", wraps=cache)
         event = Event.objects.create(name="Conf", slug="conf", is_active=True)
         user = CustomUser.objects.create_user(email="alice@example.com")
         user.events.add(event)
 
         branding(self._member_request(user))
-        context_processors.invalidate_user_branding_cache([user.pk])
+        branding_cache.invalidate_user_branding_cache([user.pk])
 
-        user_key = f"{context_processors._KEY_PREFIX}:user_version:{user.pk}"
+        user_key = branding_cache.user_version_key(user.pk)
         timeouts = [
             c.kwargs["timeout"]
             for c in [*spy.get_or_set.call_args_list, *spy.set.call_args_list]
             if c.args[0] == user_key
         ]
         assert len(timeouts) == 2  # noqa: PLR2004
-        assert all(t == context_processors._USER_VERSION_TTL for t in timeouts)
+        assert all(t == branding_cache.USER_VERSION_TTL for t in timeouts)
 
     def test_translated_strings_are_not_cached(self) -> None:
         """The cache holds event fields only, so a German render after an English one is German."""
@@ -550,7 +551,7 @@ class TestBrandingCache:
         """A cache outage costs a few queries per render, not a 500 on every page."""
         Event.objects.create(name="Still Here", slug="still-here", is_active=True)
         mocker.patch(
-            "event_talks.context_processors.cache.get_or_set",
+            "events.branding_cache.cache.get_or_set",
             side_effect=ConnectionError("cache down"),
         )
 
@@ -563,7 +564,7 @@ class TestBrandingCache:
     ) -> None:
         """Saving an event must succeed even when the cache cannot be told about it."""
         mocker.patch(
-            "event_talks.context_processors.cache.set",
+            "events.branding_cache.cache.set",
             side_effect=ConnectionError("cache down"),
         )
 

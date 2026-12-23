@@ -16,13 +16,10 @@ from django.db import transaction
 from django.db.models.signals import m2m_changed, post_delete, post_save
 from django.dispatch import receiver
 
-from event_talks.context_processors import (
-    invalidate_branding_cache,
-    invalidate_user_branding_cache,
-)
 from users.models import CustomUser
 
 from .branding import remove_event_icons
+from .branding_cache import invalidate_branding_cache, invalidate_user_branding_cache
 from .models import Announcement, Event
 
 

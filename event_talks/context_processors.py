@@ -2,15 +2,14 @@
 Template context processors for site-wide branding and event configuration.
 
 ``branding`` runs on every template render, including the HTMX fragments that poll every few seconds
-during a talk, so its lookups are cached. The entries are keyed by a version token that
-``invalidate_branding_cache`` replaces whenever an event or a user's event membership changes (see
-``events.signals``), which drops every entry at once without having to find them. The short TTL
+during a talk, so its lookups are cached. The entries are keyed by a version token (see
+``events.branding_cache``) that ``events.signals`` replaces whenever an event or a user's event
+membership changes, which drops every entry at once without having to find them. The short TTL
 covers changes that send no signal, such as ``QuerySet.update()`` in an import command.
 """
 
 from functools import cache as memoize
 from typing import TYPE_CHECKING, Any, Final
-from uuid import uuid4
 
 import structlog
 from django.conf import settings
@@ -22,28 +21,29 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from events.branding import event_media_icons
+from events.branding_cache import (
+    KEY_PREFIX,
+    USER_VERSION_TTL,
+    VERSION_KEY,
+    get_version,
+    user_version_key,
+)
 from events.models import DEFAULT_THEME_COLOR, PUBLICLY_LISTED_VISIBILITIES, Announcement, Event
 from events.session import get_selected_event_slug
 from users.models import CustomUser
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable
 
     from django.http import HttpRequest
 
 
 logger = structlog.get_logger(__name__)
 
-# Bump the version suffix if the cached values ever change shape, so old entries cannot be misread.
-_KEY_PREFIX: Final = "branding:v4"
-_VERSION_KEY: Final = f"{_KEY_PREFIX}:version"
 # Long enough to absorb the HTMX polling, short enough that a change no signal reports (a
 # QuerySet.update(), a row edited in psql) shows up within a minute.
 BRANDING_CACHE_TTL: Final = 60
-# A per-user version key only has to outlive the entries it names (BRANDING_CACHE_TTL). Letting it
-# expire costs one cache miss, and keeps one key per user who ever signed in from piling up.
-_USER_VERSION_TTL: Final = 24 * 60 * 60
 # Returned by cache.get() for a missing key. A cached None (no event) is a real hit.
 _MISS: Final = object()
 
@@ -67,53 +67,6 @@ _EVENT_FIELDS: Final = (
 )
 
 
-def _user_version_key(user_id: int) -> str:
-    """Return the per-user branding cache version key."""
-    return f"{_KEY_PREFIX}:user_version:{user_id}"
-
-
-def invalidate_branding_cache() -> None:
-    """
-    Make every cached branding entry stale at once, by replacing the version in their keys.
-
-    A cache that cannot be reached is logged and ignored: saving an event must not fail because of
-    the cache, and the TTL expires the old entries anyway.
-    """
-    try:
-        cache.set(_VERSION_KEY, uuid4().hex, timeout=None)
-    except Exception:  # backend errors are driver-specific, see utils.ratelimit
-        logger.warning("branding_cache_invalidation_failed", exc_info=True)
-
-
-def invalidate_user_branding_cache(user_ids: Iterable[int]) -> None:
-    """
-    Invalidate cached branding only for *user_ids*, leaving other users' caches intact.
-
-    Used when a user's event memberships change (for example, on login) so one attendee signing in
-    does not flush the branding cache for everyone else.
-    """
-    try:
-        for user_id in set(user_ids):
-            cache.set(_user_version_key(user_id), uuid4().hex, timeout=_USER_VERSION_TTL)
-    except Exception:  # backend errors are driver-specific, see utils.ratelimit
-        logger.warning("branding_cache_invalidation_failed", exc_info=True)
-
-
-def _get_version(version_key: str, timeout: int | None = None) -> str | None:
-    """
-    Return the version token for *version_key*, or ``None`` if the cache is unreachable.
-
-    A new token is stored with *timeout*; ``None`` keeps it until it is replaced or evicted.
-    """
-    try:
-        # A random version, not a counter, so a version key lost to eviction can never come back
-        # with a value that old entries still carry.
-        return str(cache.get_or_set(version_key, lambda: uuid4().hex, timeout=timeout))
-    except Exception:  # backend errors are driver-specific, see utils.ratelimit
-        logger.warning("branding_cache_unreachable", exc_info=True)
-        return None
-
-
 def _cached[T](key: str, compute: Callable[[], T], *, version: str | None = None) -> T:
     """
     Return the cached value for *key*, or compute, store and return it.
@@ -121,11 +74,11 @@ def _cached[T](key: str, compute: Callable[[], T], *, version: str | None = None
     Falls back to computing on every call when the cache cannot be reached: a Redis outage should
     cost a few queries, not turn every page into a 500.
     """
-    resolved_version = version if version is not None else _get_version(_VERSION_KEY)
+    resolved_version = version if version is not None else get_version(VERSION_KEY)
     if resolved_version is None:
         return compute()
     try:
-        full_key = f"{_KEY_PREFIX}:{resolved_version}:{key}"
+        full_key = f"{KEY_PREFIX}:{resolved_version}:{key}"
         hit = cache.get(full_key, _MISS)
     except Exception:  # backend errors are driver-specific, see utils.ratelimit
         logger.warning("branding_cache_unreachable", exc_info=True)
@@ -261,7 +214,7 @@ def _current_event_fields(
 
     if member is None:
         return _cached(f"event:anon:{default_slug}", compute, version=version)
-    user_version = _get_version(_user_version_key(member.pk), timeout=_USER_VERSION_TTL)
+    user_version = get_version(user_version_key(member.pk), timeout=USER_VERSION_TTL)
     if user_version is None:
         return compute()
     return _cached(
@@ -331,7 +284,7 @@ def brand_assets_subdir(slug: str) -> str:
 
 def branding(request: HttpRequest) -> dict[str, Any]:
     """Inject branding and event-related variables into all templates."""
-    version = _get_version(_VERSION_KEY)
+    version = get_version(VERSION_KEY)
     event = _current_event_fields(request, version=version)
 
     has_public_event = _has_publicly_listed_event(version=version)
