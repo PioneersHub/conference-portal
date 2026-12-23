@@ -194,6 +194,18 @@ jobs:
             echo "static_digest=$(jq -r '."staticfiles-export"."containerimage.digest"' /tmp/bake-metadata.json)"
           } >> "$GITHUB_OUTPUT"
 
+      # The same two commands deploy-event runs on the server. A layout it cannot unpack should stop
+      # the run here, not after someone has approved the deploy.
+      - name: Check that the static image unpacks
+        env:
+          IMAGE: ${{ steps.bake.outputs.static_name }}@${{ steps.bake.outputs.static_digest }}
+        run: |
+          set -euo pipefail
+          cid="$(docker create "$IMAGE" unused)"
+          docker cp "${cid}:/staticfiles/." "$RUNNER_TEMP/staticfiles"
+          docker rm "$cid" >/dev/null
+          test -s "$RUNNER_TEMP/staticfiles/staticfiles.json"
+
       # Publishes a signed statement that this repository, at this commit, produced these exact
       # digests, to the attestation API and to the registry alongside the image. The server can
       # then check the provenance of what it pulled with `gh attestation verify`; see

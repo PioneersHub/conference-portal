@@ -139,6 +139,12 @@ FROM scratch AS staticfiles-stage
 ARG DJANGO_STATIC_ROOT=/staticfiles
 COPY --from=builder ${DJANGO_STATIC_ROOT}/ /
 
+# The same files as an image, for CI to publish. They sit in a directory of their own because
+# deploy-event copies them out of a container, and Docker adds dev, etc, proc, and sys to the root of
+# every container: copying the root would publish those as static files.
+FROM scratch AS staticfiles-image
+COPY --from=staticfiles-stage / /staticfiles/
+
 # Stage 3: Final image
 # Production runtime: only what is essential to run the app, on the same minimal wolfi-base.
 # The media (DJANGO_MEDIA_ROOT) and logs (DJANGO_LOG_DIR) directories should be mounted as volumes.

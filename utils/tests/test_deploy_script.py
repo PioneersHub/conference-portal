@@ -21,12 +21,13 @@ OLD_TAG = "aaaaaaa"
 NEW_TAG = "bbbbbbb"
 
 # The database container exists, and the app container is healthy unless .env names a tag listed in
-# UNHEALTHY_TAGS. ``compose up`` fails for a tag listed in UP_FAILS_TAGS.
+# UNHEALTHY_TAGS. ``compose up`` fails for a tag listed in UP_FAILS_TAGS. ``create`` needs a command
+# after the image, as the real one does for the static image, which has none of its own.
 FAKE_DOCKER = """#!/bin/bash
 echo "$*" >> "$CALLS"
 tag="$(sed -n 's/^IMAGE_TAG=//p' "$HOME/talks.pycon.de/.env")"
 case "$*" in
-  create*) echo container-id ;;
+  create*) [[ $# -ge 3 ]] && echo container-id ;;
   exec*pg_dump*) echo "dump of the database" ;;
   *State.Running*) echo true ;;
   *State.Health*) [[ " $UNHEALTHY_TAGS " == *" $tag "* ]] && echo starting || echo healthy ;;

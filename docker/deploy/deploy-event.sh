@@ -140,11 +140,15 @@ fi
 #    healthy. Asset names are content-hashed, so both builds coexist happily, and a rollback in
 #    step 5 still finds every file its own staticfiles.json names. Deleting up front would leave a
 #    rolled-back site up but serving 404s for all of its CSS and JS. Step 5 prunes instead.
+#
+#    The static image holds files and no command, and "docker create" refuses an image without one.
+#    "unused" stands in for it: the container is only copied from, never started.
 tmp="$(mktemp -d)"
-cid="$(docker create "${STATIC_IMAGE}:${tag}")"
+cid=""
 # shellcheck disable=SC2329  # invoked indirectly via the EXIT trap below
-cleanup() { docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$tmp"; }
+cleanup() { [[ -z "$cid" ]] || docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$tmp"; }
 trap cleanup EXIT
+cid="$(docker create "${STATIC_IMAGE}:${tag}" unused)"
 docker cp "${cid}:/staticfiles/." "${tmp}/"
 rsync -rlpt --chmod=D755,F644 "${tmp}/" "${STATIC_DIR}/"
 log "synced $(find "${tmp}" -type f | wc -l | tr -d ' ') static files to ${STATIC_DIR}"

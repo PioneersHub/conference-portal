@@ -88,7 +88,9 @@ target "django" {
 
 target "staticfiles-export" {
   inherits = ["django"]
-  target   = "staticfiles-stage"
+  # The published image keeps the assets in /staticfiles, where deploy-event looks for them. The
+  # local export has them at the root, so that they land directly in ./staticfiles.
+  target = REGISTRY != "" ? "staticfiles-image" : "staticfiles-stage"
   # Local default: dump the assets into ./staticfiles. CI overrides this to
   # "type=registry" so the assets are pushed as their own (scratch-based) image that
   # the server extracts on deploy.
