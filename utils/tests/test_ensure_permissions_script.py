@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -28,6 +29,14 @@ exit 1
 FAKE_COMMAND = """#!/bin/bash
 echo "$(basename "$0") $*" >> "$CALLS"
 """
+
+# Changing the owner needs root, so this only notes the call, and which files and directories under
+# the given one other accounts could not read at that moment.
+FAKE_CHOWN = """#!/bin/bash
+echo "chown $*" >> "$CALLS"
+find "${@: -1}" \\( -type f ! -perm -004 -o -type d ! -perm -005 \\) |
+  sed 's/^/unreadable /' >> "$CALLS"
+"""
 HOST_COMMANDS = ("mkdir", "chown", "chmod", "find", "xargs")
 
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
@@ -36,9 +45,15 @@ pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash
 def _run(
     tmp_path: Path,
     env: dict[str, str],
+    stubs: dict[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    """Run the script and return its result with the stand-in commands it called."""
-    stubs = dict.fromkeys(HOST_COMMANDS, FAKE_COMMAND)
+    """
+    Run the script and return its result with the stand-in commands it called.
+
+    By default every command that changes the host is replaced.
+    """
+    if stubs is None:
+        stubs = dict.fromkeys(HOST_COMMANDS, FAKE_COMMAND)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name, body in {"id": FAKE_ID, **stubs}.items():
@@ -87,3 +102,32 @@ def test_the_domain_names_the_directories(tmp_path: Path) -> None:
         "mkdir -p /var/opt/talks.example.com/media//talk_images",
         "mkdir -p /var/log/talks.example.com/",
     ]
+
+
+def test_the_modes_are_set_and_static_files_stay_readable(tmp_path: Path) -> None:
+    """Only the owner change is faked here: the files start out readable by their owner alone."""
+    dirs = {name: tmp_path / name.lower() for name in ("STATIC_DIR", "MEDIA_DIR", "LOGS_DIR")}
+    for path in dirs.values():
+        (path / "sub").mkdir(parents=True)
+        (path / "sub" / "file").touch(mode=0o400)
+        (path / "sub").chmod(0o500)
+
+    result, calls = _run(
+        tmp_path,
+        {"APP_DOMAIN": "talks.example.com", **{name: str(path) for name, path in dirs.items()}},
+        stubs={"chown": FAKE_CHOWN},
+    )
+
+    assert result.returncode == 0, result.stderr
+    modes = {
+        name: tuple(stat.S_IMODE((path / part).stat().st_mode) for part in ("sub", "sub/file"))
+        for name, path in dirs.items()
+    }
+    assert modes == {
+        "STATIC_DIR": (0o755, 0o644),
+        "MEDIA_DIR": (0o2750, 0o640),
+        "LOGS_DIR": (0o700, 0o600),
+    }
+    # A live site would lose its CSS if nginx stopped being the owner before the modes were set.
+    assert f"chown -R deployer:101 {dirs['STATIC_DIR']}" in calls
+    assert not [call for call in calls if call.startswith(f"unreadable {dirs['STATIC_DIR']}")]

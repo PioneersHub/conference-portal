@@ -48,12 +48,15 @@ id "${DEPLOY_USER}" >/dev/null || { echo "No such user: ${DEPLOY_USER}" >&2; exi
 # deploy-event's rsync (--chmod=D755,F644) sets, so running this script does not break the next
 # deploy. Making nginx the owner, as this script used to, left the deploy account unable to write.
 #
+# The modes come before the owner. Files that only their owner, nginx, can read would otherwise be
+# unreadable to it between the two steps, and a live site would lose its CSS and JS for a moment.
+#
 # One command per line, here and below, rather than a chain of "&&": `set -e` ignores a failure
 # inside such a chain, so a chown that failed went on to the next directory and still exited 0.
 mkdir -p "${STATIC_DIR}"
-chown -R "${DEPLOY_USER}:${NGINX_GID}" "${STATIC_DIR}"
 find "${STATIC_DIR}" -type d -print0 | xargs -0 chmod 755
 find "${STATIC_DIR}" -type f -print0 | xargs -0 -r chmod 644
+chown -R "${DEPLOY_USER}:${NGINX_GID}" "${STATIC_DIR}"
 
 # Media: Django needs read and write. Nginx needs read only. Directories and files get their modes
 # separately: a recursive chmod 640 first would take the execute bit off every directory until the
