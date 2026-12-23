@@ -210,12 +210,16 @@ jobs:
       # digests, to the attestation API and to the registry alongside the image. The server can
       # then check the provenance of what it pulled with `gh attestation verify`; see
       # docs/deployment/ci-cd.md.
+      #
+      # No storage record: that is an entry in the organization's list of artifacts, which nothing here
+      # reads. Trying to create one only adds warnings to the run.
       - name: Attest the app image
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ steps.bake.outputs.app_name }}
           subject-digest: ${{ steps.bake.outputs.app_digest }}
           push-to-registry: true
+          create-storage-record: false
 
       - name: Attest the static assets image
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -223,6 +227,7 @@ jobs:
           subject-name: ${{ steps.bake.outputs.static_name }}
           subject-digest: ${{ steps.bake.outputs.static_digest }}
           push-to-registry: true
+          create-storage-record: false
 
   # Deliberately not a dependency of the deploy job. Blocking a deploy on a scanner would mean a
   # base-image CVE published this morning can stop a hotfix during the conference, which is the
