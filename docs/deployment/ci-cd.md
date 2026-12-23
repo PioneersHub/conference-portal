@@ -129,16 +129,22 @@ the `docker` group:
 
 ```bash
 ssh <server> '
-  sudo chown -R <deploy-user>:www-data /var/cache/<target>/staticfiles
-  sudo chmod 0755 /var/cache/<target>/staticfiles
+  sudo mkdir -p /var/cache/<target>/staticfiles
+  sudo chmod -R u=rwX,go=rX /var/cache/<target>/staticfiles
+  sudo chown -R <deploy-user>: /var/cache/<target>/staticfiles
   id -nG <deploy-user> | grep -qw docker || echo "WARN: <deploy-user> is not in the docker group"
 '
 ```
 
-`<deploy-user>` writes static files and Nginx (`www-data`) reads them through group permissions.
-`ensure_permissions.sh` applies the same ownership when you pass `DEPLOY_USER=<deploy-user>`. Do not
-give directory ownership to `www-data`. That breaks the next deploy because `deploy-event` cannot
-write new assets.
+`<deploy-user>` writes the static files. Nginx only reads them, and the modes let every account do
+that, so it does not matter whether Nginx runs as `nginx` or `www-data`. Run all the commands even
+if the directory exists: files that only Nginx could read become unreadable to it when the owner
+changes, unless the modes change too.
+
+Do not make the Nginx user the owner. That breaks the next deploy because `deploy-event` cannot
+write new assets. [`ensure_permissions.sh`](index.md#ensure_permissionssh) makes the same change
+when you pass `APP_DOMAIN=<target>` and `DEPLOY_USER=<deploy-user>`, and also sets up the media and
+log directories.
 
 ### 5. Configure the GitHub Environment and secrets
 

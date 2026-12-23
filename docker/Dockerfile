@@ -134,7 +134,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 #
 # Then set the appropriate permissions:
 #   - Django does not need any permissions after collecting static files
-#   - Nginx (www-data user with UID 33) needs read-only permissions to serve static files
+#   - Nginx (user nginx or www-data) needs read-only permissions to serve static files
 FROM scratch AS staticfiles-stage
 ARG DJANGO_STATIC_ROOT=/staticfiles
 COPY --from=builder ${DJANGO_STATIC_ROOT}/ /
@@ -144,7 +144,7 @@ COPY --from=builder ${DJANGO_STATIC_ROOT}/ /
 # The media (DJANGO_MEDIA_ROOT) and logs (DJANGO_LOG_DIR) directories should be mounted as volumes.
 # Set the correct ownership on the host (see docker/ensure_permissions.sh):
 #   - Django (UID 65532) needs read and write permissions to media files and logs
-#   - Nginx (www-data, UID 33) only needs read permissions to serve media files
+#   - Nginx (user nginx or www-data) only needs read permissions to serve media files
 FROM ${WOLFI_BASE} AS final
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

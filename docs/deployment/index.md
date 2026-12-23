@@ -117,7 +117,7 @@ sudo mkdir -p ${MEDIA_DIR} ${STATIC_DIR} ${LOGS_DIR}
 # Copy static files
 mv docker/staticfiles/* ${STATIC_DIR}/
 
-# Set permissions for Nginx (www-data) and Django (UID 65532)
+# Set permissions for the deploy account, Nginx, and Django (UID 65532)
 sudo APP_DOMAIN=talks.example.com DEPLOY_USER=<deploy-user> ./docker/ensure_permissions.sh
 
 # Start PostgreSQL and Django

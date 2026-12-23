@@ -133,8 +133,8 @@ if [[ "$VERIFY_ATTESTATION" == "true" ]]; then
 fi
 
 # 3. Extract the collected static assets from the static image and add them to the target's nginx
-#    cache dir. --chmod keeps files world-readable (nginx runs as www-data) without trying to
-#    preserve the root ownership baked into the image.
+#    cache dir. --chmod keeps files world-readable, so nginx can read them whichever user it
+#    runs as, without trying to preserve the root ownership baked into the image.
 #
 #    Deliberately no --delete: the previous build's files stay until this one is known to be
 #    healthy. Asset names are content-hashed, so both builds coexist happily, and a rollback in
