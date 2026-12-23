@@ -6,7 +6,7 @@
 {% load saved_tags %}
 {% block content %}
   <div class="max-w-4xl mx-auto pb-2">
-    <div class="flex items-center justify-between gap-3 mb-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
       <h1 class="text-2xl font-bold text-heading">{% trans "Talks" %}</h1>
       {% include "talks/partials/view_switch.html" with current="list" %}
     </div>

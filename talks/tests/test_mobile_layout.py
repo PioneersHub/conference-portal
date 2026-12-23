@@ -305,6 +305,28 @@ class TestTalkListLayout:
 
 
 # ---------------------------------------------------------------------------
+# Page header: heading and view switch
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+class TestPageHeader:
+    """The heading shares its row with the List/Schedule switch only while both fit."""
+
+    @pytest.mark.parametrize("url_name", ["talk_list", "schedule"])
+    def test_the_header_may_wrap(
+        self,
+        client: Client,
+        public_event: Event,
+        url_name: str,
+    ) -> None:
+        """In Portuguese the two are wider than a phone, and the whole page scrolled sideways."""
+        body = client.get(reverse(url_name)).content.decode()
+
+        header = re.search(r'<div class="([^"]*)">\s*<h1', body)
+        assert header is not None
+        assert "flex-wrap" in header[1].split()
+
+
+# ---------------------------------------------------------------------------
 # Filter bar: one height and one centre line, on both pages
 # ---------------------------------------------------------------------------
 @pytest.mark.django_db
