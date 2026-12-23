@@ -8,7 +8,7 @@
 # those fixes, so the digest is kept fresh by Renovate's dockerfile manager, which expands this ARG,
 # re-resolves the digest behind ":latest", and opens a PR whenever it moves. Tag + digest together
 # gives both reproducibility and patching.
-ARG WOLFI_BASE=cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd
+ARG WOLFI_BASE=cgr.dev/chainguard/wolfi-base:latest@sha256:0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc
 
 # Tailwind CLI release, one version and sha256 per architecture, since each downloads its own
 # binary. Pinned, not "latest": the same commit must build the same CSS, and a "latest" URL also
