@@ -74,8 +74,8 @@ dependencies, and generated files.
     the `read:packages` scope. GHCR does not accept fine-grained tokens. Set a short expiry:
     PioneersHub refuses classic tokens that are valid for more than 366 days.
 
-2. Before you approve a deploy, log in as `<deploy-user>` on `<server>` and paste the token as the
-    password:
+2. Start the deploy and wait until the build has finished and the run asks for approval. Then log in
+    on `<server>` as `<deploy-user>`, and paste the token as the password:
 
     ```bash
     docker login ghcr.io -u <github-username>
@@ -89,7 +89,8 @@ dependencies, and generated files.
     docker pull ghcr.io/pioneershub/conference-portal-static:<image-tag>
     ```
 
-4. Approve the deploy. When it has finished, remove the login:
+4. Approve the deploy. When it has finished, remove the login, again on `<server>` as
+    `<deploy-user>`:
 
     ```bash
     docker logout ghcr.io
@@ -280,8 +281,8 @@ To turn it on, use an account with `sudo` on `<server>`, except where a step say
 
 2. On GitHub, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
     with read-only access to public repositories and no other permissions. The GitHub CLI needs a
-    token even for public images. If the packages are private, the server also needs the
-    [registry login](#public-or-private-packages).
+    token even for public images. If the packages are private, `<deploy-user>` must also be
+    [logged in to the registry](#public-or-private-packages) for step 4. Log out after it.
 
 3. On `<server>`, as `<deploy-user>`, save the token in a file that only this account can read. Run
     this command on its own, then paste the token and press Enter:
@@ -350,14 +351,16 @@ and `CONTAINER_PREFIX`. If you place two sites on one host, set a distinct `DJAN
 
 1. Open a pull request and wait for `ci.yml` (`checks.yml`) to pass before merging to `main`.
 2. Push a `<target>/<version>` tag or trigger the `deploy` workflow manually.
-3. If the packages are private, [log in on the server](#public-or-private-packages) first.
+3. If the packages are private, wait until the build has finished, then
+    [log in on the server](#public-or-private-packages).
 4. Approve the pending deployment in the target GitHub Environment.
 5. Read the deploy log to make sure that the health check passed.
+6. If the packages are private, run `docker logout ghcr.io` on `<server>` as `<deploy-user>`.
 
 Deploys to different targets run in parallel. Only one deploy per target runs at a time.
 
-Old images stay on the server, so that a rollback does not need the registry. To free disk space,
-list them and remove the tags that no site uses:
+Old images stay on the server, so that an automatic rollback does not need the registry. To free
+disk space, list them and remove the tags that no site uses:
 
 ```bash
 docker image ls 'ghcr.io/pioneershub/conference-portal*'
@@ -388,6 +391,9 @@ If you have direct SSH access with the deploy key, you can trigger the forced co
 ```bash
 ssh -i ci-<target> <user>@<host> "<good-sha>"
 ```
+
+Both ways of rolling back by hand download the images again, even if the server still has them. If
+the packages are private, [log in](#public-or-private-packages) first and log out afterwards.
 
 See [Operations](operations.md) for daily operational tasks.
 
