@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Run as root in the host
 if [[ "$(id -u)" -ne 0 ]]; then
-    echo "This script must be run as root"
+    echo "This script must be run as root" >&2
     exit 1
 fi
 
@@ -71,7 +71,7 @@ chown -R "${DEPLOY_USER}:${NGINX_GID}" "${STATIC_DIR}"
 # DEFAULT_EVENT is optional: pre-create its talk_images subdir only when set. Without this
 # default the script aborts under `set -u` when the documented invocation does not export it.
 DEFAULT_EVENT="${DEFAULT_EVENT:-}"
-MEDIA_TALK_IMAGES="${MEDIA_DIR}/talk_images"
+MEDIA_TALK_IMAGES="${MEDIA_DIR%/}/talk_images"
 if [[ -n "${DEFAULT_EVENT}" ]]; then
     MEDIA_TALK_IMAGES="${MEDIA_TALK_IMAGES}/${DEFAULT_EVENT}"
 fi
@@ -85,3 +85,7 @@ mkdir -p "${LOGS_DIR}"
 chown -R "${DJANGO_UID}:${DJANGO_GID}" "${LOGS_DIR}"
 find "${LOGS_DIR}" -type d -print0 | xargs -0 chmod 700
 find "${LOGS_DIR}" -type f -print0 | xargs -0 -r chmod 600
+
+# Show the result, so that a typo in the domain or an unexpected nginx group is easy to spot.
+echo "Permissions set for ${APP_DOMAIN}:"
+ls -ld "${STATIC_DIR}" "${MEDIA_DIR}" "${LOGS_DIR}"

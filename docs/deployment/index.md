@@ -156,8 +156,10 @@ The static directory belongs to the deploy account because `deploy-event` writes
 without sudo, with the same `755`/`644` modes (see
 [CI/CD](ci-cd.md#4-ownership-so-the-deploy-needs-no-sudo)). The app container never mounts it: the
 `staticfiles.json` manifest it needs is in the image. The script refuses to run when it cannot tell
-who the deploy account is, rather than guess `root`. When `DEFAULT_EVENT` is set, the script also
-pre-creates the event's `talk_images/` subdirectory under media.
+who the deploy account is, rather than guess `root`. When it finishes, it lists the three
+directories with their owners and modes, so check there that the paths and the nginx group are
+right. When `DEFAULT_EVENT` is set, the script also pre-creates the event's `talk_images/`
+subdirectory under media.
 
 ## Environment files
 

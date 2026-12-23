@@ -37,7 +37,7 @@ echo "chown $*" >> "$CALLS"
 find "${@: -1}" \\( -type f ! -perm -004 -o -type d ! -perm -005 \\) |
   sed 's/^/unreadable /' >> "$CALLS"
 """
-HOST_COMMANDS = ("mkdir", "chown", "chmod", "find", "xargs")
+HOST_COMMANDS = ("mkdir", "chown", "chmod", "find", "xargs", "ls")
 
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 
@@ -99,7 +99,7 @@ def test_the_domain_names_the_directories(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert [call for call in calls if call.startswith("mkdir")] == [
         "mkdir -p /var/cache/talks.example.com/staticfiles/",
-        "mkdir -p /var/opt/talks.example.com/media//talk_images",
+        "mkdir -p /var/opt/talks.example.com/media/talk_images",
         "mkdir -p /var/log/talks.example.com/",
     ]
 
@@ -157,3 +157,14 @@ def test_an_unknown_nginx_group_stops_the_script_before_it_changes_anything(tmp_
     assert result.returncode == 1
     assert "set NGINX_GID" in result.stderr
     assert calls == []
+
+
+def test_the_result_is_shown(tmp_path: Path) -> None:
+    """Listing the directories is what makes a typo in the domain visible."""
+    result, calls = _run(tmp_path, {"APP_DOMAIN": "talks.example.com"})
+
+    assert "Permissions set for talks.example.com:" in result.stdout
+    assert calls[-1] == (
+        "ls -ld /var/cache/talks.example.com/staticfiles/ /var/opt/talks.example.com/media/"
+        " /var/log/talks.example.com/"
+    )
