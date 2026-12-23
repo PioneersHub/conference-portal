@@ -153,7 +153,7 @@ Everything is overridable via environment variables: `APP_DOMAIN`, `MEDIA_DIR`, 
 
 The static directory belongs to the deploy account because `deploy-event` writes the assets into it
 without sudo, with the same `755`/`644` modes (see
-[CI/CD](ci-cd.md#5-ownership-so-the-deploy-needs-no-sudo)). The app container never mounts it: the
+[CI/CD](ci-cd.md#4-ownership-so-the-deploy-needs-no-sudo)). The app container never mounts it: the
 `staticfiles.json` manifest it needs is in the image. The script refuses to run when it cannot tell
 who the deploy account is, rather than guess `root`. When `DEFAULT_EVENT` is set, the script also
 pre-creates the event's `talk_images/` subdirectory under media.

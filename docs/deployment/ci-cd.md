@@ -45,6 +45,16 @@ Each build publishes two container images to GHCR (GitHub Container Registry) us
 - `ghcr.io/pioneershub/event-talks-static`: a `scratch` image holding only the collected static
     files.
 
+Both packages are public, so servers pull them without a registry login. They hold only code from
+this public repository, its public dependencies, and generated files. Never push an image built on a
+laptop to these packages, because it can contain untracked local files.
+
+!!! note "Only when a package is new"
+
+    GHCR creates every new package as private. After the first build, and before you approve the
+    deployment, open the package settings on GitHub and change the visibility to public. A public
+    package cannot be made private again.
+
 Because both images share one build and one tag, the `staticfiles.json` manifest inside the app
 image always matches the files that Nginx serves. Each site pins its own `IMAGE_TAG=<sha>` in
 `.env`, so different sites can run different commits at the same time.
@@ -75,7 +85,7 @@ ______________________________________________________________________
 
 ## One-time setup
 
-Complete steps 1 through 6 once per target site. Replace `<target>` with the site domain,
+Complete steps 1 through 5 once per target site. Replace `<target>` with the site domain,
 `<deploy-user>` with the unprivileged deploy account on that host, and `<server>` with the
 management address of that host.
 
@@ -112,16 +122,7 @@ scp docker/deploy/deploy-event.sh <server>:/tmp/deploy-event
 ssh <server> 'sudo install -o root -g root -m 0755 /tmp/deploy-event /usr/local/bin/deploy-event && rm /tmp/deploy-event'
 ```
 
-### 4. Grant GHCR pull access on the server
-
-GHCR packages default to private. Choose one approach:
-
-- Private (recommended): create a fine-grained GitHub PAT (Personal Access Token) with only
-    `read:packages`. On `<server>`, run
-    `echo "<TOKEN>" | docker login ghcr.io -u <github-username> --password-stdin`.
-- Public: set both packages to public in GitHub package settings so no server login is required.
-
-### 5. Ownership so the deploy needs no sudo
+### 4. Ownership so the deploy needs no sudo
 
 Make sure that `<deploy-user>` owns the compose directory and static cache directory and belongs to
 the `docker` group:
@@ -139,7 +140,7 @@ ssh <server> '
 give directory ownership to `www-data`. That breaks the next deploy because `deploy-event` cannot
 write new assets.
 
-### 6. Configure the GitHub Environment and secrets
+### 5. Configure the GitHub Environment and secrets
 
 1. Open repository Settings, then Environments, then New environment.
 2. Name the environment to match `<target>` exactly (for example `talks.pycon.de`).
@@ -157,7 +158,7 @@ Keep all four values as secrets because the management host and deploy account n
 The deploy workflow checks for all four secrets before connecting and stops right away if any secret
 is missing.
 
-### 7. Protect the main branch
+### 6. Protect the main branch
 
 Enable branch protection on `main` and require the `ci` workflow (`checks.yml`) to pass before
 merge. Because the deploy workflow accepts only commits on `main`, branch protection prevents
@@ -174,7 +175,8 @@ to GitHub and GHCR. Server-side verification is off by default.
 To enable provenance checks on `<server>`:
 
 1. Install the GitHub CLI with `sudo apt install gh`.
-2. Export `GH_TOKEN` for `<deploy-user>` using the `read:packages` token from step 4.
+2. Export `GH_TOKEN` for `<deploy-user>`. The GitHub CLI needs a token even for public images. A
+    fine-grained token with read-only access to public repositories is enough.
 3. Set `VERIFY_ATTESTATION="true"` in `/usr/local/bin/deploy-event`.
 
 To test verification manually on `<server>`:
@@ -194,11 +196,11 @@ ______________________________________________________________________
 
 !!! warning "Create the protected environment first"
 
-    Create the protected GitHub Environment (step 6) before adding the domain to the allowlist. If a tag
+    Create the protected GitHub Environment (step 5) before adding the domain to the allowlist. If a tag
     names an allowlisted target with no existing environment, GitHub creates an unprotected environment
     with no reviewer gate.
 
-1. Run one-time setup steps 1 through 6 for the new domain.
+1. Run one-time setup steps 1 through 5 for the new domain.
 2. Add the domain to `ALLOWED_TARGETS` in
     [`docker/deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh).
 3. Add the domain in three places inside
