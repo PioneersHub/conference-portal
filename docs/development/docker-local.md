@@ -124,7 +124,7 @@ dcl config | grep 'image: talks'
 ## 3. Start Postgres
 
 ```bash
-dcl up -d db
+dcl up -d --wait db
 ```
 
 The database credentials (`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`) come from
@@ -218,7 +218,7 @@ docker buildx bake --allow=fs.read=..
 rm -rf ../.local/staticfiles
 mv staticfiles ../.local/staticfiles
 
-dcl up -d db
+dcl up -d --wait db
 
 # Optional: start from a backup instead of an empty database.
 dcl exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d postgres \
