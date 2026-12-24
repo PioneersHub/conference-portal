@@ -2,12 +2,15 @@
 
 # ruff: noqa: PLC0415, PLR2004
 
+import re
+import time
 from datetime import timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
+from django.contrib.admin import ActionLocation
 from django.contrib.admin.models import LogEntry
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import Permission
@@ -941,3 +944,46 @@ class TestActionsAskForTheChangePermission:
         assert question.status == Question.Status.APPROVED
         entry = LogEntry.objects.get()
         assert (entry.user, entry.object_id) == (admin_user, str(question.pk))
+
+    def test_an_edit_after_the_page_was_opened_is_not_approved(
+        self, client: Client, admin_user: CustomUser, question: Question
+    ) -> None:
+        """Nobody has read the new text yet, whether the action runs in the list or on the form."""
+        client.force_login(admin_user)
+        changelist = reverse("admin:talks_question_changelist")
+        shown_at = re.search(
+            r'name="shown_at" value="([0-9.]+)"', client.get(changelist).content.decode()
+        )
+        assert shown_at is not None
+        question.content = "Something else"
+        question.save()
+
+        data = {"action": "approve_questions", "_selected_action": [question.pk]}
+        response = client.post(changelist, {**data, "shown_at": shown_at[1]}, follow=True)
+        question.refresh_from_db()
+        assert question.status == Question.Status.PENDING
+        assert "changed since you opened this page" in response.content.decode()
+
+        client.post(changelist, {**data, "shown_at": time.time()})
+        question.refresh_from_db()
+        assert question.status == Question.Status.APPROVED
+
+    def test_the_form_of_one_question_sends_the_time_as_well(
+        self, client: Client, admin_user: CustomUser, question: Question
+    ) -> None:
+        """Django gives the fields of that action menu another name."""
+        client.force_login(admin_user)
+        url = reverse("admin:talks_question_change", args=[question.pk])
+        names = re.findall(r'name="([^"]*shown_at)"', client.get(url).content.decode())
+        assert names == [f"{ActionLocation.CHANGE_FORM.value}-shown_at"]
+        prefix = names[0].removesuffix("-shown_at")
+        client.post(
+            url,
+            {
+                f"{prefix}-action": "approve_questions",
+                "_selected_action": [question.pk],
+                names[0]: 0,
+            },
+        )
+        question.refresh_from_db()
+        assert question.status == Question.Status.PENDING

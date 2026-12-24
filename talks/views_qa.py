@@ -18,10 +18,12 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.crypto import constant_time_compare
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import (
     gettext_lazy as _,
@@ -761,6 +763,18 @@ class QuestionUpdateView(
         user = cast("CustomUser", self.request.user)
         return Question.objects.filter(talk__in=Talk.objects.accessible_to(user))
 
+    def get_object(self, queryset: Any = None) -> Question:
+        """Lock the row on POST, so a moderator's decision cannot land between load and save."""
+        questions = self.get_queryset() if queryset is None else queryset
+        if self.request.method == "POST":
+            questions = questions.select_for_update(of=("self",))
+        return get_object_or_404(questions, pk=self.kwargs["question_id"])
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        """Keep the lock until the edit is saved, also without ATOMIC_REQUESTS."""
+        with transaction.atomic():
+            return super().post(request, *args, **kwargs)
+
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         """Add status filter to context."""
         ctx = super().get_context_data(**kwargs)
@@ -773,6 +787,14 @@ class QuestionUpdateView(
     ) -> HttpResponse:
         """Persist changes, reset the votes, and re-decide the status as if newly asked."""
         question: Question = form.instance
+        # ``dispatch`` checked a copy without a lock. A moderator may have decided since then.
+        if question.status not in _EDITABLE_STATUSES:
+            return _qa_error_response(
+                self.request,
+                _("Answered or rejected questions cannot be edited."),
+                HTTPStatus.CONFLICT,
+                question.talk_id,
+            )
         was_published = question.status in _PUBLIC_STATUSES
 
         # An edit replaces the body, so the old approval no longer applies to what is there now.
@@ -789,7 +811,9 @@ class QuestionUpdateView(
             question.status = Question.Status.PENDING
             question.flag_reason = reason
 
-        response = super().form_valid(form)
+        # Only what an edit may change, and never an INSERT when the row is gone.
+        question.save(update_fields=["content", "status", "flag_reason", "updated_at"])
+        response = redirect(self.get_success_url())
 
         # Reset the count. Votes were cast on the previous wording, so they say nothing about
         # this one. The author's own vote stays, which leaves the question exactly where a newly
@@ -879,7 +903,12 @@ def _moderate_question(
     action: str,
     success_message: StrOrPromise,
 ) -> HttpResponse:
-    """Apply a moderator-only state change to a question and respond."""
+    """
+    Apply a moderator-only state change to a question and respond.
+
+    ``seen`` in the form is the digest of the wording the moderator had on the screen. The author of
+    a waiting question can still edit it, and the decision must not publish text nobody read.
+    """
     # Refused before the lookup, so someone who moderates nothing gets the same 403 whether or not
     # a question exists at this id.
     if not moderates_any_event(request.user):
@@ -889,7 +918,20 @@ def _moderate_question(
         # A moderator of another event. A 404, the same answer as for an id that does not exist:
         # a 403 here would confirm a held question to someone who is not shown it.
         raise Http404
-    getattr(question, action)()
+    with transaction.atomic():
+        # Locked and read again: the author may edit the question until the decision is stored.
+        question = get_object_or_404(
+            Question.objects.select_for_update(of=("self",)).select_related("talk__event"),
+            pk=question.pk,
+        )
+        if not constant_time_compare(request.POST.get("seen", ""), question.content_digest):
+            return _qa_error_response(
+                request,
+                _("This question was changed. Please read it again before you decide."),
+                HTTPStatus.CONFLICT,
+                question.talk_id,
+            )
+        getattr(question, action)()
     _flash(request, messages.SUCCESS, success_message)
 
     if wants_htmx_fragment(request):

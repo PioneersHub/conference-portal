@@ -5,6 +5,7 @@ This module provides models for allowing users to ask questions about talks, vot
 receive answers from speakers or moderators.
 """
 
+import hashlib
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from django.conf import settings
@@ -182,6 +183,11 @@ class Question(models.Model):
         self.status = self.Status.ANSWERED
         self.flag_reason = ""
         self.save(update_fields=["status", "flag_reason", "updated_at"])
+
+    @property
+    def content_digest(self) -> str:
+        """Identify the wording a moderator was shown, so the decision applies to no other."""
+        return hashlib.sha256(self.content.encode()).hexdigest()
 
     def mark_as_pending(self, reason: str = "") -> None:
         """

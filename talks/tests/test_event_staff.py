@@ -197,7 +197,10 @@ class TestQuestionModeration:
         question = _pending_question(staffed_talk)
         client.force_login(event_staff)
 
-        response = client.post(reverse("question_approve", kwargs={"question_id": question.pk}))
+        response = client.post(
+            reverse("question_approve", kwargs={"question_id": question.pk}),
+            {"seen": question.content_digest},
+        )
 
         assert response.status_code == HTTPStatus.FOUND
         question.refresh_from_db()

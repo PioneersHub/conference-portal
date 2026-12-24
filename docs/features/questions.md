@@ -57,8 +57,14 @@ A logged-in user can edit their own question (`QuestionUpdateView`). Editing cle
 the author's own, because the votes were cast on the old wording, and the attendee is told their
 votes were reset. An edit replaces the whole text, so it needs the same right as asking: a ticket
 for the event, or an event open to anyone. If the author lost their ticket, an edit gets the same
-403 as a new question. One account may edit 20 times in 10 minutes (`QA_EDIT_RATE_LIMIT`). A user
-can delete their own question; moderators can delete any question.
+403 as a new question. One account may edit 20 times in 10 minutes (`QA_EDIT_RATE_LIMIT`).
+
+A moderator's click applies only to the wording on the moderator's screen. If the author changed the
+question meanwhile, nothing happens and the moderator is asked to read it again. In Django Admin,
+the actions that approve or mark as answered leave out questions that changed after the page was
+opened.
+
+A user can delete their own question; moderators can delete any question.
 
 ## Voting
 

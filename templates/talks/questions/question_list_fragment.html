@@ -147,13 +147,13 @@
                   <button type="button"
                           class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-red hover:bg-red-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-post="{% url 'question_reject' question.id %}"
-                          hx-vals='{"status_filter":"{{ status_filter }}"}'
+                          hx-vals='{"status_filter":"{{ status_filter }}","seen":"{{ question.content_digest }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML">{% svg 'x-mark' "h-4 w-4" %} {% translate "Reject Question" %}</button>
                   <button type="button"
                           class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-blue hover:bg-blue-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-post="{% url 'question_mark_answered' question.id %}"
-                          hx-vals='{"status_filter":"{{ status_filter }}"}'
+                          hx-vals='{"status_filter":"{{ status_filter }}","seen":"{{ question.content_digest }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML">
                     {% svg 'chat-bubble-left-ellipsis' "h-4 w-4" %} {% translate "Mark Answered" %}
@@ -164,7 +164,7 @@
                   <button type="button"
                           class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-red hover:bg-red-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-post="{% url 'question_reject' question.id %}"
-                          hx-vals='{"status_filter":"{{ status_filter }}"}'
+                          hx-vals='{"status_filter":"{{ status_filter }}","seen":"{{ question.content_digest }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML">{% svg 'x-mark' "h-4 w-4" %} {% translate "Reject Question" %}</button>
                 {% endif %}
@@ -176,7 +176,7 @@
                   <button type="button"
                           class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-green hover:bg-green-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-post="{% url 'question_approve' question.id %}"
-                          hx-vals='{"status_filter":"{{ status_filter }}"}'
+                          hx-vals='{"status_filter":"{{ status_filter }}","seen":"{{ question.content_digest }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML">{% svg 'check-circle' "h-4 w-4" %} {% translate "Approve" %}</button>
                 {% endif %}
@@ -184,7 +184,7 @@
                   <button type="button"
                           class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-red hover:bg-red-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-post="{% url 'question_reject' question.id %}"
-                          hx-vals='{"status_filter":"{{ status_filter }}"}'
+                          hx-vals='{"status_filter":"{{ status_filter }}","seen":"{{ question.content_digest }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML">{% svg 'x-mark' "h-4 w-4" %} {% translate "Reject Question" %}</button>
                 {% endif %}

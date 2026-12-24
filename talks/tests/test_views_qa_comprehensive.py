@@ -241,8 +241,11 @@ class TestModerationNonHtmx:
         """Redirect after rejecting a question via non-HTMX POST."""
         client.force_login(staff_user)
         url = reverse("question_reject", args=[question.pk])
-        response = client.post(url)
+        response = client.post(url, {"seen": question.content_digest})
         assert response.status_code == HTTPStatus.FOUND
+        before = question.status
+        question.refresh_from_db()
+        assert question.status != before
 
     def test_mark_answered_redirects(
         self,
@@ -253,8 +256,11 @@ class TestModerationNonHtmx:
         """Redirect after marking a question as answered via non-HTMX POST."""
         client.force_login(staff_user)
         url = reverse("question_mark_answered", args=[question.pk])
-        response = client.post(url)
+        response = client.post(url, {"seen": question.content_digest})
         assert response.status_code == HTTPStatus.FOUND
+        before = question.status
+        question.refresh_from_db()
+        assert question.status != before
 
     def test_approve_redirects(
         self,
@@ -267,8 +273,11 @@ class TestModerationNonHtmx:
         question.save()
         client.force_login(staff_user)
         url = reverse("question_approve", args=[question.pk])
-        response = client.post(url)
+        response = client.post(url, {"seen": question.content_digest})
         assert response.status_code == HTTPStatus.FOUND
+        before = question.status
+        question.refresh_from_db()
+        assert question.status != before
 
     @pytest.mark.parametrize("action", ["question_mark_answered", "question_approve"])
     def test_non_moderator_is_forbidden(

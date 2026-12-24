@@ -149,6 +149,7 @@ class TestAttendeeAndOrganizerJourneys:
         # 2. Event moderator approves the pending question.
         approve_resp = mod_client.post(
             reverse("question_approve", args=[question.pk]),
+            {"seen": question.content_digest},
             HTTP_HX_REQUEST="true",
         )
         assert approve_resp.status_code == HTTPStatus.OK

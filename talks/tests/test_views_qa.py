@@ -263,7 +263,7 @@ class TestQuestionModeration:
         """Staff users can reject questions."""
         client.force_login(staff_user)
         url = reverse("question_reject", args=[question.pk])
-        response = client.post(url, HTTP_HX_REQUEST="true")
+        response = client.post(url, {"seen": question.content_digest}, HTTP_HX_REQUEST="true")
         assert response.status_code == HTTPStatus.OK
         question.refresh_from_db()
         assert question.status == Question.Status.REJECTED
@@ -290,7 +290,7 @@ class TestQuestionModeration:
         """Staff users can mark questions as answered."""
         client.force_login(staff_user)
         url = reverse("question_mark_answered", args=[question.pk])
-        response = client.post(url, HTTP_HX_REQUEST="true")
+        response = client.post(url, {"seen": question.content_digest}, HTTP_HX_REQUEST="true")
         assert response.status_code == HTTPStatus.OK
         question.refresh_from_db()
         assert question.status == Question.Status.ANSWERED
@@ -306,7 +306,7 @@ class TestQuestionModeration:
         question.save()
         client.force_login(staff_user)
         url = reverse("question_approve", args=[question.pk])
-        response = client.post(url, HTTP_HX_REQUEST="true")
+        response = client.post(url, {"seen": question.content_digest}, HTTP_HX_REQUEST="true")
         assert response.status_code == HTTPStatus.OK
         question.refresh_from_db()
         assert question.status == Question.Status.APPROVED
@@ -322,7 +322,7 @@ class TestQuestionModeration:
         url = reverse("question_mark_answered", args=[question.pk])
         response = client.post(
             url,
-            {"status_filter": "approved"},
+            {"status_filter": "approved", "seen": question.content_digest},
             HTTP_HX_REQUEST="true",
         )
         assert response.status_code == HTTPStatus.OK
@@ -342,7 +342,7 @@ class TestQuestionModeration:
         url = reverse("question_reject", args=[question.pk])
         response = client.post(
             url,
-            {"status_filter": "approved"},
+            {"status_filter": "approved", "seen": question.content_digest},
             HTTP_HX_REQUEST="true",
         )
         assert response.status_code == HTTPStatus.OK
@@ -611,7 +611,12 @@ class TestQaMessages:
         question.save(update_fields=["status"])
         client.force_login(staff_user)
 
-        client.post(reverse("question_approve", args=[question.pk]), HTTP_HX_REQUEST="true")
+        response = client.post(
+            reverse("question_approve", args=[question.pk]),
+            {"seen": question.content_digest},
+            HTTP_HX_REQUEST="true",
+        )
+        assert response.status_code == HTTPStatus.OK
         page = client.get(reverse("talk_questions", args=[talk.pk]))
 
         assert list(page.context["messages"]) == []

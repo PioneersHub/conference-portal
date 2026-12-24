@@ -203,7 +203,10 @@ class TestPendingTransitions:
             status=Question.Status.PENDING,
         )
         client.force_login(moderator)
-        response = client.post(reverse("question_approve", kwargs={"question_id": question.pk}))
+        response = client.post(
+            reverse("question_approve", kwargs={"question_id": question.pk}),
+            {"seen": question.content_digest},
+        )
         assert response.status_code in (HTTPStatus.OK, HTTPStatus.FOUND)
 
         question.refresh_from_db()
@@ -540,3 +543,25 @@ class TestEditingGoesBackThroughModeration:
         body = response.content.decode()
         assert "resets the votes" in body
         assert "sends it back to a moderator" in body
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("route", ["question_approve", "question_reject", "question_mark_answered"])
+def test_a_decision_applies_only_to_the_wording_shown(client: Client, route: str) -> None:
+    """The author may edit a waiting question between the display and the click."""
+    event = baker.make(Event, qa_mode=Event.QAMode.MODERATED)
+    moderator = baker.make(CustomUser, email="m@example.com")
+    moderator.moderated_events.add(event)
+    client.force_login(moderator)
+    question = baker.make(Question, talk__event=event, content="Harmless", status="pending")
+    seen = question.content_digest
+    page = client.get(reverse("talk_questions", args=[question.talk_id]))
+    assert f'"seen":"{seen}"' in page.content.decode()
+
+    Question.objects.update(content="Abusive")
+    url, htmx = reverse(route, args=[question.pk]), {"HX-Request": "true"}
+    assert client.post(url, {"seen": seen}, headers=htmx).status_code == HTTPStatus.CONFLICT
+    question.refresh_from_db()
+    assert question.status == "pending"
+    data = {"seen": question.content_digest}
+    assert client.post(url, data, headers=htmx).status_code == HTTPStatus.OK

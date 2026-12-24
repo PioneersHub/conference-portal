@@ -5,9 +5,14 @@ Split out from ``talks.admin`` so the Q&A admin classes live next to each other 
 core Talk/Room/Speaker admins along.
 """
 
+import time
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
+from django.contrib.admin import ActionLocation
+from django.contrib.admin.helpers import ActionForm
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef
 from django.utils import timezone
@@ -33,6 +38,27 @@ class AnswerInline(admin.TabularInline[Answer, Question]):
     autocomplete_fields = ("user",)
     fields = ("content", "user", "is_official", "created_at")
     readonly_fields = ("created_at",)
+
+
+class _QuestionActionForm(ActionForm):
+    """The action menu, with the time the page was opened."""
+
+    shown_at = forms.FloatField(
+        label="",
+        required=False,
+        initial=time.time,
+        widget=forms.HiddenInput,
+    )
+
+
+def _page_opened_at(request: HttpRequest) -> datetime | None:
+    """Return when the page was opened that sent this action, or None when it does not say."""
+    for name in ("shown_at", f"{ActionLocation.CHANGE_FORM.value}-shown_at"):
+        try:
+            return datetime.fromtimestamp(float(request.POST[name]), tz=UTC)
+        except KeyError, ValueError, OverflowError, OSError:
+            continue
+    return None
 
 
 @admin.register(Question)
@@ -73,6 +99,7 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
         "reject_questions",
         "mark_as_answered",
     )
+    action_form = _QuestionActionForm
     readonly_fields = ("vote_count", "created_at", "updated_at")
     # A plain dropdown would list every talk and every account.
     autocomplete_fields = ("talk", "user")
@@ -140,15 +167,36 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
         *,
         clear_flag: bool = False,
     ) -> None:
-        """Update *queryset*'s status and notify the admin user."""
+        """
+        Update *queryset*'s status and notify the admin user.
+
+        ``clear_flag`` marks the decisions that put a question in front of everybody. Those leave
+        out what was edited after the page was opened: nobody read that text yet.
+        """
         fields: dict[str, Any] = {"status": status, "updated_at": timezone.now()}
         if clear_flag:
             fields["flag_reason"] = ""
         with transaction.atomic():
-            questions = list(queryset)
+            # Not a lock on *queryset* itself: PostgreSQL refuses one on a query with a count.
+            chosen = list(queryset.values_list("pk", flat=True))
+            selected = Question.objects.select_for_update().filter(pk__in=chosen)
+            shown_at = _page_opened_at(request) if clear_flag else None
+            questions = [
+                question
+                for question in selected
+                if shown_at is None or question.updated_at <= shown_at
+            ]
             Question.objects.filter(pk__in=[question.pk for question in questions]).update(**fields)
             log_changes(request, questions, f"Set to {status.value} by an admin action.")
+            skipped = len(selected) - len(questions)
         self.message_user(request, message_template % {"count": len(questions)})
+        if skipped:
+            self.message_user(
+                request,
+                _("%(count)d question(s) changed since you opened this page. Read them again.")
+                % {"count": skipped},
+                messages.WARNING,
+            )
 
     @admin.action(
         description=_("Send this question back for review"),
