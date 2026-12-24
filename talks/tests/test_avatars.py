@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import respx
+    from pytest_django import Settings
 
 
 pytestmark = pytest.mark.httpx2(assert_all_called=False)
@@ -201,6 +202,21 @@ def test_a_redirect_to_an_invalid_url_is_a_failed_download(
 
     assert avatars.download_avatar_bytes_sync(_URL) is None
     assert asyncio.run(_download_async(_URL)) is None
+
+
+def test_forgetting_a_photo_never_raises(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, settings: Settings
+) -> None:
+    """A file that cannot be deleted must not stop the deletion of the speaker."""
+    settings.AVATAR_CACHE_DIR = tmp_path
+    avatars.forget_avatar("")
+
+    def _denied(_path: Path, *, missing_ok: bool) -> None:
+        raise PermissionError(missing_ok)
+
+    monkeypatch.setattr("pathlib.Path.unlink", _denied)
+    with pytest.warns(UserWarning, match="Avatar cache delete failed"):
+        avatars.forget_avatar(_URL)
 
 
 class TestPrefetchAvatarUrls:

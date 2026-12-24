@@ -85,9 +85,15 @@ and bounded on two axes:
     without that avatar.
 
 Avatars are cached in two tiers to avoid re-downloading the same photo for every card: an in-memory
-dict keyed by URL, and on-disk files under `media/avatars/` named by the SHA-256 of the URL. Before
-generation begins, the importer prefetches every unique avatar URL for accepted and confirmed
-submissions concurrently (bounded to eight connections) to warm both caches.
+dict keyed by URL, and on-disk files in a private folder (`AVATAR_CACHE_DIR`, below the system's
+temporary folder) named by the SHA-256 of the URL. The folder is not below `media/`, because the web
+server hands out everything there and an original photo can hold the place where it was taken. The
+file is deleted when the photo is replaced or removed. Before generation begins, the importer
+prefetches every unique avatar URL for accepted and confirmed submissions concurrently (bounded to
+eight connections) to warm both caches.
+
+Before December 2026 these files were in `media/avatars/`. The portal does not use that folder any
+more and does not delete it, so delete it by hand once after the update.
 
 The `--no-avatars` flag on the import command skips avatar rendering entirely, producing cards with
 just the title, speaker names, and code.

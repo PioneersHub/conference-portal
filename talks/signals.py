@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
+from talks.management.commands._pretalx.avatars import forget_avatar
 from talks.management.commands._pretalx.images import is_generated_card_name
 from talks.models import Speaker, Talk
 from talks.people import remove_needless_people
@@ -13,7 +14,9 @@ from talks.people import remove_needless_people
 
 @receiver(post_delete, sender=Speaker, dispatch_uid="talks.speaker_photo_deleted")
 def delete_speaker_photo(instance: Speaker, **_kwargs: Any) -> None:
-    """Delete our copy of a speaker's photo with the speaker: Django leaves the file behind."""
+    """Delete a speaker's photo with the speaker: Django leaves our copy of it behind."""
+    for url in {instance.avatar, instance.photo_source}:
+        forget_avatar(url)
     name, storage = instance.photo.name, instance.photo.storage
     if name:
         transaction.on_commit(lambda: storage.delete(name))

@@ -2,8 +2,8 @@
 Avatar caching (memory + disk) and async prefetch for speaker photos.
 
 Provides a two-tier cache (``AVATAR_CACHE`` in-memory dict + on-disk files under
-``MEDIA_ROOT/avatars/``) and an async prefetch routine that warms the cache before image generation
-begins.
+``settings.AVATAR_CACHE_DIR``) and an async prefetch routine that warms the cache before image
+generation begins.
 """
 
 # ruff: noqa: BLE001
@@ -57,8 +57,13 @@ def _url_to_cache_path(cache_dir: Path, url: str, ext: str = "webp") -> Path:
 
 
 def get_avatar_cache_dir() -> Path:
-    """Return ``MEDIA_ROOT/avatars/`` as a :class:`~pathlib.Path`."""
-    return Path(settings.MEDIA_ROOT) / "avatars"
+    """
+    Return the private folder for the unchanged downloads.
+
+    Never below ``MEDIA_ROOT``: the web server hands out everything there, and a photo straight from
+    a phone can hold the place where it was taken.
+    """
+    return Path(settings.AVATAR_CACHE_DIR)
 
 
 # ---------------------------------------------------------------------------
@@ -114,11 +119,27 @@ def save_avatar_bytes(cache_dir: Path, url: str, data: bytes) -> None:
         return
     path = _url_to_cache_path(cache_dir, url)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         path.write_bytes(data)
     except Exception as exc:
         warnings.warn(f"Avatar cache write failed: {exc!s}", stacklevel=2)
     AVATAR_CACHE[url] = data
+
+
+def forget_avatar(url: str) -> None:
+    """
+    Drop the unchanged download of *url* from both caches.
+
+    For a photo that was replaced or taken off Pretalx, and for a deleted speaker. Warns but does
+    not raise on I/O errors: a file that cannot be deleted must not keep the speaker.
+    """
+    if not url:
+        return
+    AVATAR_CACHE.pop(url, None)
+    try:
+        _url_to_cache_path(get_avatar_cache_dir(), url).unlink(missing_ok=True)
+    except OSError as exc:
+        warnings.warn(f"Avatar cache delete failed: {exc!s}", stacklevel=2)
 
 
 # ---------------------------------------------------------------------------

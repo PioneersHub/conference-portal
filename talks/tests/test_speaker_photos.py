@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 from io import BytesIO, StringIO
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -15,6 +16,7 @@ from PIL import Image
 from events.models import Event
 from talks.management.commands import sync_speaker_photos
 from talks.management.commands._pretalx import images, photos
+from talks.management.commands._pretalx.avatars import get_avatar_cache_dir, save_avatar_bytes
 from talks.management.commands._pretalx.client import PretalxClient
 from talks.management.commands._pretalx.context import ImportContext
 from talks.management.commands._pretalx.mixins import ProcessingMixin
@@ -26,7 +28,6 @@ from talks.tests._pretalx_factory import make_speaker, make_submission
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from django.test.client import Client
     from pytest_django import DjangoCaptureOnCommitCallbacks, Settings
@@ -64,7 +65,8 @@ def _image(size: tuple[int, int] = (900, 600), **save: Any) -> bytes:
 @pytest.fixture(autouse=True)
 def web(tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
     """Use an empty media folder, and return the files the fake internet serves, by address."""
-    settings.MEDIA_ROOT = tmp_path
+    settings.MEDIA_ROOT = tmp_path / "media"
+    settings.AVATAR_CACHE_DIR = tmp_path / "private"
     files: dict[str, bytes] = {}
     monkeypatch.setattr(photos, "download_avatar_bytes_sync", files.get)
     monkeypatch.setattr(photos, "get_cached_avatar_bytes", lambda _folder, _url: None)
@@ -299,6 +301,24 @@ class TestCopy:
         speaker.refresh_from_db()
         assert speaker.photo_url == NEW
         assert default_storage.listdir("speaker_photos")[1] == []
+
+    @pytest.mark.parametrize("how", ["photo removed", "speaker deleted"])
+    def test_the_original_is_private_and_goes_with_the_photo(
+        self, speaker: Speaker, web: dict[str, bytes], settings: Settings, how: str
+    ) -> None:
+        """The import also keeps the unchanged download, which can name the place it was taken."""
+        web[OLD] = _image()
+        save_avatar_bytes(get_avatar_cache_dir(), OLD, web[OLD])
+        copy_speaker_photos([speaker])
+        public = [file for file in Path(settings.MEDIA_ROOT).rglob("*") if file.is_file()]
+        assert len(public) == 1
+        assert public[0].read_bytes() != web[OLD]
+        if how == "photo removed":
+            Speaker.objects.update(avatar="")
+            copy_speaker_photos(Speaker.objects.all())
+        else:
+            Speaker.objects.all().delete()
+        assert list(Path(settings.AVATAR_CACHE_DIR).iterdir()) == []
 
 
 class TestRefreshLinks:

@@ -41,6 +41,14 @@ def _reset_active_language() -> Generator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _avatar_cache_of_the_test_run(
+    settings: Settings, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Keep the tests away from the photos a developer's own imports have downloaded."""
+    settings.AVATAR_CACHE_DIR = tmp_path_factory.getbasetemp() / "pretalx-avatars"
+
+
+@pytest.fixture(autouse=True)
 def _skip_retry_waits(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Let tenacity retry without actually waiting between attempts.

@@ -171,6 +171,7 @@ class TestGenerate:
     def _media(self, tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
         """Use an empty media folder, and serve the avatar from memory so nothing is fetched."""
         settings.MEDIA_ROOT = tmp_path
+        settings.AVATAR_CACHE_DIR = tmp_path / "private"
         photo = _png(Image.new("RGB", (300, 300), (255, 0, 0)))
         monkeypatch.setattr(
             "talks.management.commands._pretalx.avatars.AVATAR_CACHE", {self.AVATAR_URL: photo}

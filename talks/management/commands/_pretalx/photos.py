@@ -21,6 +21,7 @@ from PIL import Image, ImageOps
 from events.models import Event
 from talks.management.commands._pretalx.avatars import (
     download_avatar_bytes_sync,
+    forget_avatar,
     get_avatar_cache_dir,
     get_cached_avatar_bytes,
 )
@@ -209,6 +210,7 @@ def _store(speaker: Speaker, data: bytes | None) -> bool:
     row = Speaker.objects.filter(pk=speaker.pk, avatar=speaker.avatar, photo=old_name)
     saved = bool(row.update(photo=new_name, photo_source=source))
     if saved:
+        forget_avatar(speaker.photo_source)
         speaker.photo, speaker.photo_source = new_name, source
     unused = old_name if saved else new_name
     # A file that was lost comes back under its old name. Once saved it is in use, not left over.

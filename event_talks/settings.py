@@ -3,6 +3,7 @@
 import importlib.util
 import logging
 import re
+import tempfile
 import warnings
 from email.utils import formataddr
 from itertools import zip_longest
@@ -980,6 +981,9 @@ DJANGO_STRUCTLOG_STATUS_4XX_LOG_LEVEL = logging.INFO
 PRETALX_API_TOKEN = env("PRETALX_API_TOKEN", default="")
 # The only hosts that may receive the token. Each event's Pretalx URL is typed into the admin.
 PRETALX_API_HOSTS = env.list("PRETALX_API_HOSTS", default=["pretalx.com"])
+# Unchanged downloads of speaker photos. Never below MEDIA_ROOT, which the web server hands out. In
+# the container /tmp is the only other writable place, and every new container starts with it empty.
+AVATAR_CACHE_DIR = Path(tempfile.gettempdir()) / "pretalx-avatars"
 
 # Default event slug shown pre-selected on the login page
 DEFAULT_EVENT = env("DEFAULT_EVENT", default="")
