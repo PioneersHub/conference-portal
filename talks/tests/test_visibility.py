@@ -25,6 +25,7 @@ from utils.test_perf import assert_no_n_plus_one
 
 if TYPE_CHECKING:
     from django.test import Client
+    from pytest_django import Settings
 
 
 @pytest.fixture
@@ -515,3 +516,26 @@ def test_the_list_gate_matches_the_single_gate() -> None:
         unlock_video_access(talks, user)
         for talk in talks:
             assert talk.videos_unlocked is user_can_watch_videos(user, talk.event)
+
+
+@pytest.mark.django_db
+class TestLinksWithoutLogin:
+    """The transcript overview and the Slido links are public on purpose."""
+
+    def test_overview_of_a_hidden_event(self, client: Client, settings: Settings) -> None:
+        """Only the transcripts of single talks follow the video gate."""
+        settings.DEFAULT_EVENT = "gated"
+        overview = "https://transcripts.example.com/"
+        Event.objects.create(
+            name="Gated",
+            slug="gated",
+            visibility=Event.Visibility.HIDDEN,
+            transcriptions_url=overview,
+        )
+        assert overview in client.get(reverse("account_login")).content.decode()
+
+    def test_slido_link(self, client: Client, schedule_only_event: Event) -> None:
+        """People on site can ask on Slido without an account here."""
+        slido = "https://app.sli.do/event/abc"
+        talk = baker.make(Talk, event=schedule_only_event, title="Ask me", slido_link=slido)
+        assert slido in client.get(reverse("talk_detail", args=[talk.pk])).content.decode()

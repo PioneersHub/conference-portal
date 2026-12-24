@@ -95,6 +95,14 @@ Each closed view enforces authentication itself instead of relying only on URL m
 `talks/tests/test_access_policy.py` verifies every URL in `talks/urls.py` against a public event so
 no endpoint opens by accident.
 
+Two kinds of links to other sites need no login, on purpose:
+
+- The overview of all transcripts (`Event.transcriptions_url`) is in the page footer for everyone,
+    also for a hidden event. The transcript of a single talk follows the [video gate](#video-gate).
+- Whoever may see a talk also sees its Slido link.
+
+If one of those pages is not for everyone, restrict it on the other site or leave the field blank.
+
 Anonymous visitors can still bookmark talks. Those bookmarks stay in browser `localStorage` and
 merge into the user account automatically after login.
 

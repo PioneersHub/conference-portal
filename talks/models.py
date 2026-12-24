@@ -108,7 +108,9 @@ class Room(models.Model):
     slido_link = models.URLField(
         blank=True,
         default="",
-        help_text=_("Link to Slido for this room"),
+        help_text=_(
+            "Link to Slido for this room. Whoever may see the talk sees it, also without a login.",
+        ),
     )
 
     capacity_status: models.CharField[str, str] = models.CharField(
@@ -872,7 +874,10 @@ class Talk(models.Model):
     slido_link = models.URLField(
         blank=True,
         default="",
-        help_text=_("Link to questions on Slido. Overrides the room's link if provided."),
+        help_text=_(
+            "Link to questions on Slido. Overrides the room's link if provided. Whoever may see "
+            "the talk sees it, also without a login.",
+        ),
     )
     video_link = models.URLField(
         validators=[validate_video_link],

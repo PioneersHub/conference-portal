@@ -216,7 +216,10 @@ class Event(models.Model):
     transcriptions_url = models.URLField(
         blank=True,
         default="",
-        help_text=_("URL to the transcriptions overview page"),
+        help_text=_(
+            "URL to the transcriptions overview page. Everyone sees this link, also without a "
+            "login and for a hidden event. Restrict the page itself if it is not for everyone.",
+        ),
     )
 
     logo_svg_name = models.CharField(
