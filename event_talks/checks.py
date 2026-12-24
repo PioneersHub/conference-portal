@@ -123,7 +123,7 @@ def check_database_password(app_configs: Any = None, **kwargs: Any) -> list[Chec
     return [
         Error(
             "The password in DATABASE_URL is still the placeholder from docker/.env.",
-            hint="Change it in PostgreSQL first, then in DATABASE_URL and POSTGRES_PASSWORD.",
+            hint="Change it in PostgreSQL first, then in DATABASE_URL and APP_DB_PASSWORD.",
             id="event_talks.E004",
         )
     ]

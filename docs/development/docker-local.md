@@ -127,8 +127,11 @@ dcl config | grep 'image: talks'
 dcl up -d --wait db
 ```
 
-The database credentials (`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`) come from
-`docker/.env`. The compose file waits for the Postgres healthcheck before starting Django.
+The database credentials come from `docker/.env`: `POSTGRES_USER` is the superuser, and
+`APP_DB_USER` is the account the app signs in with. The first start of an empty volume creates both.
+If your volume is older, create the second one with
+`dcl exec -T db bash /var/lib/postgres/initdb/10-app-role.sh`. The compose file waits for the
+Postgres healthcheck before starting Django.
 
 ### If the pinned Chainguard image does not download
 
@@ -148,7 +151,9 @@ of the `db` service in your copy of `compose.yaml` to one of these, and do not c
 
 - `postgres:19-trixie`, the official image. Start it with an empty volume: the two images sort text
     with different library versions, so PostgreSQL warns about a collation mismatch on a volume that
-    the other image created. `dcl down -v` deletes the local database volume.
+    the other image created. `dcl down -v` deletes the local database volume. This image looks for
+    start scripts in another folder, so run
+    `dcl exec -T db bash /var/lib/postgres/initdb/10-app-role.sh` once before you start Django.
 
 `scripts/dev-setup.sh` can also take the image from a variable. From the repository root:
 
@@ -181,14 +186,19 @@ Skip this step if you do not have a backup to restore.
     dcl exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d postgres \
       -c "CREATE DATABASE \"$POSTGRES_DB\";"'
 
-    # Then import the backup
+    # Then import the backup, and make the app's account the owner of the tables
     cat /path/to/backup.sql | dcl exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+    dcl exec -T db bash /var/lib/postgres/initdb/10-app-role.sh
     ```
+
+    A dump from a server names that server's accounts. psql prints `role "..." does not exist` for them
+    and goes on; the last command sets the owner.
 
 === "pg_dumpall (full cluster)"
 
     ```bash
     cat /path/to/backup-all.sql | dcl exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d postgres'
+    dcl exec -T db bash /var/lib/postgres/initdb/10-app-role.sh
     ```
 
 ## 5. Start Django
@@ -270,6 +280,7 @@ dcl exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d postgres \
 dcl exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d postgres \
   -c "CREATE DATABASE \"$POSTGRES_DB\";"'
 cat /path/to/backup.sql | dcl exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+dcl exec -T db bash /var/lib/postgres/initdb/10-app-role.sh
 
 dcl up -d
 dcl ps

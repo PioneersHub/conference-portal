@@ -26,6 +26,8 @@ _ENV_READ = re.compile(r"(?<!\w)env(?:\.\w+)?\(\s*\"([A-Z][A-Z0-9_]*)\"")
 
 # Read by Docker Compose, the deploy script, or manage.py, never by settings.py.
 COMPOSE_ONLY = {
+    "APP_DB_PASSWORD",
+    "APP_DB_USER",
     "COMPOSE_BAKE",
     "COMPOSE_PROJECT_NAME",
     "CONTAINER_PREFIX",
@@ -40,6 +42,7 @@ COMPOSE_ONLY = {
     "POSTGRES_DB",
     "POSTGRES_PASSWORD",
     "POSTGRES_USER",
+    "REDIS_PASSWORD",
 }
 
 

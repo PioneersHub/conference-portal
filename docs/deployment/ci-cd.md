@@ -246,8 +246,9 @@ chmod 600 ~/<target>/.env
 When a release changes `docker/compose.yaml` or needs a new setting, update the server by hand
 before you deploy it. New PostgreSQL and Redis images reach a server only this way. If the file on
 the server differs from the one of the release, the deploy goes on and the run page shows a warning.
-Keep settings of one server out of `compose.yaml`: put them into a `compose.override.yaml` next to
-it, which Docker Compose reads too.
+Copy the folder `docker/postgres` together with it: it creates the database account of the app. Keep
+settings of one server out of `compose.yaml`: put them into a `compose.override.yaml` next to it,
+which Docker Compose reads too.
 
 A failed deploy rolls back to the `IMAGE_TAG` in `.env`, but only if that looks like a commit SHA.
 If the site already runs an image that was deployed by hand, with a tag such as `latest`, the first
@@ -452,8 +453,13 @@ docker exec <prefix>-postgres sh -c \
   'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
 docker exec -i <prefix>-postgres sh -c \
   'psql -U "$POSTGRES_USER" -v ON_ERROR_STOP=1 "$POSTGRES_DB"' < db-backups/<file>.sql
+docker exec <prefix>-postgres bash /var/lib/postgres/initdb/10-app-role.sh
 docker compose up -d django
 ```
+
+The script makes the app's own account the owner of the new database. Leave it out on a server that
+does not
+[have this account yet](operations.md#move-an-older-server-to-its-own-database-account-and-a-redis-password).
 
 Replace `<prefix>` with `CONTAINER_PREFIX` from `.env` and `<file>` with the dump filename for the
 failed SHA. Do not restore unless required. Restoring deletes every question, rating, and login

@@ -12,17 +12,18 @@ serves static and media files directly from disk.
 
 ## The docker/ directory
 
-| File                                                                                                                 | Purpose                                                                         |
-| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [`Dockerfile`](https://github.com/PioneersHub/conference-portal/blob/main/docker/Dockerfile)                         | Multi-stage build: builder, static-files export, hardened runtime               |
-| [`docker-bake.hcl`](https://github.com/PioneersHub/conference-portal/blob/main/docker/docker-bake.hcl)               | Buildx Bake definition for the `django` and `staticfiles-export` targets        |
-| [`compose.yaml`](https://github.com/PioneersHub/conference-portal/blob/main/docker/compose.yaml)                     | Production Compose file: PostgreSQL 19 + Redis 8 + the Django app               |
-| [`compose.local.yaml`](https://github.com/PioneersHub/conference-portal/blob/main/docker/compose.local.yaml)         | Local override: serve static files from Django, mount `.local/` dirs            |
-| [`docker-entrypoint.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/docker-entrypoint.sh)     | Container entrypoint: run migrations (with retry), then start uvicorn           |
-| [`ensure_permissions.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/ensure_permissions.sh)   | Host-side script that sets ownership of the media, log, and static dirs         |
-| [`backup_db.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/backup_db.sh)                     | Timestamped `pg_dump` of the running database (see [Operations](operations.md)) |
-| [`deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh) | Server-side forced-command deploy script (see [CI/CD](ci-cd.md))                |
-| `.env`                                                                                                               | Compose environment file (runtime configuration, see below)                     |
+| File                                                                                                                   | Purpose                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [`Dockerfile`](https://github.com/PioneersHub/conference-portal/blob/main/docker/Dockerfile)                           | Multi-stage build: builder, static-files export, hardened runtime               |
+| [`docker-bake.hcl`](https://github.com/PioneersHub/conference-portal/blob/main/docker/docker-bake.hcl)                 | Buildx Bake definition for the `django` and `staticfiles-export` targets        |
+| [`compose.yaml`](https://github.com/PioneersHub/conference-portal/blob/main/docker/compose.yaml)                       | Production Compose file: PostgreSQL 19 + Redis 8 + the Django app               |
+| [`compose.local.yaml`](https://github.com/PioneersHub/conference-portal/blob/main/docker/compose.local.yaml)           | Local override: serve static files from Django, mount `.local/` dirs            |
+| [`postgres/10-app-role.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/postgres/10-app-role.sh) | Creates the database account of the app; mounted into the PostgreSQL container  |
+| [`docker-entrypoint.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/docker-entrypoint.sh)       | Container entrypoint: run migrations (with retry), then start uvicorn           |
+| [`ensure_permissions.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/ensure_permissions.sh)     | Host-side script that sets ownership of the media, log, and static dirs         |
+| [`backup_db.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/backup_db.sh)                       | Timestamped `pg_dump` of the running database (see [Operations](operations.md)) |
+| [`deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh)   | Server-side forced-command deploy script (see [CI/CD](ci-cd.md))                |
+| `.env`                                                                                                                 | Compose environment file (runtime configuration, see below)                     |
 
 ## Build targets
 
@@ -63,6 +64,12 @@ and the hardened **Django** container. `compose.yaml` adds runtime hardening on 
 root filesystem, all Linux capabilities dropped, `no-new-privileges`, and a small `tmpfs` on `/tmp`
 (the only writable paths are the mounted media and log volumes and `/tmp`). uvicorn is published on
 `127.0.0.1:8000` only; nginx is the public entry point.
+
+PostgreSQL and Redis each share an internal network with the app, so neither reaches the other nor
+the internet. The app signs in to PostgreSQL as `APP_DB_USER`, which owns the tables but is no
+superuser, and Redis asks for a password. A server set up before December 2026 has to be
+[moved to these settings](operations.md#move-an-older-server-to-its-own-database-account-and-a-redis-password)
+once.
 
 ### staticfiles (the asset export)
 
@@ -164,8 +171,9 @@ subdirectory under media.
 ## Environment files
 
 `docker/.env` is the Compose environment file. It configures both the containers themselves
-(`CONTAINER_PREFIX`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `IMAGE_NAME`, `IMAGE_TAG`,
-the `MOUNT_MEDIA_ROOT`/`MOUNT_LOGS_DIR` host paths) and the Django app inside, since `compose.yaml`
+(`CONTAINER_PREFIX`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `APP_DB_USER`,
+`APP_DB_PASSWORD`, `REDIS_PASSWORD`, `IMAGE_NAME`, `IMAGE_TAG`, the
+`MOUNT_MEDIA_ROOT`/`MOUNT_LOGS_DIR` host paths) and the Django app inside, since `compose.yaml`
 passes the whole file to the container via `env_file`. It holds every production secret, so make it
 readable for its owner only: `chmod 600 .env`.
 

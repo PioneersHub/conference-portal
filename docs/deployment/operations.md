@@ -60,6 +60,60 @@ from the crontab of the account that runs the backup:
 A deleted account needs no job: its sessions and its address in the admin history go with it. It
 stays in the backups until they are pruned.
 
+## Move an older server to its own database account and a Redis password
+
+Until December 2026, the app signed in to PostgreSQL as `POSTGRES_USER`, which is a superuser, and
+Redis had no password. A server set up before then keeps working, but a newer `compose.yaml` does
+not start without three new settings. Move the server when you can restart the database. This takes
+the site down for a minute or two, and it empties the cache, which only resets the rate limits.
+
+Run every command in the directory of the site's `compose.yaml`.
+
+1. Take a [backup](#database-backups).
+
+2. Copy `docker/compose.yaml` and the folder `docker/postgres` from the repository, both next to
+    `.env`. Keep a copy of the old `compose.yaml`. If its volume for PostgreSQL has another name
+    than the new one, stop here: the new file would start an empty database. That is the
+    [upgrade to a new major version](#upgrade-postgresql-to-a-new-major-version).
+
+3. In `.env`, add an account name that is not `POSTGRES_USER`, and two new passwords. Create each
+    with `openssl rand -hex 32`, because other characters can break the URLs:
+
+    ```text
+    APP_DB_USER=<account>
+    APP_DB_PASSWORD=<password-1>
+    REDIS_PASSWORD=<password-2>
+    ```
+
+    Then change the two URLs to match:
+
+    ```text
+    DATABASE_URL=postgres://<account>:<password-1>@db:5432/<POSTGRES_DB>
+    DJANGO_CACHE_URL=redis://:<password-2>@redis:6379/0
+    ```
+
+4. Restart the database, create the account, and start the rest:
+
+    ```bash
+    docker compose stop django
+    docker compose up -d --wait db redis
+    docker compose exec -T db bash /var/lib/postgres/initdb/10-app-role.sh
+    docker compose up -d --no-build --wait
+    ```
+
+    The script makes the account the owner of the database and of every table. Running it twice does
+    no harm. If Django stops with "permission denied for table django_migrations", the script did
+    not run.
+
+5. The old password of `POSTGRES_USER` was in `DATABASE_URL`, so change it, here and in `.env`:
+
+    ```bash
+    docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\\password"'
+    ```
+
+To go back, restore the old `compose.yaml` and the two old URLs. `POSTGRES_USER` can still read and
+change every table.
+
 ## Upgrade PostgreSQL to a new major version
 
 The data files of one major version do not open in another, so a new major version needs a dump and
@@ -137,12 +191,14 @@ the site's `compose.yaml`, with the new file next to it as `compose.new.yaml`.
     docker compose up -d --wait db
     ```
 
-7. Restore the dump. The first error stops the restore and undoes it:
+7. Restore the dump. The first error stops the restore and undoes it. The script then gives all
+    tables to `APP_DB_USER`, also those of a dump from before that account existed:
 
     ```bash
     docker compose exec -T db sh -c \
         'psql -q -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
         < <dump>.sql
+    docker compose exec -T db bash /var/lib/postgres/initdb/10-app-role.sh
     docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c ANALYZE'
     ```
 

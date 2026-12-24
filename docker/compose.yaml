@@ -18,10 +18,22 @@ services:
     cpu_shares: 2048
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Creates the app's own account in a new database. This image looks for such scripts here, not in
+      # /docker-entrypoint-initdb.d like the official one. Copy the folder to the server along with
+      # this file: without create_host_path, Docker would mount an empty folder in its place.
+      - type: bind
+        source: ./postgres
+        target: /var/lib/postgres/initdb
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
       - POSTGRES_DB=${POSTGRES_DB}
       - POSTGRES_USER=${POSTGRES_USER}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      # The account of the app, which is not a superuser. DATABASE_URL names the same one.
+      - APP_DB_USER=${APP_DB_USER:?set APP_DB_USER in .env}
+      - APP_DB_PASSWORD=${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
       # The image's own default, set here so that it always matches the volume above. If an update
       # moved the default, the server would start an empty database outside the volume.
       - PGDATA=/var/lib/postgresql/data
@@ -35,7 +47,7 @@ services:
       retries: 5
       start_period: 10s
     networks:
-      - app_network
+      - db_network
     expose:
       - "5432"
 
@@ -54,6 +66,9 @@ services:
     # until the host ran out of memory. 256mb is far more than the counters and one token need.
     command:
       - "redis-server"
+      # Django unpickles what it finds in the cache, so whoever can write here runs code in the app.
+      - "--requirepass"
+      - "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"
       - "--save"
       - ""
       - "--appendonly"
@@ -62,6 +77,9 @@ services:
       - "256mb"
       - "--maxmemory-policy"
       - "allkeys-lru"
+    environment:
+      # redis-cli takes its password from here: the healthcheck below, and commands run by hand.
+      - REDISCLI_AUTH=${REDIS_PASSWORD}
     read_only: true
     # The image's entrypoint drops to the unprivileged ``redis`` user with ``su-exec``, which needs
     # the capabilities to change user and group. With every capability dropped that step fails
@@ -85,7 +103,7 @@ services:
       retries: 5
       start_period: 5s
     networks:
-      - app_network
+      - cache_network
     expose:
       - "6379"
 
@@ -128,6 +146,11 @@ services:
         condition: service_healthy
     env_file:
       - .env
+    environment:
+      # .env reaches this container as a whole. The app does not need the database superuser, so its
+      # login is blanked here.
+      - POSTGRES_USER=
+      - POSTGRES_PASSWORD=
     volumes:
       - ${MOUNT_MEDIA_ROOT}:${DJANGO_MEDIA_ROOT}
       - ${MOUNT_LOGS_DIR}:${DJANGO_LOGS_DIR}
@@ -153,6 +176,8 @@ services:
         max-file: "3"
     networks:
       - app_network
+      - db_network
+      - cache_network
 
 volumes:
   pgdata:
@@ -162,7 +187,15 @@ volumes:
     # docs/deployment/operations.md. The volume of the old version stays, for a rollback.
     name: ${CONTAINER_PREFIX}-pgdata-19
 
+# PostgreSQL and Redis each share a network with the app only, so neither can reach the other. Both
+# networks are internal: they have no route to the internet.
 networks:
   app_network:
     driver: bridge
     name: ${CONTAINER_PREFIX}-network
+  db_network:
+    internal: true
+    name: ${CONTAINER_PREFIX}-db-network
+  cache_network:
+    internal: true
+    name: ${CONTAINER_PREFIX}-cache-network

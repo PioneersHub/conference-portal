@@ -26,7 +26,8 @@ DEV_DB_CONTAINER="${DEV_DB_CONTAINER:-conference-portal-dev-db}"
 DEV_DB_PORT="${DEV_DB_PORT:-5433}"
 # The image production runs, read from the compose file so the two cannot drift apart.
 DEV_DB_IMAGE="${DEV_DB_IMAGE:-$(sed -nE 's/^ *image: ((.*\/)?postgres:.*)$/\1/p' docker/compose.yaml)}"
-# The dump assigns every table to this role, so the container creates it as its main user.
+# The main user of the container. A dump assigns its tables to the accounts of the server it comes from;
+# create_dump_owners adds those.
 DEV_DB_USER="django_talks"
 if [[ -n "$RESTORE_BACKUP" ]]; then
     DEV_POSTGRES=true
@@ -252,6 +253,22 @@ wait_for_dev_db() {
     error "Postgres in container ${DEV_DB_CONTAINER} did not become ready after ${attempt} seconds"
 }
 
+# Create the accounts that a dump gives its tables to. On a server the tables belong to an account of
+# their own (docker/postgres/10-app-role.sh), whose name is up to that server's .env. Nobody signs in
+# with them here, so they get no password.
+create_dump_owners() {
+    local dump="$1" owner
+    # Only plain names: they go into an SQL command.
+    { grep -E '^ALTER .* OWNER TO [A-Za-z0-9_]+;$' "$dump" || true; } \
+        | sed -E 's/.* OWNER TO ([A-Za-z0-9_]+);$/\1/' | sort -u \
+        | while read -r owner; do
+            [[ "$owner" == "$DEV_DB_USER" ]] && continue
+            echo "CREATE ROLE \"${owner}\";"
+        done | docker exec -i "$DEV_DB_CONTAINER" \
+            psql -q -v ON_ERROR_STOP=1 -U "$DEV_DB_USER" -d "$DEV_DB_USER"
+    return $?
+}
+
 # Start (or restore) the dev Postgres container and point Django at it
 setup_dev_postgres() {
     if [[ "$DEV_POSTGRES" != "true" ]]; then
@@ -283,6 +300,7 @@ setup_dev_postgres() {
         wait_for_dev_db
 
         log "Restoring ${RESTORE_BACKUP}..."
+        create_dump_owners "$RESTORE_BACKUP" || error "Could not create the accounts the dump names"
         # psql inside the container, so its version matches the dump whatever is installed here.
         docker exec -i "$DEV_DB_CONTAINER" \
             psql -q -v ON_ERROR_STOP=1 -U "$DEV_DB_USER" -d "$DEV_DB_USER" <"$RESTORE_BACKUP" \

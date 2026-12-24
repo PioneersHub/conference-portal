@@ -372,3 +372,15 @@ smhd
 clearsessions
 getbasetemp
 ghostscript
+unpickles
+requirepass
+rediscli
+psqlrc
+getenv
+rolname
+nosuperuser
+nocreatedb
+nocreaterole
+noreplication
+nobypassrls
+tableowner
