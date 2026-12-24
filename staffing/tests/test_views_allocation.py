@@ -875,3 +875,22 @@ def test_a_granted_ask_names_its_choice() -> None:
     """The preview says which of the volunteer's asks at that time they got."""
     assert _why([["request", 340], ["fill", 1000]], 2) == ["asked for this, #2 on their list"]
     assert _why([["request", 400]]) == ["asked for this"]
+
+
+@pytest.mark.django_db
+def test_a_coming_duty_of_a_former_volunteer_needs_attention(
+    client: Client,
+    event: Event,
+    admin_user: CustomUser,
+    moderator: CustomUser,
+    make_talk: TalkFactory,
+) -> None:
+    """They get no reminder and do not see the duty, so the slot only looks staffed."""
+    talk = make_talk("Coming", offset=24 * 60)
+    Assignment.objects.create(talk=talk, role=_chair(talk), user=moderator)
+    moderator.staff_events.remove(event)
+    client.force_login(admin_user)
+
+    found = client.get(reverse("staffing_allocation")).context["attention"]
+
+    assert [item.reason for item in found] == ["No longer a volunteer for this event."]

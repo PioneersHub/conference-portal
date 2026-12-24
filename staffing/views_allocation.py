@@ -159,6 +159,8 @@ def _needs_attention(event: Event, assignments: list[Assignment]) -> list[Attent
 
     A spot a volunteer gave up is listed while it stays open, with their reason. A coming duty held
     by a deactivated account needs someone else, since that person can no longer log in to see it.
+    The same goes for someone who is no longer a volunteer, for example after losing the Discord
+    role: they get no reminder and do not see the duty.
     A flag means the volunteer's free time no longer covers the duty. A mismatch comes from
     comparing the assignment with what they declared since: a place or role they ruled out, or a
     talk they will sit in the audience of.
@@ -172,12 +174,15 @@ def _needs_attention(event: Event, assignments: list[Assignment]) -> list[Attent
     }
     duties = [duty_of(a) for a in assignments]
     known = preferences.declarations(profiles.values(), duties)
+    volunteer_ids = {volunteer.pk for volunteer in volunteers_of(event.pk)}
     found = []
     now = timezone.now()
     for assignment, duty in zip(assignments, duties, strict=True):
         reason = ""
         if not assignment.user.is_active and duty.end > now:
             reason = _("The account is deactivated.")
+        elif assignment.user_id not in volunteer_ids and duty.end > now:
+            reason = _("No longer a volunteer for this event.")
         elif assignment.flag:
             reason = _("No longer free at this time.")
         elif assignment.user_id in profiles:
