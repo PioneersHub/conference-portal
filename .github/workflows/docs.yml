@@ -21,16 +21,16 @@ concurrency:
   group: docs-pages
   cancel-in-progress: false
 
+permissions: {}
+
+# Two jobs, so that the build tool and its dependencies never run with a token that can publish.
 jobs:
-  deploy:
+  build:
+    name: Build the site
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      contents: read # actions/checkout
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,13 +46,25 @@ jobs:
         # --only-group docs: the docs build needs zensical only, not the app's dependencies.
         run: uv run --only-group docs --locked --no-build zensical build --clean
 
-      - name: Configure Pages
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
+
+  deploy:
+    name: Publish the site
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # publish
+      id-token: write # prove to GitHub Pages which workflow this is
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Deploy to GitHub Pages
         id: deployment
