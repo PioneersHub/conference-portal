@@ -675,6 +675,24 @@ class TestAddEmailView:
         assert mock_send.call_count == settings.ADD_EMAIL_RATE_LIMIT
         assert mock_adapter.is_email_authorized.call_count == calls_before
 
+    @patch("users.views_connections.get_adapter")
+    @patch("users.views_connections._send_add_email_code")
+    def test_a_new_account_with_the_same_address_has_no_new_allowance(
+        self, mock_send: Any, mock_get_adapter: Any, client: Any, settings: Any
+    ) -> None:
+        """Deleting the account and signing in again must not reset the counter."""
+        settings.ADD_EMAIL_RATE_LIMIT = 1
+        mock_get_adapter.return_value.is_email_authorized.return_value = True
+        mock_get_adapter.return_value.pending_access.return_value = PendingAccess()
+
+        for number in range(2):
+            user = CustomUser.objects.create_user(email="same@example.com", email_verified=False)
+            client.force_login(user)
+            client.post(reverse("add_email"), {"email": f"ok{number}@example.com"})
+            user.delete()
+
+        assert mock_send.call_count == 1
+
     def test_unauthenticated_redirect(self, client: Any) -> None:
         """Unauthenticated users are redirected."""
         response = client.get(reverse("add_email"))

@@ -44,7 +44,7 @@ from users.merge import absorb_unclaimed, is_unclaimed
 from users.pending_access import PendingAccess
 from utils.durations import minutes_for_display
 from utils.email_utils import MAIL_ERRORS, email_for_log, is_same_address, obfuscate_email
-from utils.ratelimit import RateLimit, claim, seconds_until_reset
+from utils.ratelimit import RateLimit, account_identities, claim, seconds_until_reset
 
 
 if TYPE_CHECKING:
@@ -310,7 +310,7 @@ def _rate_limit_reason(user: CustomUser, email: str) -> str:
     ``ACCOUNT_RATE_LIMITS``. Q&A already limits this way, so this reuses that limiter.
     """
     rule = _add_email_limit()
-    if claim(_ADD_EMAIL_SCOPE, str(user.pk), rule):
+    if all(claim(_ADD_EMAIL_SCOPE, identity, rule) for identity in account_identities(user)):
         return ""
 
     minutes = max(round(seconds_until_reset(rule) / 60), 1)
