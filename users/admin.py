@@ -16,6 +16,7 @@ from django.utils.translation import gettext_lazy as _
 
 from events.models import Event
 from utils.admin import LIST_AND_FORM
+from utils.email_utils import is_same_address
 
 from .emails import promote_primary_email
 from .forms import (
@@ -641,10 +642,11 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         if not user.email:
             return
         try:
-            promote_primary_email(user, user.email, sync_user_email=False)
-            EmailAddress.objects.filter(user=user, email__iexact=replaced).exclude(
-                email__iexact=user.email,
-            ).delete()
+            kept = promote_primary_email(user, user.email, sync_user_email=False)
+            # Compared here and not with iexact: PostgreSQL would also delete a look-alike.
+            others = EmailAddress.objects.filter(user=user).exclude(pk=kept.pk)
+            old = [row.pk for row in others if is_same_address(row.email, replaced)]
+            EmailAddress.objects.filter(pk__in=old).delete()
         except IntegrityError:
             messages.warning(
                 request,

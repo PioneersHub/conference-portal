@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING
 from allauth.account.models import EmailAddress
 from django.db import transaction
 
+from utils.email_utils import is_same_address
+
 
 if TYPE_CHECKING:
     from users.models import CustomUser
@@ -29,17 +31,20 @@ def promote_primary_email(
 
     Atomic because demoting the previous primary runs before the writes that can fail on allauth's
     verified-email uniqueness constraint or ``CustomUser.email`` uniqueness.
-    """
-    EmailAddress.objects.filter(user=user, primary=True).exclude(email__iexact=email).update(
-        primary=False,
-    )
 
-    email_obj, created = EmailAddress.objects.get_or_create(
-        user=user,
-        email__iexact=email,
-        defaults={"email": email, "verified": True, "primary": True},
-    )
-    if not created:
+    Compared in Python, because PostgreSQL's ``iexact`` also matches letters that only look alike.
+    Such an address would replace the real one instead of standing next to it.
+    """
+    own = EmailAddress.objects.filter(user=user)
+    email_obj = next((row for row in own if is_same_address(row.email, email)), None)
+    demoted = own.filter(primary=True)
+    if email_obj is not None:
+        demoted = demoted.exclude(pk=email_obj.pk)
+    demoted.update(primary=False)
+
+    if email_obj is None:
+        email_obj = own.create(user=user, email=email, verified=True, primary=True)
+    else:
         update_fields: list[str] = []
         if email_obj.email != email:
             email_obj.email = email
