@@ -73,6 +73,8 @@ if READ_VARS_FILE:
 # --------------------------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#debug
 DEBUG = env.bool("DJANGO_DEBUG", False)
+# Set by the Dockerfile. event_talks.checks refuses DEBUG and development keys there.
+RUNS_IN_CONTAINER = env.bool("DJANGO_CONTAINER", False)
 SITE_ID = env.int("SITE_ID", default=1)
 
 

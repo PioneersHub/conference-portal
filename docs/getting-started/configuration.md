@@ -50,6 +50,10 @@ if READ_VARS_FILE:
     development key, or shorter than 50 characters. This also applies to a local Docker Compose run
     built from `docker/.env`: set a real key there first.
 
+    The Docker image also refuses `DJANGO_DEBUG=true` (`event_talks.E003`), and any production start
+    refuses the placeholder database password from `docker/.env` (`event_talks.E004`). To debug in a
+    container on your own machine, set `DJANGO_CONTAINER=false`.
+
     To replace a key without logging everyone out, put the new key in `DJANGO_SECRET_KEY` and the old
     one in `DJANGO_SECRET_KEY_FALLBACKS`. Django still accepts sessions, login codes, and links signed
     with the old key, but signs everything new with the new one. When the old sessions expire, remove
@@ -68,6 +72,7 @@ development.
 | Variable                      | Default             | Purpose                                                                                                           |
 | ----------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `DJANGO_DEBUG`                | `False`             | Debug mode. `django-vars.env` sets `True` for local development.                                                  |
+| `DJANGO_CONTAINER`            | `False`             | Set to `true` in the Docker image. Debug mode and development keys are then refused.                              |
 | `DJANGO_SECRET_KEY`           | `unsafe-secret-key` | Cryptographic signing key. Must be replaced when `DJANGO_DEBUG` is off.                                           |
 | `DJANGO_SECRET_KEY_FALLBACKS` | empty               | Comma-separated old keys. Django still accepts sessions and links they signed. Set when rotating the key.         |
 | `DJANGO_ALLOWED_HOSTS`        | empty               | Comma-separated hosts Django will serve. Dev file sets `localhost,...`.                                           |

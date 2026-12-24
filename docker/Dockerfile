@@ -156,6 +156,7 @@ FROM ${WOLFI_BASE} AS final
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOME=/tmp \
+    DJANGO_CONTAINER=true \
     PATH="/venv/bin:$PATH"
 
 # Runtime packages, kept minimal (no curl, no vim, no compiler):

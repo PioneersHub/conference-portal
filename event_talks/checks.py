@@ -63,7 +63,8 @@ def check_secret_key(app_configs: Any = None, **kwargs: Any) -> list[CheckMessag
     removal, which logs out everyone it signed in.
     """
     del app_configs, kwargs
-    if settings.DEBUG:
+    # In the Docker image, debug mode is refused as well, and must not hide a bad key.
+    if settings.DEBUG and not settings.RUNS_IN_CONTAINER:
         return []
     messages: list[CheckMessage] = []
     if _is_weak_secret_key(settings.SECRET_KEY):
@@ -93,6 +94,39 @@ def check_secret_key(app_configs: Any = None, **kwargs: Any) -> list[CheckMessag
             )
         )
     return messages
+
+
+@register()
+def check_debug_is_off_in_the_container(
+    app_configs: Any = None, **kwargs: Any
+) -> list[CheckMessage]:
+    """Refuse a start of the Docker image in debug mode, which shows settings to every visitor."""
+    del app_configs, kwargs
+    if not (settings.DEBUG and settings.RUNS_IN_CONTAINER):
+        return []
+    return [
+        Error(
+            "DJANGO_DEBUG is on in the Docker image.",
+            hint="Set DJANGO_DEBUG=false. Debug pages show settings and code to every visitor.",
+            id="event_talks.E003",
+        )
+    ]
+
+
+@register()
+def check_database_password(app_configs: Any = None, **kwargs: Any) -> list[CheckMessage]:
+    """Refuse a production start with the database password that ``docker/.env`` ships."""
+    del app_configs, kwargs
+    password = str(settings.DATABASES["default"].get("PASSWORD") or "")
+    if settings.DEBUG or _PLACEHOLDER_MARKER not in password:
+        return []
+    return [
+        Error(
+            "The password in DATABASE_URL is still the placeholder from docker/.env.",
+            hint="Change it in PostgreSQL first, then in DATABASE_URL and POSTGRES_PASSWORD.",
+            id="event_talks.E004",
+        )
+    ]
 
 
 def _web_concurrency() -> int:

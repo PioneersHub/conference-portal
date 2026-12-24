@@ -1,10 +1,16 @@
 """Tests for the project-wide system checks in event_talks.checks."""
 
 import pytest
+from django.conf import settings
 from django.core.checks import run_checks
 from django.test import override_settings
 
-from event_talks.checks import check_secret_key, check_shared_cache
+from event_talks.checks import (
+    _PLACEHOLDER_MARKER,
+    check_database_password,
+    check_secret_key,
+    check_shared_cache,
+)
 
 
 STRONG_KEY = "k" * 20 + "0123456789abcdefghijklmnopqrstuvwxyz"
@@ -113,3 +119,28 @@ def test_shared_cache_check(
         monkeypatch.setenv("WEB_CONCURRENCY", workers)
     with override_settings(DEBUG=debug, CACHES=caches):
         assert [message.id for message in check_shared_cache()] == expected
+
+
+@pytest.mark.django_db
+def test_the_docker_image_refuses_debug_and_still_checks_the_key() -> None:
+    """One wrong line in a server's .env must not switch off both protections."""
+    with override_settings(DEBUG=True, RUNS_IN_CONTAINER=True, SECRET_KEY="a" * 60):
+        assert {"event_talks.E001", "event_talks.E003"} <= {message.id for message in run_checks()}
+
+
+@pytest.mark.parametrize(
+    ("debug", "password", "expected"),
+    [
+        (False, f"{_PLACEHOLDER_MARKER}EXAMPLE", ["event_talks.E004"]),
+        (True, f"{_PLACEHOLDER_MARKER}EXAMPLE", []),
+        (False, "a-real-one", []),
+        (False, "", []),
+    ],
+)
+def test_placeholder_database_password(
+    monkeypatch: pytest.MonkeyPatch, *, debug: bool, password: str, expected: list[str]
+) -> None:
+    """The template is public, so production must not start with its password."""
+    monkeypatch.setitem(settings.DATABASES["default"], "PASSWORD", password)
+    with override_settings(DEBUG=debug):
+        assert [message.id for message in check_database_password()] == expected
