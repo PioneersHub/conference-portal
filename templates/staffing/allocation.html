@@ -5,6 +5,7 @@
   <div class="w-full mx-auto pb-2">
     <h1 class="text-2xl font-bold text-heading mb-4">{% trans "Automatic allocation" %}</h1>
     {% include "staffing/partials/tabs.html" with active="allocation" %}
+    {% include "staffing/partials/messages.html" %}
     {% if events|length > 1 %}
       <form method="get" class="mb-4 card-compact inline-flex">
         <label class="sr-only" for="event-filter">{% translate "Event" %}</label>

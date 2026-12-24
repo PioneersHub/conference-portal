@@ -602,6 +602,13 @@ def running_run(event: Event) -> AllocationRun | None:
     return running.first()
 
 
+def _running_elsewhere(event: Event) -> AllocationRun | None:
+    """Return a run of another event that is being computed, leaving out those that got lost."""
+    cutoff = timezone.now() - timedelta(seconds=RUN_TIMEOUT_SECONDS)
+    running = AllocationRun.objects.filter(status=AllocationRun.Status.RUNNING)
+    return running.filter(created_at__gte=cutoff).exclude(event=event).first()
+
+
 def create_run(
     event: Event,
     user: CustomUser | None,
@@ -611,16 +618,18 @@ def create_run(
     scope: AllocationScope | None = None,
 ) -> AllocationRun:
     """
-    Create a run that is still to be computed, unless the event already has one being computed.
+    Create a run that is still to be computed, unless another one is being computed.
 
-    Only one run per event may be computed at a time, because each search keeps several processor
-    cores busy. The check and the insert happen under the event's staffing lock, so two clicks that
-    arrive together cannot both pass the check. Raises ``RunInProgressError`` for the second one.
+    Only one run may be computed at a time, because each search keeps several processor cores of the
+    web server busy. The check and the insert happen under the event's staffing lock, so two clicks
+    that arrive together cannot both pass the check. Raises ``RunInProgressError`` for the second
+    one. Two runs of different events that start at the same instant still can: that is rare, and
+    only makes the pages slower for a while.
     """
     resolved = scope or AllocationScope()
     with transaction.atomic():
         services.lock_staffing(event.pk)
-        running = running_run(event)
+        running = running_run(event) or _running_elsewhere(event)
         if running is not None:
             raise RunInProgressError(running)
         return AllocationRun.objects.create(

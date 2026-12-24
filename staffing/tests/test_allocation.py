@@ -1011,21 +1011,19 @@ class TestRunLifecycle:
         assert caught.value.run == first
         assert AllocationRun.objects.filter(event=event).count() == 1
 
-    def test_a_run_of_another_event_does_not_block(
-        self,
-        settings: Settings,
-        event: Event,
-        admin_user: CustomUser,
-    ) -> None:
-        """The limit is per event, so two events can each be planned at once."""
-        settings.TASKS = {"default": {"BACKEND": "utils.task_backends.ThreadTaskBackend"}}
+    def test_a_run_of_another_event_blocks(self, event: Event, admin_user: CustomUser) -> None:
+        """Each search keeps several cores busy, so two at once would slow every page."""
         other: Event = baker.make("events.Event", slug="other-event")
-        AllocationRun.objects.create(event=other, created_by=admin_user)
+        running = AllocationRun.objects.create(event=other, created_by=admin_user)
 
-        with mock.patch("utils.task_backends.threading.Thread"):
-            run = _run(event, admin_user)
+        with pytest.raises(allocation.RunInProgressError) as caught:
+            _run(event, admin_user)
+        assert caught.value.run == running
 
-        assert run.event == event
+        # One that got lost, for example in a restart, must not block every event forever.
+        long_ago = timezone.now() - timedelta(seconds=allocation.RUN_TIMEOUT_SECONDS + 1)
+        AllocationRun.objects.filter(pk=running.pk).update(created_at=long_ago)
+        assert _run(event, admin_user).event == event
 
     def test_lock_is_taken_before_the_check(self, event: Event, admin_user: CustomUser) -> None:
         """Checking first and locking after would let two requests both pass the check."""

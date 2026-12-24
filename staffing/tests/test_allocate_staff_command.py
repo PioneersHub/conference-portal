@@ -120,10 +120,10 @@ class TestAllocateStaff:
     def test_refused_while_a_run_is_being_computed(
         self, event: Event, admin_user: CustomUser
     ) -> None:
-        """The command and the allocation page share the limit of one search per event."""
+        """The command and the allocation page share the limit of one search at a time."""
         running = AllocationRun.objects.create(event=event, created_by=admin_user)
 
-        with pytest.raises(CommandError, match=f"Run {running.pk} for this event is still"):
+        with pytest.raises(CommandError, match=f"Run {running.pk} for {event.slug} is still"):
             call_command("allocate_staff", "--event", event.slug)
 
         assert list(AllocationRun.objects.all()) == [running]

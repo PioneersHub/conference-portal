@@ -299,6 +299,7 @@ uv run python manage.py allocate_staff --event pyconde-pydata-2026 --date 2026-0
 - `Talk.session_chair` remains in the database as a legacy column and is unused.
 - Web-triggered runs execute in a background thread of the web process. If the process restarts
     during a run, the page marks the run stalled after 10 minutes so you can start a new run.
-- Only one allocation run per event can execute at a time.
+- Only one allocation run can execute at a time, also when it is for another event. Each one keeps
+    several processor cores of the web server busy.
 - Free time applies across all places. A volunteer cannot limit a time block to certain rooms. Never
     on a room or station rules it out at all times.
