@@ -31,7 +31,7 @@
     {
       "label": "Start Mailpit",
       "type": "shell",
-      "command": "${workspaceFolder}/.venv/bin/mailpit --smtp 0.0.0.0:1025 --listen 0.0.0.0:8025",
+      "command": "${workspaceFolder}/.venv/bin/mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025",
       "isBackground": true,
       "problemMatcher": []
     },

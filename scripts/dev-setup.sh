@@ -623,7 +623,9 @@ start_services() {
         # it. Override MAILPIT_SMTP_PORT / MAILPIT_UI_PORT in the environment if these are taken.
         MAILPIT_SMTP_PORT="${MAILPIT_SMTP_PORT:-1026}"
         MAILPIT_UI_PORT="${MAILPIT_UI_PORT:-8025}"
-        "$VENV_MAILPIT" --smtp "127.0.0.1:${MAILPIT_SMTP_PORT}" --listen "0.0.0.0:${MAILPIT_UI_PORT}" &
+        # Both on 127.0.0.1: Mailpit asks for no login, and after a restore it can hold mail to real
+        # attendees. On every interface, the whole Wi-Fi could read it.
+        "$VENV_MAILPIT" --smtp "127.0.0.1:${MAILPIT_SMTP_PORT}" --listen "127.0.0.1:${MAILPIT_UI_PORT}" &
         BACKGROUND_JOBS+=("$!")
 
         # Point Django at this Mailpit. OS env wins over django-vars.env, so the committed

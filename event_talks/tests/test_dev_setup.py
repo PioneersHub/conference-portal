@@ -1,8 +1,10 @@
-"""Check what the setup script downloads."""
+"""Check what the setup script downloads, and who can reach what it starts."""
 
 import re
 import subprocess
 from pathlib import Path
+
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -13,6 +15,15 @@ def _bash(script: str) -> subprocess.CompletedProcess[str]:
     """Run ``script`` with the download helpers loaded, in the bash the setup script gets."""
     command = ["/bin/bash", "-c", f'set -euo pipefail\nsource "{SCRIPTS}/download.sh"\n{script}']
     return subprocess.run(command, check=False, capture_output=True, text=True)  # noqa: S603
+
+
+@pytest.mark.parametrize("name", ["scripts/dev-setup.sh", ".vscode/tasks.json"])
+def test_setup_opens_no_port_to_the_network(name: str) -> None:
+    """Mailpit asks for no login, and after a restore it can hold mail to real attendees."""
+    listeners = re.findall(
+        r"--(?:smtp|listen) \"?([\d.]+):", (ROOT / name).read_text(encoding="utf-8")
+    )
+    assert listeners == ["127.0.0.1", "127.0.0.1"]
 
 
 def test_every_download_has_a_fixed_version_and_a_hash() -> None:
