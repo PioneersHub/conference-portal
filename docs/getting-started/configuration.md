@@ -281,6 +281,11 @@ Cloudflare. To try the check locally, use Cloudflare's
 outage is worse than a few minutes without a captcha. If you prefer to refuse submissions over
 accepting unverified ones, set it to `False`.
 
+The setting only covers the request from the server to Cloudflare. If the widget does not load in
+the browsers either, nobody can pass the check, and the sign-in asks to complete it. In that case,
+empty `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` and run `docker compose up -d`, because a
+plain restart does not read `.env` again. Set them again when Cloudflare is back.
+
 ## Discord OAuth
 
 Optional login with Discord, gated by guild membership and role. See
