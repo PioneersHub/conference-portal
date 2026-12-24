@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.decorators import login_not_required
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.urls import include, path
 from django.views.generic import TemplateView
 from django.views.static import serve
@@ -33,6 +33,15 @@ _PUBLIC_HEALTH_CHECKS = [
     "health_check.contrib.psutil.Disk",
     "health_check.contrib.psutil.Memory",
 ]
+
+
+class PublicHealthCheckView(HealthCheckView):
+    """Tell anyone which checks pass, and leave paths, host names and errors to /ht/storage/."""
+
+    def render_for_format(self, _format: str | None, status_code: int) -> HttpResponse:
+        """Return JSON every time, so the library never parses a malformed Accept header."""
+        states = {type(r.check).__name__: "failed" if r.error else "OK" for r in self.results}
+        return JsonResponse(states, status=status_code)
 
 
 def _staff_only_or_404(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
@@ -72,7 +81,7 @@ urlpatterns = [
     ),
     path(
         "ht/",
-        login_not_required(HealthCheckView.as_view(checks=_PUBLIC_HEALTH_CHECKS)),
+        login_not_required(PublicHealthCheckView.as_view(checks=_PUBLIC_HEALTH_CHECKS)),
     ),
     # The full set behind a staff login, so storage health is still one request away.
     path(

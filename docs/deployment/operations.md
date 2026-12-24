@@ -176,11 +176,11 @@ Before you try the migration again, remove the new volume
 
 ## Health checks
 
-The public health endpoint `/ht/` uses `django-health-check` and returns HTTP 200 when healthy. Add
-`?format=json` to receive JSON output:
+The public health endpoint `/ht/` uses `django-health-check` and returns HTTP 200 when healthy. The
+answer is JSON with the state of each check and nothing else, whatever format you ask for:
 
 ```bash
-curl -fsS "https://talks.pycon.de/ht/?format=json"
+curl -fsS "https://talks.pycon.de/ht/"
 ```
 
 `/ht/` runs four side-effect-free checks:
@@ -195,7 +195,8 @@ Mail and storage are excluded from public `/ht/`:
 - Mail opens an outbound SMTP or Mailgun connection on every hit and can trigger false deploy
     rollbacks during an email-provider outage. Monitor mail delivery separately.
 - Storage writes, reads, and deletes a file on every hit. To test storage health, sign in as a staff
-    user and open `/ht/storage/` (non-staff users receive HTTP 404).
+    user and open `/ht/storage/` (non-staff users receive HTTP 404). That page also shows the error
+    of a failed check, with paths and host names.
 
 The container `HEALTHCHECK` probes `/ht/?format=json` with Python's `urllib` and requires HTTP 200.
 The `start_period` in `compose.yaml` allows startup migrations to finish before health failures

@@ -100,3 +100,23 @@ def test_storage_health_is_checked_for_staff_only(
     assert settings.ADMIN_URL not in not_staff.get("Location", "")
     assert staff.status_code == HTTPStatus.OK
     assert "Storage" in staff.content.decode()
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("healthy_host")
+@pytest.mark.parametrize("accept", ["garbage", "text/plain", "*/*"])
+def test_public_health_page_is_brief(client: Client, accept: str) -> None:
+    """Any Accept header gets the check names and states, without paths or host names."""
+    response = client.get("/ht/", headers={"accept": accept})
+    assert response.status_code == HTTPStatus.OK
+    assert response.json() == dict.fromkeys(("Cache", "Database", "Disk", "Memory"), "OK")
+
+
+@pytest.mark.django_db
+def test_public_health_page_fails_without_details(client: Client, mocker: MockerFixture) -> None:
+    """A failing check still answers 500, which the container probe relies on."""
+    mocker.patch("psutil.disk_usage", side_effect=OSError("/secret/path"))
+    response = client.get("/ht/")
+    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+    assert response.json()["Disk"] == "failed"
+    assert "secret" not in response.content.decode()
