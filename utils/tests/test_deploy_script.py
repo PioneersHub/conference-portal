@@ -273,3 +273,22 @@ def test_an_outdated_compose_file_is_reported(server: Server) -> None:
     assert (
         "::warning::talks.pycon.de: the compose.yaml on the server is not the one" in result.stdout
     )
+
+
+def test_a_backup_needs_a_limit(tmp_path: Path) -> None:
+    """The stand-in for ``docker`` prints its command line, so the dump holds the command."""
+    (tmp_path / "docker").write_text('#!/bin/bash\necho "$*"\n')
+    (tmp_path / "docker").chmod(0o755)
+    folder = tmp_path / "backups"
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "BKP_DIR": str(folder)}
+    env["POSTGRES_CONTAINER"] = "db"
+    command = [str(shutil.which("bash")), str(SCRIPT.parents[1] / "backup_db.sh")]
+
+    refused = subprocess.run(command, env=env, check=False, capture_output=True, text=True)  # noqa: S603
+    assert refused.returncode != 0
+    assert "BACKUP_KEEP" in refused.stderr
+    subprocess.run(command, env={**env, "BACKUP_KEEP": "1"}, check=True)  # noqa: S603
+
+    [dump] = folder.iterdir()
+    assert "pg_dump" in dump.read_text()
+    assert dump.stat().st_mode & 0o777 == 0o600  # noqa: PLR2004

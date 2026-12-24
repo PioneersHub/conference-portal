@@ -13,29 +13,31 @@ checks, rollbacks, and volume permissions. For image builds and initial server s
 [`docker/backup_db.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/backup_db.sh)
 runs `pg_dump` inside the PostgreSQL container and writes one timestamped `.sql` dump per run.
 
-Run a backup on the production host with both required environment variables set:
-
-```bash
-POSTGRES_CONTAINER=talks.pycon.de-postgres BKP_DIR=/var/backups/talks ./docker/backup_db.sh
-```
-
-- `POSTGRES_CONTAINER`: name of the running PostgreSQL container (`${CONTAINER_PREFIX}-postgres` in
-    `compose.yaml`).
-- `BKP_DIR`: host directory where `${BKP_DIR}/<YYYY-MM-DD_HH-MM-SS>-postgres-backup.sql` is written.
-
-The script reads `POSTGRES_USER` and `POSTGRES_DB` from inside the container. It writes to a
-`.partial` temporary file first and renames the file only after `pg_dump` succeeds. If `pg_dump`
-fails, the script removes the temporary file and exits non-zero so cron alerts you.
-
-To prune older backups automatically after each successful run, set `BACKUP_KEEP`:
+Run a backup on the production host with the three required environment variables set:
 
 ```bash
 POSTGRES_CONTAINER=talks.pycon.de-postgres BKP_DIR=/var/backups/talks BACKUP_KEEP=14 \
     ./docker/backup_db.sh
 ```
 
-If a dump fails, `backup_db.sh` deletes no older backups. Copy `BKP_DIR` to an off-host backup
-target regularly so a disk failure does not destroy your backups.
+- `POSTGRES_CONTAINER`: name of the running PostgreSQL container (`${CONTAINER_PREFIX}-postgres` in
+    `compose.yaml`).
+- `BKP_DIR`: host directory where `${BKP_DIR}/<YYYY-MM-DD_HH-MM-SS>-postgres-backup.sql` is written.
+- `BACKUP_KEEP`: how many of the newest dumps to keep. The script deletes the older ones after each
+    successful run, because a dump also holds the data of people who have deleted their account
+    since.
+
+The script reads `POSTGRES_USER` and `POSTGRES_DB` from inside the container. It writes to a
+`.partial` temporary file first and renames the file only after `pg_dump` succeeds. If `pg_dump`
+fails, the script removes the temporary file, deletes no older backups, and exits non-zero so cron
+alerts you.
+
+Only the account that runs the script can read the dumps.
+
+Copy `BKP_DIR` to an off-host backup target regularly so a disk failure does not destroy your
+backups. The dumps are plain text with the data of attendees, so encrypt them before they leave the
+server, for example with [`age`](https://github.com/FiloSottile/age), and delete old copies there
+too.
 
 ### Restore a backup
 
