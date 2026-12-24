@@ -27,6 +27,7 @@ from users.discord_rights import sync_discord_rights
 from users.merge import absorb_account
 from users.models import EventAccessGrant, grant_event_access
 from users.pending_access import clear_login_access
+from utils.email_utils import is_same_address
 
 
 # Provider key used by django-allauth's Discord integration. Centralized here so the
@@ -362,9 +363,13 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         to its "verify your email" page, through a confirmation email linking to a page this project
         does not route. Both ended in a server error. A Discord user can verify the address in
         Discord, or sign in with an email code instead.
+
+        The same goes for an address with a capital outside A to Z. allauth stores addresses in
+        lower case, and the result can be the address of somebody else, whom Discord never asked.
         """
         email = (sociallogin.account.extra_data.get("email") or "").strip()
-        if not email or not sociallogin.account.extra_data.get("verified", False):
+        verified = sociallogin.account.extra_data.get("verified", False)
+        if not email or not verified or not is_same_address(email, email.lower()):
             logger.warning("Discord sign-in refused: email missing or not verified by Discord")
             raise ImmediateHttpResponse(redirect("/accounts/login/?error=email_unverified"))
 
@@ -390,8 +395,9 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         if not sociallogin.account.extra_data.get("verified", False):
             return  # Cannot trust unverified email for account linking
 
-        # ``or ""``: Discord sends the key with a null value for an account that has no email.
-        email: str = (sociallogin.account.extra_data.get("email") or "").lower().strip()
+        # ``or ""``: Discord sends the key with a null value for an account that has no email. Not
+        # lowercased here: that would turn a look-alike letter into the ASCII one before the check.
+        email: str = (sociallogin.account.extra_data.get("email") or "").strip()
         if not email:
             return
 
@@ -436,12 +442,19 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         account has no access yet (that waits for the code), so claiming it hands over nothing. An
         unverified extra address of some other account is never matched, since its owner may not
         hold that address at all.
+
+        Every row is compared again in Python, because the database also matches letters that only
+        look alike, and somebody else can own the domain with the other letter.
         """
-        addresses = EmailAddress.objects.filter(email__iexact=email).select_related("user")
-        verified = addresses.filter(verified=True).first()
+        addresses = [
+            address
+            for address in EmailAddress.objects.filter(email__iexact=email).select_related("user")
+            if is_same_address(address.email, email)
+        ]
+        verified = next((address for address in addresses if address.verified), None)
         if verified is not None:
             return verified
-        return addresses.filter(user__email__iexact=email).first()
+        return next((a for a in addresses if is_same_address(a.user.email, email)), None)
 
     def _match_allowed_roles(self, member_role_ids: set[str]) -> set[str]:
         """Return the subset of allowed role names the member actually holds."""

@@ -2,7 +2,7 @@
 
 import pytest
 
-from utils.email_utils import _mask_token, obfuscate_email
+from utils.email_utils import _mask_token, is_same_address, obfuscate_email
 
 
 class TestMaskToken:
@@ -50,3 +50,16 @@ class TestObfuscateEmail:
         local, domain = result.split("@")
         assert "." not in domain
         assert local == "u***r"
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "same"),
+    [
+        pytest.param("Ada@Example.com", " ada@example.COM ", True, id="ascii-case"),
+        pytest.param("ada@gmail.com", "ada@gma\u0131l.com", False, id="dotless-i"),
+        pytest.param("kim@example.com", "\u212aim@example.com", False, id="kelvin-sign"),
+    ],
+)
+def test_is_same_address(first: str, second: str, *, same: bool) -> None:
+    """Only the case of ASCII letters is ignored, never a letter that merely looks alike."""
+    assert is_same_address(first, second) is same

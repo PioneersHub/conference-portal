@@ -1457,6 +1457,64 @@ class TestUnverifiedStub:
 
         sl.connect.assert_called_once_with(request, owner)
 
+    @patch.object(
+        SocialAccountAdapter, "_fetch_member_role_ids", new=staticmethod(lambda **_: {"111"})
+    )
+    @pytest.mark.parametrize("verified", [True, False])
+    @pytest.mark.parametrize(
+        ("own", "lookalike"),
+        [
+            # The dotless i. Only PostgreSQL takes it for an ordinary one.
+            ("victim@gmail.com", "victim@gma\u0131l.com"),
+            # The Kelvin sign, which Python's ``lower`` turns into a k.
+            ("kim@example.com", "\u212aim@example.com"),
+        ],
+    )
+    def test_a_lookalike_address_never_opens_another_account(
+        self,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+        own: str,
+        lookalike: str,
+        *,
+        verified: bool,
+    ) -> None:
+        """Somebody else can own the domain with the other letter."""
+        victim = user_model.objects.create_user(email=own, email_verified=verified)
+        request = _anonymous_request(rf)
+
+        with request_context(request):
+            response = complete_login(request, _real_sociallogin(request, lookalike))
+
+        # Either an account of its own or the login page, never a server error.
+        assert response is not None
+        assert response.status_code == HTTPStatus.FOUND
+        assert not SocialAccount.objects.filter(user=victim).exists()
+        assert request.session.get("_auth_user_id") != str(victim.pk)
+
+    @patch.object(
+        SocialAccountAdapter, "_fetch_member_role_ids", new=staticmethod(lambda **_: {"111"})
+    )
+    @pytest.mark.parametrize("address", ["\u212aim@example.com", "v\u0130ctor@example.com"])
+    def test_an_address_that_would_be_stored_as_another_one_is_refused(
+        self, rf: RequestFactory, discord_settings: Any, user_model: type[Any], address: str
+    ) -> None:
+        """
+        Nobody has the plain address yet, so no account protects it.
+
+        The Kelvin sign turns into a k, and the new account would hold a verified address that
+        belongs to somebody else. The capital I with a dot ended in a server error.
+        """
+        request = _anonymous_request(rf)
+
+        with request_context(request):
+            response = complete_login(request, _real_sociallogin(request, address))
+
+        assert response is not None
+        assert "error=email_unverified" in response.headers["Location"]
+        assert not user_model.objects.exists()
+
     def test_unverified_secondary_address_is_not_claimed(
         self,
         adapter: SocialAccountAdapter,

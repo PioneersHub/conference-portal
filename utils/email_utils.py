@@ -1,11 +1,27 @@
 """Utility functions for handling email addresses."""
 
+import string
+
 from django.conf import settings
 from django.utils.crypto import salted_hmac
 
 
 #: Separates this use of the key from every other HMAC Django computes with it.
 _HASH_SALT = "utils.email_utils.hash_email"
+
+#: Lowercases A to Z only. ``str.lower`` also turns some other letters into ASCII, for example the
+#: Kelvin sign into a plain k.
+_ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
+def is_same_address(first: str, second: str) -> bool:
+    """
+    Return whether two email addresses are the same, ignoring only the case of ASCII letters.
+
+    Use it on every row an ``iexact`` lookup returns before trusting it. PostgreSQL also folds
+    letters that only look alike, and somebody else can own the domain with the other letter.
+    """
+    return first.strip().translate(_ASCII_LOWER) == second.strip().translate(_ASCII_LOWER)
 
 
 def hash_email(email: str) -> str:
