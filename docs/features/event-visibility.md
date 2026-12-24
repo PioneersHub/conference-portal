@@ -22,6 +22,9 @@ Source:
 | `SCHEDULE_ONLY` | Titles, abstracts, speakers, schedule | Ticket holders only |
 | `PUBLIC`        | Everything                            | Anyone              |
 
+The name and slug of every active event are public, also for `HIDDEN`: the sign-in page lists them
+so that ticket holders can choose their event. Keep an event inactive until its name may be known.
+
 Every new event starts as `HIDDEN`. Opening an event to anonymous visitors is always an explicit
 admin choice. Most events move from `HIDDEN` during planning, to `SCHEDULE_ONLY` when the program
 publishes, and finally to `PUBLIC` once recordings go public.

@@ -331,3 +331,14 @@ class TestLoginValidationOutsideTransaction:
 
         assert response.status_code == HTTPStatus.FOUND
         assert observed_atomic == [False]
+
+
+@pytest.mark.django_db
+def test_the_login_page_lists_hidden_events_but_no_inactive_ones(client: Any) -> None:
+    """Ticket holders have to find their event, so only an inactive one keeps its name secret."""
+    Event.objects.create(slug="planned", name="Planned")  # HIDDEN is the default
+    Event.objects.create(slug="secret", name="Secret", is_active=False)
+
+    listed = client.get(reverse("account_login")).context["events"]
+
+    assert [event.slug for event in listed] == ["planned"]
