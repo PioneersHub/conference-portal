@@ -3,11 +3,15 @@
 import re
 from io import StringIO
 from typing import TYPE_CHECKING, Any
+from unittest.mock import Mock
 
 import pytest
+from django.contrib.admin.sites import site
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.test import RequestFactory
 from django.urls import reverse
 from model_bakery import baker
 from PIL import Image
@@ -116,6 +120,73 @@ def test_hiding_a_talk_in_the_admin_deletes_its_card(
     assert talk.hide is hide
     assert bool(talk.image) is not hide
     assert default_storage.exists(card) is not hide
+
+
+@pytest.mark.parametrize("how", ["one", "selected", "event"])
+def test_a_deleted_talk_takes_its_card_along(
+    client: Client, django_capture_on_commit_callbacks: Callable[..., Any], how: str
+) -> None:
+    """The web server would hand out the file forever."""
+    talk = _talk(event__name="Evt")
+    card = _draw(talk)
+    client.force_login(CustomUser.objects.create_superuser("root@example.com", "not-used"))
+
+    with django_capture_on_commit_callbacks(execute=True):
+        if how == "event":
+            talk.event.delete()
+        elif how == "one":
+            client.post(reverse("admin:talks_talk_delete", args=[talk.pk]), {"post": "yes"})
+        else:
+            data = {"action": "delete_selected", "_selected_action": [talk.pk], "post": "yes"}
+            client.post(reverse("admin:talks_talk_changelist"), data)
+
+    assert not Talk.objects.filter(pk=talk.pk).exists()
+    assert not default_storage.exists(card)
+
+
+@pytest.mark.parametrize("new_image", ["", "talk_images/evt/banner.webp"])
+@pytest.mark.parametrize("uploaded", [True, False])
+def test_a_card_goes_when_the_admin_clears_or_replaces_it(
+    django_capture_on_commit_callbacks: Callable[..., Any], new_image: str, *, uploaded: bool
+) -> None:
+    """
+    Django keeps the file.
+
+    An image someone uploaded stays, also when hiding the same talk.
+    """
+    talk = _talk()
+    if uploaded:
+        talk.image.save("photo.png", ContentFile(b"x"))
+    old = talk.image.name if uploaded else _draw(talk)
+    talk.image, talk.hide = new_image, True
+    request = RequestFactory().post("/")
+
+    with django_capture_on_commit_callbacks(execute=True):
+        TalkAdmin(Talk, site).save_model(
+            request, talk, Mock(changed_data=["image", "hide"]), change=True
+        )
+
+    talk.refresh_from_db()
+    assert talk.image == new_image
+    assert default_storage.exists(old or "") is uploaded
+
+
+def test_an_upload_under_the_name_of_a_missing_card_is_kept(
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
+    """The storage gives the old name away again once that file is gone."""
+    talk = _talk()
+    card = _draw(talk)
+    default_storage.delete(card)
+    talk.image = SimpleUploadedFile(card.rpartition("/")[2], b"x")
+
+    with django_capture_on_commit_callbacks(execute=True):
+        TalkAdmin(Talk, site).save_model(
+            RequestFactory().post("/"), talk, Mock(changed_data=["image"]), change=True
+        )
+
+    assert talk.image.name == card
+    assert default_storage.exists(card)
 
 
 class TestClearHiddenCards:

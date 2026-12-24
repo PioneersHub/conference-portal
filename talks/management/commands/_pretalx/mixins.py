@@ -16,7 +16,6 @@ from talks.management.commands._pretalx.avatars import prefetch_avatars_for_subm
 from talks.management.commands._pretalx.digest import maybe_send_digest
 from talks.management.commands._pretalx.images import (
     clear_generated_card,
-    delete_talk_and_card,
     image_is_older_than,
     latest_template_mtime,
 )
@@ -550,7 +549,7 @@ class ProcessingMixin(LoggingMixin):
             "WARNING",
         )
         if not ctx.dry_run:
-            delete_talk_and_card(existing_talk)
+            existing_talk.delete()
         return "deleted"
 
     def _handle_existing(

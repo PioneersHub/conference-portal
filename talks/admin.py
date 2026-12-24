@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Avg, Count, Exists, OuterRef
 from django.urls import reverse
 from django.utils import timezone
@@ -21,7 +22,7 @@ from django.utils.translation import (
 from staffing.admin import TalkRoleSlotsInline
 from utils.admin import log_changes
 
-from .management.commands._pretalx.images import clear_generated_card
+from .management.commands._pretalx.images import clear_generated_card, is_generated_card_name
 from .models import Rating, Room, Speaker, Streaming, Talk, prefetch_streamings
 from .people import comparable_name, link_profiles, same_name_not_linked, unlink_profiles
 from .utils import pretalx_code_q
@@ -665,11 +666,20 @@ class TalkAdmin(admin.ModelAdmin[Talk]):
         again. A lock box the admin changed in the same save is their explicit choice and wins.
 
         Hiding a talk deletes its generated card. The web server hands out the file to anyone who
-        noted its address. The next import with images draws a new one under another address.
+        noted its address. The next import with images draws a new one under another address. The
+        same goes for a card that somebody clears or replaces here, because Django keeps the file.
         """
-        if "image" in form.changed_data and "image_locked" not in form.changed_data:
-            obj.image_locked = bool(obj.image)
+        old_image = ""
+        if "image" in form.changed_data:
+            # *obj* already has the new image, so ask the database for the old one.
+            old_image = Talk.objects.filter(pk=obj.pk).values_list("image", flat=True).first() or ""
+            if "image_locked" not in form.changed_data:
+                obj.image_locked = bool(obj.image)
         super().save_model(request, obj, form, change)
+        # An upload can get the old name when the old file was already missing.
+        if old_image != obj.image.name and is_generated_card_name(old_image):
+            storage = obj.image.storage
+            transaction.on_commit(lambda: storage.delete(old_image))
         if obj.hide and "hide" in form.changed_data:
             clear_generated_card(obj)
 
