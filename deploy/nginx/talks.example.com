@@ -103,6 +103,7 @@ server {
     listen [::]:80;
     server_name talks.example.com;
     access_log /var/log/nginx/access.log talks_masked;
+    server_tokens off;
 
     location / {
         # Not $host: that is whatever name the client sent.
@@ -117,6 +118,7 @@ server {
     http2 on;
     server_name talks.example.com;
     access_log /var/log/nginx/access.log talks_masked;
+    server_tokens off;
 
     # SSL Configuration (Managed by Certbot)
     ssl_certificate /etc/letsencrypt/live/talks.example.com/fullchain.pem;

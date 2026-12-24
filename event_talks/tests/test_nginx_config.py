@@ -94,6 +94,14 @@ def test_the_access_log_hides_feed_tokens(path: str, rest: str, logged: str) -> 
     assert _mask("$http_referer $talks_masked_referer", site + request) == site + masked
 
 
+def test_no_server_tells_its_version() -> None:
+    """The setting holds for one server block, so a new block needs it as well."""
+    for config in (SITE, (NGINX / "default").read_text(encoding="utf-8")):
+        blocks = re.findall(r"^server \{\n(.*?)^\}", config, re.MULTILINE | re.DOTALL)
+        assert blocks
+        assert all("    server_tokens off;\n" in block for block in blocks)
+
+
 def test_unknown_hosts_are_refused() -> None:
     """Without the catch-all, nginx answers them with the first site it finds."""
     catch_all = (NGINX / "default").read_text(encoding="utf-8")
