@@ -270,7 +270,7 @@ alias must be covered by a valid certificate.
 
 ### HSTS caveats
 
-Django's HSTS header (`includeSubDomains; preload` in `docker/.env`) applies only to
+Django's HSTS header (with `includeSubDomains`; `preload` is off in `docker/.env`) applies only to
 `talks.example.com` and `*.talks.example.com`; it does not cover sibling domains such as
 `talk.example.com`. Because the alias redirect blocks never proxy to Django, they send no HSTS
 header by default:
