@@ -40,6 +40,13 @@ jobs:
                 - "**/tests"
                 - "**/test_*.py"
                 - "**/migrations"
+          - language: javascript-typescript
+            build-mode: none
+            # Our own scripts, and those inside the templates.
+            config: |
+              paths:
+                - static/js
+                - templates
 
     steps:
       - name: Checkout repository
