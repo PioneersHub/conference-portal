@@ -1047,6 +1047,9 @@ QA_QUESTION_RATE_LIMIT_PER_TALK = env.int("QA_QUESTION_RATE_LIMIT_PER_TALK", def
 QA_QUESTION_RATE_WINDOW_PER_TALK = _positive(
     "QA_QUESTION_RATE_WINDOW_PER_TALK", env.int("QA_QUESTION_RATE_WINDOW_PER_TALK", default=600)
 )
+# An edit replaces the whole text and is not counted as a new question, so it has its own limit.
+QA_EDIT_RATE_LIMIT = env.int("QA_EDIT_RATE_LIMIT", default=20)
+QA_EDIT_RATE_WINDOW = _positive("QA_EDIT_RATE_WINDOW", env.int("QA_EDIT_RATE_WINDOW", default=600))
 QA_QUESTION_RATE_LIMIT_OVERALL = env.int("QA_QUESTION_RATE_LIMIT_OVERALL", default=20)
 QA_QUESTION_RATE_WINDOW_OVERALL = _positive(
     "QA_QUESTION_RATE_WINDOW_OVERALL", env.int("QA_QUESTION_RATE_WINDOW_OVERALL", default=3600)

@@ -389,3 +389,19 @@ def test_a_new_account_with_the_same_address_has_no_new_allowance(
         assert not CustomUser.objects.filter(pk=user.pk).exists()
 
     assert codes == [200, 200, 429, 429, 429, 429, 200, 200, 429]
+
+
+@pytest.mark.django_db
+def test_edits_are_rate_limited(
+    client: Client, settings: Settings, talk: Talk, asker: CustomUser
+) -> None:
+    """An edit replaces the whole text, so without a limit it is a way around the one for asking."""
+    settings.QA_EDIT_RATE_LIMIT = 1
+    question = baker.make(Question, talk=talk, user=asker, status="approved")
+    url = reverse("question_edit", args=[question.pk])
+    client.force_login(asker)
+    client.post(url, {"content": "first edit"}, HTTP_HX_REQUEST="true")
+    response = client.post(url, {"content": "second edit"}, HTTP_HX_REQUEST="true")
+    question.refresh_from_db()
+    assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
+    assert question.content == "first edit"

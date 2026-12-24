@@ -190,3 +190,8 @@ def account_identities(user: CustomUser) -> tuple[str, str]:
     address alone hands one to someone who changes it.
     """
     return str(user.pk), hash_email(user.email)
+
+
+def question_edit_limit() -> RateLimit:
+    """Return how often one account may edit its questions, over all talks."""
+    return RateLimit(limit=settings.QA_EDIT_RATE_LIMIT, window_seconds=settings.QA_EDIT_RATE_WINDOW)

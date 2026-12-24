@@ -239,6 +239,8 @@ per user account, never per IP: the venue's attendees share one NAT address.
 | `QA_QUESTION_RATE_WINDOW_PER_TALK` | `600`      | That window, in seconds.                                              |
 | `QA_QUESTION_RATE_LIMIT_OVERALL`   | `20`       | Questions one account can ask across all talks per window.            |
 | `QA_QUESTION_RATE_WINDOW_OVERALL`  | `3600`     | That window, in seconds.                                              |
+| `QA_EDIT_RATE_LIMIT`               | `20`       | Edits of own questions, per account and over all talks.               |
+| `QA_EDIT_RATE_WINDOW`              | `600`      | That window, in seconds.                                              |
 | `QA_SPAM_KEYWORDS`                 | empty      | Extra words that send a question to the moderation queue.             |
 | `LOGIN_CODE_IP_RATE_LIMIT`         | `60/5m/ip` | Per-IP ceiling on login-code requests, on top of the per-email limit. |
 | `ADD_EMAIL_RATE_LIMIT`             | `5`        | "Add a ticket email" codes one account can request per window.        |

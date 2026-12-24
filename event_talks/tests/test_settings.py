@@ -302,6 +302,7 @@ def test_discord_roles_are_trimmed() -> None:
         {"ADD_EMAIL_RATE_WINDOW": "0"},
         {"QA_QUESTION_RATE_WINDOW_PER_TALK": "0"},
         {"QA_QUESTION_RATE_WINDOW_OVERALL": "-1"},
+        {"QA_EDIT_RATE_WINDOW": "0"},
         {"LOGIN_CODE_IP_RATE_LIMIT": "60/5x/ip"},
     ],
     ids=lambda env: next(iter(env)),

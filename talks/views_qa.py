@@ -36,6 +36,7 @@ from utils.ratelimit import (
     RateLimit,
     account_identities,
     claim,
+    question_edit_limit,
     question_limits,
     refund,
     seconds_until_reset,
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
 
 # Scope name for the question-asking allowance, shared by the claim and the refund.
 _QA_QUESTION_SCOPE = "qa_question"
+_QA_EDIT_SCOPE = "qa_question_edit"
 
 # Methods that only read. They never claim an allowance and never store anything.
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -735,6 +737,16 @@ class QuestionUpdateView(
             )
             if refusal is not None:
                 return refusal
+            counts = request.method == "POST" and not is_moderator(
+                request.user, question.talk.event
+            )
+            if counts and not claim(_QA_EDIT_SCOPE, str(request.user.pk), question_edit_limit()):
+                return _qa_error_response(
+                    request,
+                    _("You have edited questions too often. Please wait a few minutes."),
+                    HTTPStatus.TOO_MANY_REQUESTS,
+                    question.talk_id,
+                )
         return super().dispatch(request, *args, **kwargs)
 
     def get_queryset(self) -> QuestionQuerySet:
