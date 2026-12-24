@@ -105,3 +105,10 @@ class TestValidateVideoLink:
         """
         with pytest.raises(ValidationError, match="valid video provider"):
             validate_video_link(url)
+
+
+@pytest.mark.parametrize("host", ["youtube.com", "player.vimeo.com"])
+def test_a_backslash_does_not_hide_another_host(host: str) -> None:
+    """Python reports the host after the @, but a browser would open evil.example."""
+    with pytest.raises(ValidationError, match="valid video provider"):
+        validate_video_link(f"https://evil.example\\@{host}/video/1")

@@ -138,6 +138,10 @@ def is_on_domain(url: str, domains: tuple[str, ...]) -> bool:
         return False
     if parsed.scheme.lower() not in WEB_SCHEMES:
         return False
+    # A browser reads a backslash as a slash, so it can open another host than the one reported
+    # here. A video link needs neither a backslash nor a user name.
+    if "\\" in url or "@" in parsed.netloc:
+        return False
     if not DNS_HOSTNAME_RE.fullmatch(hostname):
         return False
     return any(hostname == domain or hostname.endswith(f".{domain}") for domain in domains)
