@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: conference-portal\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 11:45+0100\n"
+"POT-Creation-Date: 2026-12-24 20:02+0100\n"
 "PO-Revision-Date: 2026-06-17 21:03+0200\n"
 "Last-Translator: Julio Batista Silva <python@juliobs.com>\n"
 "Language-Team: Julio Batista Silva <python@juliobs.com>\n"
@@ -2506,7 +2506,7 @@ msgid "Home"
 msgstr "Inicio"
 
 #: talks/templatetags/nav_tags.py templates/base.html templates/home.html
-#: templates/staffing/grid.html templates/staffing/mine.html
+#: templates/staffing/partials/page_header.html
 #: templates/talks/partials/view_switch.html templates/talks/schedule.html
 msgid "Schedule"
 msgstr "Programa"
@@ -2690,12 +2690,24 @@ msgid "Question has been approved."
 msgstr "La pregunta se ha aprobado."
 
 #: talks/views_qa.py
+msgid ""
+"This question was changed, so your answer was not saved. Copy your text, "
+"reload the page and read the question again."
+msgstr ""
+"Esta pregunta ha cambiado, por lo que su respuesta no se guardó. Copie su "
+"texto, vuelva a cargar la página y lea la pregunta de nuevo."
+
+#: talks/views_qa.py
 msgid "Only published questions can receive an official answer."
 msgstr "Solo las preguntas publicadas pueden recibir una respuesta oficial."
 
 #: talks/views_qa.py
 msgid "Your answer could not be saved."
 msgstr "No se pudo guardar su respuesta."
+
+#: talks/views_qa.py
+msgid "Your text:"
+msgstr "Su texto:"
 
 #: talks/views_qa.py
 msgid "Official answer posted."
@@ -5583,8 +5595,8 @@ msgid ""
 "A Discord role can give these rights too: see the event's own page."
 msgstr ""
 "Eventos a los que esta persona tiene acceso y lo que puede hacer en ellos "
-"además de asistir. Un rol de Discord también puede dar estos "
-"permisos: consulte la página del evento."
+"además de asistir. Un rol de Discord también puede dar estos permisos: "
+"consulte la página del evento."
 
 #: users/admin.py
 msgid "Permissions"
@@ -5592,8 +5604,8 @@ msgstr "Permisos"
 
 #: users/admin.py
 msgid ""
-"A superuser may do everything, at every event. Volunteers, moderators, "
-"talk editors and volunteer managers do not need it."
+"A superuser may do everything, at every event. Volunteers, moderators, talk "
+"editors and volunteer managers do not need it."
 msgstr ""
 "Un superusuario puede hacerlo todo, en todos los eventos. Para el "
 "voluntariado, la moderación, la edición de charlas y la gestión del "
