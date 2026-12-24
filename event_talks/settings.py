@@ -331,8 +331,9 @@ SECURE_CSP = {
     ],
     "object-src": [CSP.NONE],
     "base-uri": [CSP.SELF],
-    # No form-action: browsers apply it to the redirect after a submit too, and the Discord login
-    # posts here and is then redirected to discord.com.
+    # Browsers apply it to the redirect after a submit too, and the Discord login posts here and is
+    # then redirected to discord.com.
+    "form-action": [CSP.SELF, "https://discord.com"],
     "frame-ancestors": [CSP.NONE],
 }
 

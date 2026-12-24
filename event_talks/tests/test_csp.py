@@ -93,3 +93,10 @@ def test_server_error_template_needs_no_javascript() -> None:
     """500.html renders without a request or CSP nonce, so it must not load scripts."""
     html = Path(settings.BASE_DIR, "templates", "500.html").read_text()
     assert "<script" not in html.lower()
+
+
+@pytest.mark.django_db
+def test_forms_may_only_post_here_or_to_discord(client: Client) -> None:
+    """Form-action has no fallback, so a missing directive allows every host."""
+    header = client.get(reverse("home")).headers["Content-Security-Policy"]
+    assert "form-action 'self' https://discord.com" in header
