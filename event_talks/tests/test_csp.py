@@ -100,3 +100,18 @@ def test_forms_may_only_post_here_or_to_discord(client: Client) -> None:
     """Form-action has no fallback, so a missing directive allows every host."""
     header = client.get(reverse("home")).headers["Content-Security-Policy"]
     assert "form-action 'self' https://discord.com" in header
+
+
+@pytest.mark.django_db
+def test_script_src_is_exactly_this_list(client: Client) -> None:
+    """Every script of a listed host may run, so a new host has to be a decision."""
+    script_src = _script_src(client.get(reverse("home")).headers["Content-Security-Policy"])
+    sources = {source for source in script_src.split()[1:] if not source.startswith("'nonce-")}
+    assert sources == {
+        "'self'",
+        "player.vimeo.com",
+        "f.vimeocdn.com",
+        "www.youtube.com",
+        "s.ytimg.com",
+        "challenges.cloudflare.com",
+    }

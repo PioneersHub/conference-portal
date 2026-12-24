@@ -75,6 +75,11 @@ if READ_VARS_FILE:
 DEBUG = env.bool("DJANGO_DEBUG", False)
 # Set by the Dockerfile. event_talks.checks refuses DEBUG and development keys there.
 RUNS_IN_CONTAINER = env.bool("DJANGO_CONTAINER", False)
+# Left out of "check --deploy", which CI runs so that nobody weakens a security setting unnoticed.
+SILENCED_SYSTEM_CHECKS = [
+    "security.W008",  # nginx redirects HTTP to HTTPS.
+    "security.W021",  # HSTS preload is a decision for each domain, see SECURE_HSTS_PRELOAD.
+]
 SITE_ID = env.int("SITE_ID", default=1)
 
 

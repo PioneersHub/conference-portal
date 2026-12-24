@@ -79,6 +79,15 @@ jobs:
       - name: Type check (zuban)
         run: uv run --no-build zuban check
 
+      - name: Deployment checks (Django)
+        # The defaults must pass on their own: a weaker cookie, HSTS or middleware setting fails here.
+        env:
+          DJANGO_ALLOWED_HOSTS: talks.example.com
+        run: |
+          DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          export DJANGO_SECRET_KEY
+          uv run --no-build python manage.py check --deploy --fail-level WARNING
+
       - name: Card font
         # The social card tests draw with the pinned font file, never a system font found by name.
         run: scripts/fetch-card-font.sh

@@ -314,6 +314,27 @@ def test_a_rate_limit_that_would_break_every_request_stops_the_start(env: dict[s
     assert next(iter(env)) in str(error.value.stderr)
 
 
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("DEBUG", False),
+        ("ACCOUNT_EMAIL_VERIFICATION", "mandatory"),
+        ("ACCOUNT_LOGIN_BY_CODE_TIMEOUT", 300),
+        ("ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS", 3),
+        ("ACCOUNT_RATE_LIMITS['request_login_code']", "5/5m/key,1000/5m/ip"),
+        ("SOCIALACCOUNT_STORE_TOKENS", False),
+        ("SOCIALACCOUNT_PROVIDERS['discord']['OAUTH_PKCE_ENABLED']", True),
+        ("SECURE_HSTS_SECONDS", 31_536_000),
+        ("CSRF_COOKIE_HTTPONLY", True),  # check --deploy does not look at this one
+        ("len(s.AUTH_PASSWORD_VALIDATORS)", 4),
+    ],
+)
+def test_security_defaults(name: str, value: object) -> None:
+    """A weaker default must be a decision, never an accident."""
+    expression = name if "s." in name else f"s.{name}"
+    assert _settings_in_fresh_process({}, expression) == value
+
+
 @pytest.mark.parametrize("hook", ["before_send", "before_send_log", "before_send_span"])
 def test_sentry_gets_the_privacy_filter(hook: str) -> None:
     """The Sentry client that settings.py creates masks addresses and feed tokens."""
