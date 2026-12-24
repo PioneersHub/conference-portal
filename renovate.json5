@@ -46,6 +46,14 @@
       packageNameTemplate: "tailwindlabs/tailwindcss",
       depNameTemplate: "tailwindcss-linux-arm64",
     },
+    // The SonarQube helper of the coding agents. It gets a token, so it runs from a fixed digest.
+    {
+      customType: "regex",
+      description: "SonarQube MCP server image in .mcp.json",
+      managerFilePatterns: ["/^\\.mcp\\.json$/"],
+      matchStrings: ["docker\\.io/(?<depName>mcp/sonarqube):(?<currentValue>\\S+?)@(?<currentDigest>sha256:[a-f0-9]{64})"],
+      datasourceTemplate: "docker",
+    },
     // scripts/dev-tools.txt: what the setup script downloads, one line per tool and platform. Works
     // like the two above. A test compares its Tailwind and uv lines with docker/Dockerfile, so
     // packageRules puts each tool into the same pull request as the image.

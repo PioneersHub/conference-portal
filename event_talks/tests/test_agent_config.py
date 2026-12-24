@@ -28,3 +28,13 @@ def test_shared_settings_approve_no_server_in_advance() -> None:
     """Everybody decides on their own machine which helper programs may start."""
     shared = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
     assert not {"enableAllProjectMcpServers", "enabledMcpjsonServers"} & shared.keys()
+
+
+def test_mcp_images_are_pinned_by_digest() -> None:
+    """They get the SonarQube token, and the owner of an image can move its tag."""
+    servers = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
+    images = [
+        server["args"][-1] for server in servers.values() if server.get("command") == "docker"
+    ]
+    assert images
+    assert [image for image in images if "@sha256:" not in image] == []
