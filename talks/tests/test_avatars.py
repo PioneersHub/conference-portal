@@ -290,6 +290,16 @@ def test_a_server_that_sends_byte_by_byte_is_given_up(
     assert seconds < 1.5  # noqa: PLR2004
 
 
+@pytest.mark.parametrize(
+    ("image_format", "accepted"), [("PNG", True), ("AVIF", True), ("TIFF", False), ("EPS", False)]
+)
+def test_only_the_formats_of_photos_are_opened(image_format: str, *, accepted: bool) -> None:
+    """Pillow would start another program, Ghostscript, to read an EPS file."""
+    buffer = BytesIO()
+    Image.new("RGB", (20, 20)).save(buffer, image_format)
+    assert avatars._is_image(buffer.getvalue()) is accepted
+
+
 def test_forgetting_a_photo_never_raises(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, settings: Settings
 ) -> None:

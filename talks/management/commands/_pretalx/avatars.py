@@ -48,6 +48,9 @@ _MAX_AVATAR_BYTES = 10 * 1024 * 1024  # 10 MiB
 #: server that sends a byte every few seconds could keep the import, and its lock, going for hours.
 _MAX_DOWNLOAD_SECONDS = 60
 
+#: The formats a photo may have. Pillow reads many more, and starts Ghostscript for some of them.
+PHOTO_FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "AVIF")
+
 
 # ---------------------------------------------------------------------------
 # Cache path helpers
@@ -76,9 +79,9 @@ def get_avatar_cache_dir() -> Path:
 
 
 def _is_image(data: bytes) -> bool:
-    """Return True if Pillow recognizes *data* as an image it can open."""
+    """Return True if Pillow recognizes *data* as an image in one of the ``PHOTO_FORMATS``."""
     try:
-        with Image.open(BytesIO(data)) as image:
+        with Image.open(BytesIO(data), formats=PHOTO_FORMATS) as image:
             image.verify()
     except Exception:
         # Pillow raises many unrelated types for bad input, SyntaxError among them.

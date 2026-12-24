@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from io import BytesIO
+from threading import Lock
 from typing import TYPE_CHECKING
 
 from django.core.files.base import ContentFile
@@ -20,6 +21,7 @@ from PIL import Image, ImageOps
 
 from events.models import Event
 from talks.management.commands._pretalx.avatars import (
+    PHOTO_FORMATS,
     download_avatar_bytes_sync,
     forget_avatar,
     get_avatar_cache_dir,
@@ -47,6 +49,8 @@ if TYPE_CHECKING:
 _MAX_SIDE = 512
 _WEBP_QUALITY = 85
 _PARALLEL_DOWNLOADS = 8
+#: Decoding a photo can need several hundred megabytes, so the download threads take turns.
+_ONE_DECODE_AT_A_TIME = Lock()
 
 
 @dataclass(frozen=True)
@@ -169,7 +173,10 @@ def _fetch_small_photo(url: str, *, use_cache: bool) -> bytes | None:
     data = get_cached_avatar_bytes(get_avatar_cache_dir(), url) if use_cache else None
     if data is None:
         data = download_avatar_bytes_sync(url)
-    return None if data is None else _shrink(data)
+    if data is None:
+        return None
+    with _ONE_DECODE_AT_A_TIME:
+        return _shrink(data)
 
 
 def _shrink(data: bytes) -> bytes | None:
@@ -179,7 +186,7 @@ def _shrink(data: bytes) -> bytes | None:
     Only the pixels are kept. A photo from a phone can hold the place where it was taken.
     """
     try:
-        with Image.open(BytesIO(data)) as original:
+        with Image.open(BytesIO(data), formats=PHOTO_FORMATS) as original:
             upright = ImageOps.exif_transpose(original)
             photo = upright.convert("RGBA" if upright.has_transparency_data else "RGB")
         photo.thumbnail((_MAX_SIDE, _MAX_SIDE), Image.Resampling.LANCZOS)

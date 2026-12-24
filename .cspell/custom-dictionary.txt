@@ -370,3 +370,4 @@ zubanls
 smhd
 clearsessions
 getbasetemp
+ghostscript

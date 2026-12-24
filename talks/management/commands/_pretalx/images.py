@@ -25,6 +25,7 @@ from pilmoji import Pilmoji  # type: ignore[attr-defined]
 from pilmoji.source import BaseSource
 
 from talks.management.commands._pretalx.avatars import (
+    PHOTO_FORMATS,
     download_avatar_bytes_sync,
     get_avatar_cache_dir,
     get_cached_avatar_bytes,
@@ -42,10 +43,11 @@ if TYPE_CHECKING:
 
 
 # Cap the pixel count Pillow will decode for a (semi-trusted) speaker avatar, so a crafted image
-# that decompresses to an enormous bitmap cannot exhaust memory during decode. ~50 MP is far more
-# than any headshot rendered at avatar sizes; beyond it Pillow raises DecompressionBombError,
-# which the per-talk import error handling already absorbs. Pairs with the byte cap in avatars.py.
-Image.MAX_IMAGE_PIXELS = 50_000_000
+# that decompresses to an enormous bitmap cannot exhaust memory during decode. Pillow only warns
+# above this value and raises DecompressionBombError above twice the value, so photos of more than
+# 50 megapixels are refused. The per-talk import error handling absorbs that error. Pairs with the
+# byte cap in avatars.py.
+Image.MAX_IMAGE_PIXELS = 25_000_000
 
 
 #: Supported output formats for generated talk images.
@@ -535,7 +537,7 @@ class TalkImageGenerator:
         if data is None:
             return None
         try:
-            photo = Image.open(BytesIO(data))
+            photo = Image.open(BytesIO(data), formats=PHOTO_FORMATS)
             # Pillow decodes lazily. Decoded here, a damaged photo cannot fail the card later.
             photo.load()
         except Exception:

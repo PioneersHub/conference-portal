@@ -1,5 +1,6 @@
 """Tests for our own copies of the speaker photos: which photo a page shows, copying, syncing."""
 
+import time
 from contextlib import nullcontext
 from io import BytesIO, StringIO
 from pathlib import Path
@@ -319,6 +320,28 @@ class TestCopy:
         else:
             Speaker.objects.all().delete()
         assert list(Path(settings.AVATAR_CACHE_DIR).iterdir()) == []
+
+    def test_a_small_file_with_too_many_pixels_is_refused(self) -> None:
+        """Pillow raises only above twice its limit, so the limit is half of what we accept."""
+        buffer = BytesIO()
+        Image.new("1", (7100, 7100)).save(buffer, "PNG")  # 50.4 megapixels in a few kilobytes
+        assert photos._shrink(buffer.getvalue()) is None
+
+    def test_photos_are_decoded_one_at_a_time(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Eight large photos decoded together would need the memory of all eight."""
+        running, most = [0], [0]
+
+        def _shrink(_data: bytes) -> bytes:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+            time.sleep(0.01)
+            running[0] -= 1
+            return _image()
+
+        monkeypatch.setattr(photos, "_shrink", _shrink)
+        monkeypatch.setattr(photos, "download_avatar_bytes_sync", lambda _url: b"photo")
+        copy_speaker_photos(baker.make(Speaker, avatar=OLD, photo="", _quantity=8))
+        assert most == [1]
 
 
 class TestRefreshLinks:

@@ -81,9 +81,10 @@ and bounded:
     response that advertises a larger `Content-Length` is rejected before the body is read. A failed
     or oversized download simply yields no avatar.
 - **Time cap**: a download that takes longer than 60 seconds in total is given up.
-- **Decode cap**: Pillow's `MAX_IMAGE_PIXELS` is set to 50 megapixels, so a small file that
-    decompresses to a huge bitmap raises rather than exhausting memory. The card is then drawn
-    without that avatar.
+- **Decode cap**: a photo of more than 50 megapixels is refused, so a small file that decompresses
+    to a huge bitmap cannot exhaust memory. Pillow raises only above twice its `MAX_IMAGE_PIXELS`,
+    which is therefore set to 25 million. The card is then drawn without that avatar.
+- **Format**: only JPEG, PNG, WebP, GIF, and AVIF are opened.
 
 Avatars are cached in two tiers to avoid re-downloading the same photo for every card: an in-memory
 dict keyed by URL, and on-disk files in a private folder (`AVATAR_CACHE_DIR`, below the system's
