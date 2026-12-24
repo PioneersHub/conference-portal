@@ -363,7 +363,14 @@ def confirm_add_email_view(request: HttpRequest) -> HttpResponse:
         session_data["attempts"] = session_data.get("attempts", 0) + 1
         request.session.modified = True
 
-        if session_data["attempts"] > _ADD_EMAIL_MAX_ATTEMPTS:
+        # The number in the session misses parallel requests, which all read the same old one. The
+        # expiry is part of the key, so a new code starts with new attempts.
+        within = claim(
+            "add_email_attempt",
+            f"{user.pk}:{session_data['expires']}",
+            RateLimit(_ADD_EMAIL_MAX_ATTEMPTS, _ADD_EMAIL_CODE_TIMEOUT),
+        )
+        if not within or session_data["attempts"] > _ADD_EMAIL_MAX_ATTEMPTS:
             del request.session[_ADD_EMAIL_SESSION_KEY]
             messages.error(
                 request,

@@ -1170,8 +1170,8 @@ class TestTicketCheckLimit:
         assert SocialAccount.objects.filter(pk=email_user_with_discord.pk).exists()
 
 
-class TestAddEmailMailErrors:
-    """What happens when the mail does not go out."""
+class TestAddEmailMailAndAttempts:
+    """What happens when the mail does not go out, and when codes are tried at the same time."""
 
     @patch("users.views_connections.get_adapter")
     def test_a_refused_address_is_a_form_error(
@@ -1187,3 +1187,21 @@ class TestAddEmailMailErrors:
         assert "could not send" in response.content.decode()
         assert "new@example.com" not in caplog.text
         assert _ADD_EMAIL_SESSION_KEY not in client.session
+
+    def test_parallel_wrong_codes_share_one_allowance(
+        self, client: Any, discord_user: CustomUser
+    ) -> None:
+        """Each request here reads the same stored session, as parallel ones do."""
+        client.force_login(discord_user)
+        expires = (timezone.now() + timedelta(minutes=5)).isoformat()
+        codes = []
+        for _ in range(4):
+            session = client.session
+            session[_ADD_EMAIL_SESSION_KEY] = {
+                "email": "n@example.com",
+                "code": "BBBB-CCCC",
+                "expires": expires,
+            }
+            session.save()
+            codes.append(client.post(reverse("confirm_add_email"), {"code": "XXXX"}).status_code)
+        assert codes == [200, 200, 200, 302]
