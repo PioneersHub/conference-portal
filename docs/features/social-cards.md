@@ -100,7 +100,11 @@ option, normalized by `_resolve_image_format`:
 - **`webp`** (the default): saved at quality 82 with maximum compression effort.
 - **`jpeg`** (also accepts `jpg`): saved at quality 88, optimized and progressive.
 
-Any other value logs a warning and falls back to WebP. The saved file is named `talk_<id>.<ext>`.
+Any other value logs a warning and falls back to WebP. The saved file is named
+`talk_<id>_<random>.<ext>`. The random part matters: the web server hands out media files without
+asking the portal, so the address of a hidden talk's card must not be guessable. See
+[`clear_hidden_cards`](../reference/management-commands.md#clear_hidden_cards) for an event that is
+hidden again.
 
 ## When cards are generated and regenerated
 

@@ -10,6 +10,7 @@ and speaker names.
 import contextlib
 import random
 import re
+import secrets
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
@@ -129,10 +130,10 @@ _CARD_COLORS: dict[str, _CardColors] = {
 
 _DEFAULT_CARD_COLORS: _CardColors = {"title": _WHITE, "speaker": _WHITE, "code": _WHITE}
 
-#: Filenames produced by ``_save_image_to_talk`` (``talk_<pk>.<ext>`` plus Django's optional
-#: random collision suffix). Used to guard deletion so a pre-existing custom upload from before
-#: ``image_locked`` existed is never removed from storage.
-_GENERATED_CARD_RE = re.compile(r"^talk_\d+(?:_[A-Za-z0-9]+)?\.(?:webp|jpeg)$")
+#: Filenames produced by ``_save_image_to_talk`` (``talk_<pk>_<random>.<ext>`` plus Django's
+#: optional collision suffix of seven characters). Older cards have no random part. Used to guard
+#: deletion, so it has to be exact: an image that someone uploaded cannot be drawn again.
+_GENERATED_CARD_RE = re.compile(r"^talk_\d+(?:_[0-9a-f]{16})?(?:_[A-Za-z0-9]{7})?\.(?:webp|jpeg)$")
 
 #: Twemoji images, from the CDN that pilmoji's default source uses.
 _EMOJI_URL = "https://emojicdn.elk.sh/{}?style=twitter"
@@ -745,7 +746,9 @@ class TalkImageGenerator:
         talk.image = InMemoryUploadedFile(
             buf,
             None,
-            f"talk_{talk.pk}.{ext}",
+            # The web server hands out media files to anyone, and the card names the talk and its
+            # speakers. So nobody may guess the address of the card of a hidden talk.
+            f"talk_{talk.pk}_{secrets.token_hex(8)}.{ext}",
             content_type,
             buf.getbuffer().nbytes,
             None,

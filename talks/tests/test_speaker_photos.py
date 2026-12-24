@@ -350,7 +350,7 @@ class TestSocialCards:
     def test_a_card_is_redrawn_or_cleared(self, speaker: Speaker, *, works: bool) -> None:
         """An old photo does not stay online on a card, and an uploaded image is left alone."""
         talk = speaker.talks.get()
-        card = f"talk_images/talk_{talk.pk}_a1b2c3.webp"
+        card = f"talk_images/talk_{talk.pk}_a1b2c3d.webp"
         assert images.is_generated_card_name(card), "keep the name in step with the generator"
         Talk.objects.update(image=card)
         uploaded = baker.make(Talk, event=talk.event, image="talk_images/mine.png")

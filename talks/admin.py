@@ -21,6 +21,7 @@ from django.utils.translation import (
 from staffing.admin import TalkRoleSlotsInline
 from utils.admin import log_changes
 
+from .management.commands._pretalx.images import clear_generated_card
 from .models import Rating, Room, Speaker, Streaming, Talk, prefetch_streamings
 from .people import comparable_name, link_profiles, same_name_not_linked, unlink_profiles
 from .utils import pretalx_code_q
@@ -662,10 +663,15 @@ class TalkAdmin(admin.ModelAdmin[Talk]):
 
         Clearing the image releases the lock, or the importer would never build a card for the talk
         again. A lock box the admin changed in the same save is their explicit choice and wins.
+
+        Hiding a talk deletes its generated card. The web server hands out the file to anyone who
+        noted its address. The next import with images draws a new one under another address.
         """
         if "image" in form.changed_data and "image_locked" not in form.changed_data:
             obj.image_locked = bool(obj.image)
         super().save_model(request, obj, form, change)
+        if obj.hide and "hide" in form.changed_data:
+            clear_generated_card(obj)
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Talk]:
         """Prefetch related speakers and room, and keep talk editors to their own events."""

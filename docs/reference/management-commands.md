@@ -192,6 +192,27 @@ Yes. `--dry-run` asks Pretalx for the links and prints how many would change for
 A changed photo is rare, so once a week is enough. The command exits non-zero when an event could
 not be refreshed or a photo could not be copied, and then does the rest all the same.
 
+## `clear_hidden_cards`
+
+Deletes the generated social cards of hidden talks and of talks in hidden or inactive events. The
+web server hands out a card to anyone who knows its address, so run the command after you hide or
+deactivate an event. Hiding a single talk in the admin deletes its card at once.
+
+An image that someone uploaded is kept, and the command prints its name. The next import with images
+draws a new card, under an address that nobody can guess.
+
+```bash
+uv run python manage.py clear_hidden_cards --dry-run
+```
+
+| Flag           | Default     | What it does                                               |
+| -------------- | ----------- | ---------------------------------------------------------- |
+| `--event-slug` | every event | Only the talks of this event.                              |
+| `--dry-run`    | off         | Report how many talks have such an image. Deletes nothing. |
+
+Cards drawn before December 2026 have names that can be guessed. Run the command once after the
+update.
+
 ## `import_livestream_urls`
 
 Imports per-room livestream (Vimeo embed) sessions from a Google Sheet that lists each room's stream
