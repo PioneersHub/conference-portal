@@ -18,6 +18,7 @@ from django.views.decorators.http import require_safe
 from events.session import events_visible_to, selected_event_id
 
 from .models import FAR_FUTURE, Speaker, Talk
+from .search import search_term
 from .utils import wants_htmx_fragment
 
 
@@ -89,7 +90,7 @@ def speaker_list_view(request: HttpRequest) -> HttpResponse:
     """Render a searchable, event-scoped directory of speakers with accessible talks."""
     event_id = selected_event_id(request)
     available_events = events_visible_to(request.user)
-    query = request.GET.get("q", "").strip()
+    query = search_term(request)
 
     accessible_talks = Talk.objects.accessible_to(request.user)
     if event_id is not None:

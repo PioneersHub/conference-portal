@@ -5,12 +5,15 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from django.db import connection
 from django.test import RequestFactory
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from model_bakery import baker
 
 from events.models import Event
-from talks.models import Rating, Speaker, Talk
+from talks.models import MAX_TALK_TITLE_LENGTH, Rating, Speaker, Talk
+from talks.search import MAX_QUERY_LENGTH
 from talks.views import _apply_search_filter
 from users.models import CustomUser
 
@@ -374,3 +377,33 @@ def test_rating_count_not_inflated_by_search_speaker_join() -> None:
 
     assert stats["rating_count"] == _EXPECTED_RATING_COUNT  # not 4
     assert stats["average_rating"] == _EXPECTED_AVERAGE
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("page", ["talk_list", "speaker_list"])
+def test_the_database_never_sees_a_long_pattern(client: Client, page: str) -> None:
+    """The page is public, and a long term took the database more than a second."""
+    event = baker.make(Event, visibility=Event.Visibility.PUBLIC)
+    talk = baker.make(Talk, event=event)
+    talk.speakers.add(baker.make(Speaker, name="Ada"))
+    params = {"event": "all", "q": "x" * 7400, "whole_word": "1"}
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse(page), params)
+    assert response.status_code == HTTPStatus.OK
+    assert f'maxlength="{MAX_QUERY_LENGTH}"' in response.content.decode()
+    sql = "".join(query["sql"] for query in queries)
+    assert "x" * MAX_QUERY_LENGTH in sql
+    assert "x" * (MAX_QUERY_LENGTH + 1) not in sql
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("switch", ["", "whole_word", "case_sensitive"])
+def test_the_longest_title_can_be_found(client: Client, switch: str) -> None:
+    """People paste a whole title into the search field."""
+    title = ("A long title " * 30)[: MAX_TALK_TITLE_LENGTH - 1] + "."
+    event = baker.make(Event, visibility=Event.Visibility.PUBLIC)
+    talk = baker.make(Talk, event=event, title=title)
+
+    response = client.get(reverse("talk_list"), {"event": "all", "q": title, switch or "x": "1"})
+
+    assert list(response.context["talks"]) == [talk]

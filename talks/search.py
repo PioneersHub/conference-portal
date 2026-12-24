@@ -6,9 +6,17 @@ from typing import TYPE_CHECKING
 
 from django.db.models import Q
 
+from .models import MAX_TALK_TITLE_LENGTH
+
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
+
+
+#: Longest search term. The database can run it as a regular expression over every talk, and the
+#: page is public. A full title fits, because people paste one, and half of its last word would find
+#: nothing in a whole-word search. The search fields have the same maximum length.
+MAX_QUERY_LENGTH = MAX_TALK_TITLE_LENGTH
 
 
 def whole_word_pattern(term: str) -> str:
@@ -23,6 +31,11 @@ def whole_word_pattern(term: str) -> str:
     the match linear in the length of the text: there is no backtracking to blow up.
     """
     return rf"(^|[^\w]){re.escape(term)}([^\w]|$)"
+
+
+def search_term(request: HttpRequest) -> str:
+    """Return the search term of the query string, cut to the length the database gets to see."""
+    return (request.GET.get("q") or "").strip()[:MAX_QUERY_LENGTH]
 
 
 @dataclass(frozen=True)
@@ -42,7 +55,7 @@ class SearchOptions:
     def from_request(cls, request: HttpRequest) -> SearchOptions:
         """Read the query and both switches off the query string."""
         return cls(
-            query=(request.GET.get("q") or "").strip(),
+            query=search_term(request),
             whole_word=request.GET.get("whole_word") == "1",
             case_sensitive=request.GET.get("case_sensitive") == "1",
         )
