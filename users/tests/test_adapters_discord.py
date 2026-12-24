@@ -4,6 +4,7 @@ import contextlib
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlparse
 
 import httpx2
 import pytest
@@ -21,6 +22,7 @@ from django.contrib.messages.middleware import MessageMiddleware
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.core import mail
 from django.test import RequestFactory
+from django.urls import reverse
 from model_bakery import baker
 
 from events.models import DiscordRoleRights, Event
@@ -33,6 +35,9 @@ from users.models import EventAccessGrant
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from django.test.client import Client
+    from pytest_django import Settings
 
 
 pytestmark = pytest.mark.django_db
@@ -1695,3 +1700,15 @@ class TestAdminFlagsGoWithTheRole:
         take_back_admin_flags(user)
         user.refresh_from_db()
         assert (user.is_superuser, user.is_staff) == (True, False)
+
+
+def test_discord_sign_in_sends_a_pkce_challenge(client: Client, settings: Settings) -> None:
+    """The code Discord returns is then useless without the secret kept in this session."""
+    discord = settings.SOCIALACCOUNT_PROVIDERS["discord"]
+    apps = [{"client_id": "id", "secret": "unused"}]
+    settings.SOCIALACCOUNT_PROVIDERS = {"discord": {**discord, "APPS": apps}}
+
+    response = client.post(reverse("discord_login"))
+
+    query = parse_qs(urlparse(response.headers["Location"]).query)
+    assert query["code_challenge_method"] == ["S256"]

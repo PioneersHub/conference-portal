@@ -300,6 +300,7 @@ Optional login with Discord, gated by guild membership and role. See
 | ----------------------- | ------- | --------------------------------------------------------------------- |
 | `DISCORD_CLIENT_ID`     | empty   | Discord OAuth application client id.                                  |
 | `DISCORD_CLIENT_SECRET` | empty   | Discord OAuth application client secret.                              |
+| `DISCORD_OAUTH_PKCE`    | `True`  | PKCE for the Discord sign-in. Off only if Discord ever refuses it.    |
 | `DISCORD_GUILD_ID`      | empty   | Numeric id of the Discord server checked for membership.              |
 | `DISCORD_API_TIMEOUT`   | `5`     | Timeout in seconds for Discord API calls.                             |
 | `DISCORD_ROLES`         | `{}`    | JSON map of role name to role id, for example `{"attendee":"BBBBB"}`. |

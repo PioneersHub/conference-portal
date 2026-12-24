@@ -535,6 +535,9 @@ SOCIALACCOUNT_FORMS = {"disconnect": "users.forms.PasswordlessDisconnectForm"}
 
 SOCIALACCOUNT_PROVIDERS = {
     "discord": {
+        # Ties the code Discord returns to the browser that started the sign-in. Discord documents
+        # it for clients with a secret too. The switch is for the day it refuses the sign-in.
+        "OAUTH_PKCE_ENABLED": env.bool("DISCORD_OAUTH_PKCE", default=True),
         "SCOPE": ["identify", "email", "guilds.members.read"],
         "APPS": [
             {
