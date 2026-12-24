@@ -4,6 +4,7 @@ The right to manage the volunteers of one event, without a superuser account.
 A manager does on the staffing pages what a superuser does there, but only for their events.
 """
 
+import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -263,3 +264,16 @@ def test_my_duties_offers_only_tabs_that_open(
     for chosen, offered in ((event, True), (elsewhere, False)):
         page = client.get(reverse("staffing_mine"), {"event": chosen.pk}).content.decode()
         assert (reverse("staffing_checkin") in page) is offered
+
+
+def test_the_tabs_stay_in_place_between_pages(client: Client, manager: CustomUser) -> None:
+    """Every page puts the same boxes around and above the tabs, so switching does not move them."""
+    client.force_login(manager)
+    layouts = set()
+    for name in ("mine", "grid", "availability", "allocation", "checkin"):
+        page = client.get(reverse(f"staffing_{name}")).content.decode()
+        above_tabs = page.partition('<main class="app-main">')[2].partition('class="day-pill"')[0]
+        layouts.add(tuple(re.findall(r'<(?:div|h1|nav) class="([^"]*)"', above_tabs)))
+
+    assert len(layouts) == 1
+    assert layouts != {()}, "no boxes found above the tabs"

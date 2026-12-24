@@ -4,16 +4,7 @@
 {% load staffing_tags %}
 {% block content %}
   <div class="w-full mx-auto pb-2">
-    {# ── Header ────────────────────────────────────────────── #}
-    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
-      <h1 class="text-2xl font-bold text-heading">{% trans "Staffing" %}</h1>
-      <a href="{% url 'schedule' %}"
-         class="btn-secondary inline-flex items-center px-3 min-h-11 md:min-h-0 md:py-1 rounded">
-        {% svg 'calendar' "h-4 w-4 mr-1" %}
-        {% trans "Schedule" %}
-      </a>
-    </div>
-    {% include "staffing/partials/tabs.html" with active="grid" %}
+    {% include "staffing/partials/page_header.html" with title=_("Staffing") active="grid" schedule_link=True %}
     <p class="text-sm text-muted mb-4">
       {% if is_admin %}
         {% trans "Pick a day to see who staffs each talk and shift. Choose “Assign” or “Change” on a spot to put someone there." %}

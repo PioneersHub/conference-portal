@@ -1,0 +1,20 @@
+{% load i18n %}
+{% load svg_tags %}
+{% comment %}
+  Title row and tabs shared by every staffing page. Needs title, plus what the tabs need. Set
+  schedule_link to show the link to the schedule next to the title.
+
+  The tabs must not move when someone switches pages. So the title row has the same height with and
+  without the link, and a page includes this at full width: a narrow page limits only what follows.
+{% endcomment %}
+<div class="flex items-center justify-between gap-4 mb-4 min-h-11">
+  <h1 class="text-2xl font-bold text-heading">{{ title }}</h1>
+  {% if schedule_link %}
+    <a href="{% url 'schedule' %}"
+       class="btn-secondary inline-flex items-center px-3 min-h-11 md:min-h-0 md:py-1 rounded">
+      {% svg 'calendar' "h-4 w-4 mr-1" %}
+      {% trans "Schedule" %}
+    </a>
+  {% endif %}
+</div>
+{% include "staffing/partials/tabs.html" %}

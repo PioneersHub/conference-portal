@@ -4,8 +4,7 @@
 {% load svg_tags %}
 {% block content %}
   <div class="w-full mx-auto pb-2">
-    <h1 class="text-2xl font-bold text-heading mb-4">{% trans "Automatic allocation" %}</h1>
-    {% include "staffing/partials/tabs.html" with active="allocation" %}
+    {% include "staffing/partials/page_header.html" with title=_("Automatic allocation") active="allocation" %}
     {% for message in messages %}
       <output class="block {% if 'error' in message.tags %}alert-error{% elif 'success' in message.tags %}alert-success{% else %}alert-info{% endif %} mb-4">{{ message }}</output>
     {% endfor %}

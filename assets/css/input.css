@@ -18,6 +18,12 @@
   color-scheme: dark;
 }
 
+/* Keep the space of the scrollbar on short pages too, or the centered layout shifts sideways when
+   someone moves between a short and a long page. The kiosk has no app-main and keeps its full width. */
+html:has(.app-main) {
+  scrollbar-gutter: stable;
+}
+
 @theme {
   /* Brand Colors */
   --blue: #3778be;

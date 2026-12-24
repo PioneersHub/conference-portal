@@ -4,8 +4,7 @@
 {% load svg_tags %}
 {% block content %}
   <div class="w-full mx-auto pb-2">
-    <h1 class="text-2xl font-bold text-heading mb-4">{% trans "On-site check-in board" %}</h1>
-    {% include "staffing/partials/tabs.html" with active="checkin" %}
+    {% include "staffing/partials/page_header.html" with title=_("On-site check-in board") active="checkin" %}
     <div class="flex flex-wrap items-center gap-3 mb-4">
       {% if events|length > 1 %}
         <form method="get" class="card-compact inline-flex">
