@@ -4,9 +4,13 @@
 # hook below.
 exclude: ^(\.beads/|\.agents/skills/beads/|\.cursor/rules/beads\.mdc$)
 
+# CI runs these hooks on main, so what they install must not change without a commit here. Each hook
+# repository is pinned to a commit, because its owner can move a tag, and each plugin to a version.
+# `prek update --freeze` and Renovate keep this form. Renovate updates a plugin only if its hook names
+# the language.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
     hooks:
       - id: check-added-large-files
       - id: check-toml
@@ -17,7 +21,7 @@ repos:
       - id: trailing-whitespace
 
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.14.0
+    rev: 9c045ec19dc98040ec6b39dc18b1939e9640187a # frozen: 0.14.0
     hooks:
       - id: uv-lock
 
@@ -31,43 +35,45 @@ repos:
   # Write those as concatenated single-line strings instead of excluding the file, or the file
   # loses docstring formatting along with it.
   - repo: https://github.com/PyCQA/docformatter
-    rev: v1.7.8
+    rev: 0032269a0e65c068af9cd86c9a8859a0ddd568d6 # frozen: v1.7.8
     hooks:
       - id: docformatter
         args: [--in-place, --config, ./pyproject.toml]
         exclude: /migrations/
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.8
+    rev: 580f4ecf88124e8226fb96231fe92f115d14b339 # frozen: v0.17.8
     hooks:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
 
   - repo: https://github.com/djlint/djLint
-    rev: v1.54.9
+    rev: 83bf7c4c28c4cb9d99d063fbbb5e337f033f8db6 # frozen: v1.54.9
     hooks:
       - id: djlint-reformat-django
       - id: djlint-django
 
   - repo: https://github.com/hukkin/mdformat
-    rev: 1.0.0
+    rev: 82912cdaea4fb830f751504486a7879c70526547 # frozen: 1.0.0
     hooks:
       - id: mdformat
         # docs/ uses the mkdocs flavor below. AGENTS.md carries bd-managed blocks (see the top).
         exclude: ^(docs/|AGENTS\.md$)
+        language: python
         additional_dependencies:
-          - mdformat-gfm # GitHub Flavored Markdown support
-          - mdformat-frontmatter # Don't mess with YAML front matter blocks
+          - mdformat-gfm==1.0.0 # GitHub Flavored Markdown support
+          - mdformat-frontmatter==2.3.0 # Don't mess with YAML front matter blocks
       - id: mdformat
         name: mdformat (docs)
         files: ^docs/ # Zensical sources: admonitions and content tabs need the mkdocs plugin
+        language: python
         additional_dependencies:
-          - mdformat-mkdocs # MkDocs/Material syntax (admonitions, content tabs, 4-space lists)
-          - mdformat-frontmatter # Don't mess with YAML front matter blocks
+          - mdformat-mkdocs==6.0.2 # MkDocs/Material syntax (admonitions, content tabs, 4-space lists)
+          - mdformat-frontmatter==2.3.0 # Don't mess with YAML front matter blocks
 
   - repo: https://github.com/streetsidesoftware/cspell-cli
-    rev: v10.7.0
+    rev: 511d45e2dfb5339e0f29567751f0e5aca69336ae # frozen: v10.7.0
     hooks:
       - id: cspell # Spell check changed files
       - id: cspell # Spell check the commit message
@@ -82,14 +88,13 @@ repos:
         always_run: true
 
   - repo: https://github.com/PyCQA/bandit
-    rev: 1.9.4
+    rev: 92ae8b82fb422a639f0ed8d99e96cea769594e08 # frozen: 1.9.4
     hooks:
       - id: bandit
         args: ["-c", "pyproject.toml"]
-        additional_dependencies: ["bandit[toml]"]
 
   - repo: https://github.com/asottile/pyupgrade
-    rev: v3.22.0
+    rev: f22ea0651f4355c655cc581f67813c991c74a312 # frozen: v3.22.0
     hooks:
       - id: pyupgrade
         args: [--py314-plus]
@@ -98,7 +103,7 @@ repos:
   # rev is Renovate's bare semver with NO "v" prefix; Renovate keeps it bumped via the pre-commit
   # manager (it lands in the "pre-commit hooks" group).
   - repo: https://github.com/renovatebot/pre-commit-hooks
-    rev: 45.48.4
+    rev: ae8b9e824acc1db0395ad6b82d6a10490c85b9c5 # frozen: 45.48.4
     hooks:
       - id: renovate-config-validator
         args: [--strict]
@@ -106,7 +111,7 @@ repos:
   # Static analysis for the GitHub Actions workflows. Same tool as the zizmor.yml workflow, so a
   # finding shows up here first instead of on a red CI run.
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.33.1
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # frozen: v1.33.1
     hooks:
       - id: zizmor
 

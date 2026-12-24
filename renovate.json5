@@ -167,7 +167,7 @@
       groupName: "ruff",
     },
     {
-      description: "uv: hook + Dockerfile COPY --from image + scripts/dev-tools.txt",
+      description: "uv: hook + Dockerfile COPY --from image + workflows + scripts/dev-tools.txt",
       matchPackageNames: ["astral-sh/uv-pre-commit", "ghcr.io/astral-sh/uv", "astral-sh/uv"],
       groupName: "uv",
       // ghcr.io publishes no build timestamp, so timestamp-required (the default) would park
