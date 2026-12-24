@@ -468,18 +468,19 @@ ALLAUTH_TRUSTED_PROXY_COUNT = env.int("ALLAUTH_TRUSTED_PROXY_COUNT", default=0)
 # bounds requests for any ONE address, but a script walking a list of addresses never repeats a
 # key, and each new address creates a user row and sends mail. So request_login_code carries a
 # second, deliberately loose per-IP bound as well: high enough that the venue's shared NAT will
-# not trip it during the opening-session rush, low enough to make bulk signup from one host
-# pointless. Both limits apply; whichever is hit first wins.
+# not trip it during the opening-session rush, when most of about 2000 people sign in. That is too
+# loose to stop a determined bot, which is what the Turnstile keys are for. Both limits apply;
+# whichever is hit first wins.
 # https://docs.allauth.org/en/latest/account/rate_limits.html
 #
 # Joined rather than interpolated: allauth reads several limits from one comma-separated string
 # and raises ValueError on an empty segment, which it does per request, so a trailing comma from
 # an unset LOGIN_CODE_IP_RATE_LIMIT would turn every login-code request into a 500. Blank is the
 # obvious way for an operator to say "no IP ceiling", so it has to mean that.
-# What allauth accepts: "<amount>/<period><unit>/<scope>", e.g. "60/5m/ip". The unit is one of
+# What allauth accepts: "<amount>/<period><unit>/<scope>", e.g. "1000/5m/ip". The unit is one of
 # s, m, h or d.
 _LOGIN_CODE_IP_RATE_LIMIT_RE = re.compile(r"^\d+/\d+[smhd]/(?:ip|key|user)$")
-_LOGIN_CODE_IP_RATE_LIMIT = env("LOGIN_CODE_IP_RATE_LIMIT", default="60/5m/ip").strip()
+_LOGIN_CODE_IP_RATE_LIMIT = env("LOGIN_CODE_IP_RATE_LIMIT", default="1000/5m/ip").strip()
 if _LOGIN_CODE_IP_RATE_LIMIT and not _LOGIN_CODE_IP_RATE_LIMIT_RE.fullmatch(
     _LOGIN_CODE_IP_RATE_LIMIT,
 ):
@@ -488,7 +489,7 @@ if _LOGIN_CODE_IP_RATE_LIMIT and not _LOGIN_CODE_IP_RATE_LIMIT_RE.fullmatch(
     # whole login flow into a 500 that only shows up when someone tries to sign in.
     msg = (
         f"LOGIN_CODE_IP_RATE_LIMIT is not a valid allauth rate: {_LOGIN_CODE_IP_RATE_LIMIT!r}. "
-        'Expected something like "60/5m/ip", or empty for no per-IP ceiling.'
+        'Expected something like "1000/5m/ip", or empty for no per-IP ceiling.'
     )
     raise ImproperlyConfigured(msg)
 ACCOUNT_RATE_LIMITS = {

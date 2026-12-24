@@ -15,6 +15,7 @@ import structlog
 from allauth.account.models import EmailAddress
 from django.core.cache import cache
 from django.db import IntegrityError
+from django.test import Client
 from django.urls import reverse
 
 from events.models import Event
@@ -25,7 +26,6 @@ from users.models import CustomUser
 if TYPE_CHECKING:
     import respx
     from django.core.mail import EmailMessage
-    from django.test import Client
     from pytest_django import Settings
     from pytest_mock import MockerFixture
 
@@ -313,3 +313,11 @@ class TestTurnstileOn:
         _request_code(client, **{"cf-turnstile-response": "a-token"})
 
         assert len(mailoutbox) == 1
+
+
+def test_an_opening_rush_behind_one_address_gets_its_codes() -> None:
+    """The venue shares one address, so 100 people in a few minutes all have to get a code."""
+    # 100 is above the old limit of 60 and keeps the test short.
+    answers = [_request_code(Client(), f"person{number}@example.com") for number in range(100)]
+
+    assert {answer.status_code for answer in answers} == {HTTPStatus.FOUND}

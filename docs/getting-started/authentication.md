@@ -103,12 +103,12 @@ Older APIs that ignore `include` return `valid` alone and copy no extra fields.
 
 ### Code lifetime and rate limits
 
-| Behavior           | Configuration and value                                                                  |
-| ------------------ | ---------------------------------------------------------------------------------------- |
-| Code validity      | `ACCOUNT_LOGIN_BY_CODE_TIMEOUT` (default 300 seconds)                                    |
-| Code attempts      | `ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS` (3 attempts)                                        |
-| Code requests      | 5 per 5 minutes per email, plus `LOGIN_CODE_IP_RATE_LIMIT` per IP (default 60 per 5 min) |
-| Email confirmation | 3 per 3 minutes per account                                                              |
+| Behavior           | Configuration and value                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------ |
+| Code validity      | `ACCOUNT_LOGIN_BY_CODE_TIMEOUT` (default 300 seconds)                                      |
+| Code attempts      | `ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS` (3 attempts)                                          |
+| Code requests      | 5 per 5 minutes per email, plus `LOGIN_CODE_IP_RATE_LIMIT` per IP (default 1000 per 5 min) |
+| Email confirmation | 3 per 3 minutes per account                                                                |
 
 Most rate limits count per account because venue attendees share one public IP address. Code
 requests add a loose per-IP cap so one host cannot flood arbitrary addresses. Set

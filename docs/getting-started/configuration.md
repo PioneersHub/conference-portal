@@ -238,18 +238,18 @@ Public events accept any email at registration, so the Q&A has several floors un
 [Event visibility](../features/event-visibility.md) for how they fit together. All limits are keyed
 per user account, never per IP: the venue's attendees share one NAT address.
 
-| Variable                           | Default    | Purpose                                                               |
-| ---------------------------------- | ---------- | --------------------------------------------------------------------- |
-| `QA_QUESTION_RATE_LIMIT_PER_TALK`  | `5`        | Questions one account can ask about one talk per window.              |
-| `QA_QUESTION_RATE_WINDOW_PER_TALK` | `600`      | That window, in seconds.                                              |
-| `QA_QUESTION_RATE_LIMIT_OVERALL`   | `20`       | Questions one account can ask across all talks per window.            |
-| `QA_QUESTION_RATE_WINDOW_OVERALL`  | `3600`     | That window, in seconds.                                              |
-| `QA_EDIT_RATE_LIMIT`               | `20`       | Edits of own questions, per account and over all talks.               |
-| `QA_EDIT_RATE_WINDOW`              | `600`      | That window, in seconds.                                              |
-| `QA_SPAM_KEYWORDS`                 | empty      | Extra words that send a question to the moderation queue.             |
-| `LOGIN_CODE_IP_RATE_LIMIT`         | `60/5m/ip` | Per-IP ceiling on login-code requests, on top of the per-email limit. |
-| `ADD_EMAIL_RATE_LIMIT`             | `5`        | "Add a ticket email" codes one account can request per window.        |
-| `ADD_EMAIL_RATE_WINDOW`            | `3600`     | That window, in seconds.                                              |
+| Variable                           | Default      | Purpose                                                               |
+| ---------------------------------- | ------------ | --------------------------------------------------------------------- |
+| `QA_QUESTION_RATE_LIMIT_PER_TALK`  | `5`          | Questions one account can ask about one talk per window.              |
+| `QA_QUESTION_RATE_WINDOW_PER_TALK` | `600`        | That window, in seconds.                                              |
+| `QA_QUESTION_RATE_LIMIT_OVERALL`   | `20`         | Questions one account can ask across all talks per window.            |
+| `QA_QUESTION_RATE_WINDOW_OVERALL`  | `3600`       | That window, in seconds.                                              |
+| `QA_EDIT_RATE_LIMIT`               | `20`         | Edits of own questions, per account and over all talks.               |
+| `QA_EDIT_RATE_WINDOW`              | `600`        | That window, in seconds.                                              |
+| `QA_SPAM_KEYWORDS`                 | empty        | Extra words that send a question to the moderation queue.             |
+| `LOGIN_CODE_IP_RATE_LIMIT`         | `1000/5m/ip` | Per-IP ceiling on login-code requests, on top of the per-email limit. |
+| `ADD_EMAIL_RATE_LIMIT`             | `5`          | "Add a ticket email" codes one account can request per window.        |
+| `ADD_EMAIL_RATE_WINDOW`            | `3600`       | That window, in seconds.                                              |
 
 You set the rate limits through environment variables because an organizer needs to loosen them
 during the conference, not at deploy time. Keep `LOGIN_CODE_IP_RATE_LIMIT` well above the
