@@ -8,7 +8,7 @@ from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import URLPattern, path, reverse
@@ -169,6 +169,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         ("staff_events", admin.RelatedOnlyFieldListFilter),
         ("moderated_events", admin.RelatedOnlyFieldListFilter),
         ("edited_events", admin.RelatedOnlyFieldListFilter),
+        ("managed_events", admin.RelatedOnlyFieldListFilter),
         "is_superuser",
         "is_active",
         "groups",
@@ -192,7 +193,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
                 "fields": ("events", *RIGHT_RELATIONS.values()),
                 "description": _(
                     "Events this user has access to, and what they may do there beyond attending. "
-                    "Discord roles can set the last three too: see the event's own page.",
+                    "A Discord role can give these rights too: see the event's own page.",
                 ),
             },
         ),
@@ -201,8 +202,8 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
             {
                 "fields": ("is_active", "is_superuser"),
                 "description": _(
-                    "A superuser may do everything, at every event. Volunteers, moderators and "
-                    "talk editors do not need it.",
+                    "A superuser may do everything, at every event. Volunteers, moderators, talk "
+                    "editors and volunteer managers do not need it.",
                 ),
             },
         ),
@@ -307,8 +308,9 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
                     *RIGHT_RELATIONS.values(),
                 ),
                 "description": _(
-                    "Creating a team member (volunteer, Q&A moderator or talk editor of the chosen "
-                    "events) with passwordless authentication. Team members are not superusers.",
+                    "Creating a team member (volunteer, Q&A moderator, talk editor or manager of "
+                    "the volunteers of the chosen events) with passwordless authentication. Team "
+                    "members are not superusers.",
                 ),
             },
         ),
@@ -670,8 +672,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         """
         super().save_related(request, form, formsets, change)
         user: CustomUser = form.instance
-        team = Q(staff_users=user) | Q(moderators=user) | Q(talk_editors=user)
-        missing = Event.objects.filter(team).exclude(users=user).distinct()
+        missing = Event.objects.filter(user.own_events_q()).exclude(users=user)
         if missing:
             user.events.add(*missing)
             messages.info(

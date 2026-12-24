@@ -19,28 +19,30 @@ and templates in
 
 ## Who can do what
 
-Every staffing page requires a login. A volunteer for an event is a superuser or a user whose
-`staff_events` list contains that event. Volunteers do not moderate the
-[Q&A](questions.md#moderation) by this: that is a separate right. Deactivated accounts receive no
-duties. See [Rights at one event](../getting-started/authentication.md#rights-at-one-event).
+Every staffing page requires a login. A volunteer for an event is a user whose `staff_events` list
+contains that event. A manager has the event in `managed_events`: whoever runs the volunteer desk
+gets this right for one event and needs no superuser account. Managers and superusers count as
+volunteers too. Volunteers do not moderate the [Q&A](questions.md#moderation) by this: that is a
+separate right. Deactivated accounts receive no duties. See
+[Rights at one event](../getting-started/authentication.md#rights-at-one-event).
 
 Django's `is_staff` flag only opens the admin site. It does not grant volunteer access to any event.
 A volunteer who staffs one event sees only that event and gets HTTP 404 for every other event.
 
-| Action                                              | Volunteer | Superuser |
-| --------------------------------------------------- | --------- | --------- |
-| View who staffs each talk and shift                 | Yes       | Yes       |
-| Declare availability and preferences                | Yes       | Yes       |
-| Ask for an open spot                                | Yes       | No        |
-| Mark a talk to attend                               | Yes       | Yes       |
-| Give up a spot or offer a peer swap                 | Yes       | Yes       |
-| Take an open spot shortly before start              | Yes       | Yes       |
-| Update live room capacity status                    | Yes       | Yes       |
-| Subscribe to a personal duties calendar feed        | Yes       | Yes       |
-| Assign a volunteer, clear a spot, or lock a slot    | No        | Yes       |
-| Use the on-site check-in board                      | No        | Yes       |
-| Run, apply, or discard an automatic allocation plan | No        | Yes       |
-| Edit roles, stations, shifts, and configuration     | No        | Yes       |
+| Action                                              | Volunteer | Manager | Superuser |
+| --------------------------------------------------- | --------- | ------- | --------- |
+| View who staffs each talk and shift                 | Yes       | Yes     | Yes       |
+| Declare availability and preferences                | Yes       | Yes     | Yes       |
+| Ask for an open spot                                | Yes       | No      | No        |
+| Mark a talk to attend                               | Yes       | Yes     | Yes       |
+| Give up a spot or offer a peer swap                 | Yes       | Yes     | Yes       |
+| Take an open spot shortly before start              | Yes       | Yes     | Yes       |
+| Update live room capacity status                    | Yes       | Yes     | Yes       |
+| Subscribe to a personal duties calendar feed        | Yes       | Yes     | Yes       |
+| Assign a volunteer, clear a spot, or lock a slot    | No        | Yes     | Yes       |
+| Use the on-site check-in board                      | No        | Yes     | Yes       |
+| Run, apply, or discard an automatic allocation plan | No        | Yes     | Yes       |
+| Edit roles, stations, shifts, and configuration     | No        | No      | Yes       |
 
 ## Volunteer guide
 
@@ -213,9 +215,9 @@ the site.
 
 ### The automatic allocation
 
-Open `/staffing/allocation/` as a superuser to review coverage counts, volunteer declarations, and
-items under Needs your attention (open given-up spots, flagged availability conflicts, and duties
-held by deactivated users).
+Open `/staffing/allocation/` as a manager or a superuser to review coverage counts, volunteer
+declarations, and items under Needs your attention (open given-up spots, flagged availability
+conflicts, and duties held by deactivated users).
 
 1. Choose a mode: Plan again (`full`) replaces unlocked automatic assignments outside the take
     window, while Only fill empty slots (`fill_gaps`) keeps every existing assignment.
@@ -234,7 +236,7 @@ refuses to apply the stale preview. Start a new run instead.
 
 A run never changes:
 
-- Manual assignments made by a superuser.
+- Manual assignments made by a manager or a superuser.
 - Assignments flagged for an availability change.
 - Spots that volunteers took inside the take window.
 - Locked automatic assignments.

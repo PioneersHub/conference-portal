@@ -37,6 +37,8 @@ class OpenSwap:
 
     offer: SwapOffer
     duty: Duty
+    # Whether the viewer administers the event, and so may see the email of who offers it.
+    viewer_is_admin: bool = False
 
 
 def offer_swap(
@@ -85,9 +87,9 @@ def offer_swap(
 
 def cancel_swap(user: CustomUser, offer: SwapOffer) -> services.Outcome:
     """Cancel an open swap offer (allowed for the volunteer who offered it or a staffing admin)."""
-    if offer.offered_by_id != user.pk and not is_staffing_admin(user):
-        raise PermissionDenied
     duty = duty_of(offer.assignment)
+    if offer.offered_by_id != user.pk and not is_staffing_admin(user, duty.event_id):
+        raise PermissionDenied
     with transaction.atomic():
         services.lock_staffing(duty.event_id)
         locked = SwapOffer.objects.select_for_update().filter(pk=offer.pk).first()
@@ -209,7 +211,11 @@ def open_swaps_for(user: CustomUser, event_id: int | None = None) -> list[OpenSw
         )
     )
     now = timezone.now()
-    items = [OpenSwap(offer, duty_of(offer.assignment)) for offer in offers]
+    duties = [(offer, duty_of(offer.assignment)) for offer in offers]
+    items = [
+        OpenSwap(offer, duty, viewer_is_admin=is_staffing_admin(user, duty.event_id))
+        for offer, duty in duties
+    ]
     return sorted(
         (item for item in items if item.duty.end > now),
         key=lambda item: (item.duty.start, item.duty.place_name),

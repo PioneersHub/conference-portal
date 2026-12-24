@@ -245,6 +245,17 @@ class CustomUser(AbstractUser):
             "see nothing else there.",
         ),
     )
+    # Includes being a volunteer there, so that whoever plans the duties can take one as well.
+    managed_events: models.ManyToManyField[Event, Event] = models.ManyToManyField(
+        _EVENT_MODEL,
+        related_name="staffing_managers",
+        blank=True,
+        verbose_name=_("manages the volunteers of"),
+        help_text=_(
+            "Events where this user assigns the volunteers, runs the automatic allocation and uses "
+            "the check-in board. They count as a volunteer there too.",
+        ),
+    )
 
     preferred_language = models.CharField(
         _("preferred language"),
@@ -324,10 +335,20 @@ class CustomUser(AbstractUser):
         """Return the ids of the active events whose talks this user edits, cached as well."""
         return frozenset(self.edited_events.filter(is_active=True).values_list("pk", flat=True))
 
+    @cached_property
+    def managed_event_ids(self) -> frozenset[int]:
+        """Return the ids of the active events whose volunteers this user manages, cached too."""
+        return frozenset(self.managed_events.filter(is_active=True).values_list("pk", flat=True))
+
+    @property
+    def volunteer_event_ids(self) -> frozenset[int]:
+        """Return the ids of the active events where this user volunteers or manages volunteers."""
+        return self.staff_event_ids | self.managed_event_ids
+
     @property
     def team_event_ids(self) -> frozenset[int]:
         """Return the ids of the active events where this user has any right beyond attending."""
-        return self.staff_event_ids | self.moderated_event_ids | self.edited_event_ids
+        return self.volunteer_event_ids | self.moderated_event_ids | self.edited_event_ids
 
     def own_events_q(self, field: str = "pk") -> models.Q:
         """
@@ -342,7 +363,12 @@ class CustomUser(AbstractUser):
 
     def forget_event_rights(self) -> None:
         """Drop the cached ids above, after changing the relations behind them."""
-        for name in ("staff_event_ids", "moderated_event_ids", "edited_event_ids"):
+        for name in (
+            "staff_event_ids",
+            "moderated_event_ids",
+            "edited_event_ids",
+            "managed_event_ids",
+        ):
             self.__dict__.pop(name, None)
 
     @property
@@ -353,7 +379,7 @@ class CustomUser(AbstractUser):
         Decides whether the staffing pages are offered at all. Which events those pages then show is
         a separate, per-event question.
         """
-        return self.is_superuser or bool(self.staff_event_ids)
+        return self.is_superuser or bool(self.volunteer_event_ids)
 
     @property
     def moderates_any_event(self) -> bool:
@@ -407,6 +433,7 @@ class EventRight(models.TextChoices):
     VOLUNTEER = "volunteer", _("Volunteer")
     MODERATE = "moderate", _("Moderate the Q&A")
     EDIT_TALKS = "edit_talks", _("Edit talks")
+    MANAGE_STAFFING = "manage_staffing", _("Manage the volunteers")
 
 
 # The relation of ``CustomUser`` that holds the events each right counts for.
@@ -414,6 +441,7 @@ RIGHT_RELATIONS: dict[str, str] = {
     EventRight.VOLUNTEER: "staff_events",
     EventRight.MODERATE: "moderated_events",
     EventRight.EDIT_TALKS: "edited_events",
+    EventRight.MANAGE_STAFFING: "managed_events",
 }
 
 

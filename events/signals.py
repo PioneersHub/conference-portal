@@ -53,6 +53,9 @@ def cleanup_branding_on_event_delete(instance: Event, **kwargs: Any) -> None:  #
 @receiver(
     m2m_changed, sender=CustomUser.edited_events.through, dispatch_uid="events.branding.editors"
 )
+@receiver(
+    m2m_changed, sender=CustomUser.managed_events.through, dispatch_uid="events.branding.managers"
+)
 def invalidate_branding_on_membership_change(
     action: str,
     instance: Any,

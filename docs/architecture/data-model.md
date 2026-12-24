@@ -105,7 +105,8 @@ Relationships: reverse `talks`, `rooms`, `tickets`, `pending_pretalx_changes`,
 ### DiscordRoleRights
 
 What one Discord role may do at one event: `role` is a name from `DISCORD_ROLES`, and `volunteer`,
-`moderate`, and `edit_talks` are the rights. Edited on the event's page in the admin.
+`moderate`, `edit_talks`, and `manage_staffing` are the rights. Edited on the event's page in the
+admin.
 
 ### SocialCardTemplate
 
@@ -395,7 +396,7 @@ Key fields:
 - `role`, `user` - `on_delete=CASCADE`.
 - `slot_index` - the number of the slot. Unique per duty and role, so the database refuses a second
     person in the same slot.
-- `source` - `manual` (a superuser assigned it), `auto` (the automatic allocation), `taken` (the
+- `source` - `manual` (a manager assigned it), `auto` (the automatic allocation), `taken` (the
     volunteer took the open spot shortly before the start), or `claimed` (a session chair copied
     from before roles existed).
 - `locked` - keeps an automatic assignment when the allocation runs again.
@@ -408,8 +409,8 @@ One person cannot fill two slots of the same role in a duty, but can hold two di
 ### GivenUp
 
 A spot a volunteer gave up because they cannot make it. Giving up deletes the assignment, so the
-slot is free at once; this row is what the superusers see of it while the slot stays open. Key
-fields: `user`, `talk` or `shift`, `role`, `slot_index`, `reason`, `created_at`.
+slot is free at once; this row is what the managers see of it while the slot stays open. Key fields:
+`user`, `talk` or `shift`, `role`, `slot_index`, `reason`, `created_at`.
 
 ### VolunteerProfile
 
@@ -508,10 +509,11 @@ Key fields:
 - `email` - unique, normalized to lowercase, used as `USERNAME_FIELD`.
 - `display_name` - optional public name shown when asking questions; validated.
 - `events` - many-to-many with `Event`, listing the events the user may access.
-- `staff_events`, `moderated_events`, `edited_events` - many-to-many with `Event`, listing the
-    events where the user is a volunteer, moderates the Q&A, or edits the talks. `is_staff` plays no
-    part in this. They are separate relations, not a role on a `through` model for `events`, because
-    a `through` model disables the admin's `filter_horizontal` widget.
+- `staff_events`, `moderated_events`, `edited_events`, `managed_events` - many-to-many with `Event`,
+    listing the events where the user is a volunteer, moderates the Q&A, edits the talks, or manages
+    the volunteers. `is_staff` plays no part in this. They are separate relations, not a role on a
+    `through` model for `events`, because a `through` model disables the admin's `filter_horizontal`
+    widget.
 - `discord_admin_flags` - which of `is_superuser` and `is_staff` a Discord role switched on, so that
     only those go away with the role.
 

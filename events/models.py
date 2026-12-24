@@ -511,6 +511,14 @@ class DiscordRoleRights(models.Model):
         default=False,
         help_text=_("Edits this event's talks in the admin site, video links included."),
     )
+    # The default also lives in the database, so that the previous release can still add rows after
+    # a rollback.
+    manage_staffing = models.BooleanField(
+        _("manage the volunteers"),
+        default=False,
+        db_default=False,
+        help_text=_("Assigns the volunteers, runs the allocation, uses the check-in board."),
+    )
 
     class Meta:
         """Metadata for the DiscordRoleRights model."""
@@ -528,4 +536,5 @@ class DiscordRoleRights(models.Model):
 
     def rights(self) -> set[str]:
         """Return the rights that are checked, by the names of ``users.models.EventRight``."""
-        return {name for name in ("volunteer", "moderate", "edit_talks") if getattr(self, name)}
+        names = ("volunteer", "moderate", "edit_talks", "manage_staffing")
+        return {name for name in names if getattr(self, name)}

@@ -165,7 +165,9 @@ class TalkDetailView(DetailView[Talk]):
             and talk.start_time + talk.duration > timezone.now()
             else ""
         )
-        context["staffing_admin"] = is_staffing_admin(cast("CustomUser", self.request.user))
+        context["staffing_admin"] = is_staffing_admin(
+            cast("CustomUser", self.request.user), talk.event_id
+        )
         context["can_update_room_capacity"] = bool(
             can_see_staff and talk.room_id and talk.event.is_active,
         )

@@ -25,7 +25,6 @@ from users.models import CustomUser
 
 from . import notices, preferences
 from .access import (
-    is_staffing_admin,
     is_volunteer_for,
     staffable_shifts,
     staffable_talks,
@@ -313,12 +312,14 @@ def find_tight_transitions(user: CustomUser, duty: Duty) -> list[Duty]:
 
 def label_for(viewer: CustomUser, duty: Duty) -> str:
     """
-    Name *duty* to *viewer*, without the title of a hidden talk they cannot open.
+    Name *duty* to *viewer*, without what they cannot see: a hidden talk, or another team's duties.
 
-    A hidden talk still counts for the checks, since the person really is busy then. *viewer* is who
+    Such a duty still counts for the checks, since the person really is busy then. *viewer* is who
     reads the message, not who it is about: an administrator has to know which talk is in the way.
     """
-    if duty.talk is not None and duty.talk.hide and not is_staffing_admin(viewer):
+    if not is_volunteer_for(viewer, duty.event):
+        return _("a duty at another event")
+    if duty.talk is not None and duty.talk.hide and not viewer.is_superuser:
         return _("a duty that is not public")
     return duty.label
 

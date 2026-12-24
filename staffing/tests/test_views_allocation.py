@@ -898,16 +898,18 @@ def test_a_coming_duty_of_a_former_volunteer_needs_attention(
 
 @pytest.mark.django_db
 def test_a_plan_of_another_event_is_in_the_way(
-    client: Client, admin_user: CustomUser, event: Event, talk: Talk
+    client: Client, moderator: CustomUser, event: Event, talk: Talk
 ) -> None:
     """One search keeps several processor cores busy, so only one runs at a time."""
     secret = Event.objects.create(
         slug="secret", name="Secret", year=2099, visibility=Event.Visibility.HIDDEN
     )
     AllocationRun.objects.create(event=secret)
-    client.force_login(admin_user)
+    moderator.managed_events.add(event)
+    client.force_login(moderator)
 
     page = client.post(f"{reverse('staffing_allocation_run')}?event={event.pk}", follow=True)
 
     assert not AllocationRun.objects.filter(event=event).exists()
     assert "another event" in page.content.decode()
+    assert "Secret" not in page.content.decode()

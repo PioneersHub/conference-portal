@@ -159,7 +159,7 @@ What a role may do is set per event, because teams differ from one conference to
 
 1. Open the event in Django Admin.
 2. In Rights of Discord roles, add a row for each role and tick what it may do: volunteer, moderate
-    the Q&A, or edit talks.
+    the Q&A, edit talks, or manage the volunteers.
 3. Save the event.
 
 For example, `session_chair` and `moderator` moderate the Q&A, `volunteer` only volunteers, and
@@ -245,18 +245,20 @@ Passwords hash with Argon2 (`PASSWORD_HASHERS`), and `AUTH_PASSWORD_VALIDATORS` 
 The Django Admin user creation form offers three account types:
 
 - Regular user: attendee with no password and no admin access.
-- Team member: volunteer, Q&A moderator, or talk editor of some events, with no password.
+- Team member: volunteer, Q&A moderator, talk editor, or manager of the volunteers of some events,
+    with no password.
 - Superuser: organizer with an emergency password, `is_superuser`, and `is_staff`.
 
 ### Rights at one event
 
 Each right counts for single events. At every other event the person is a regular attendee.
 
-| Right            | Field              | What it allows                                                     |
-| ---------------- | ------------------ | ------------------------------------------------------------------ |
-| Volunteer        | `staff_events`     | Take duties on `/staffing/`, and update room capacity.             |
-| Moderate the Q&A | `moderated_events` | Approve, reject, and answer questions, and see rating summaries.   |
-| Edit talks       | `edited_events`    | Change the event's talks in the admin, for example the video link. |
+| Right                 | Field              | What it allows                                                                                    |
+| --------------------- | ------------------ | ------------------------------------------------------------------------------------------------- |
+| Volunteer             | `staff_events`     | Take duties on `/staffing/`, and update room capacity.                                            |
+| Moderate the Q&A      | `moderated_events` | Approve, reject, and answer questions, and see rating summaries.                                  |
+| Edit talks            | `edited_events`    | Change the event's talks in the admin, for example the video link.                                |
+| Manage the volunteers | `managed_events`   | Assign volunteers, run the allocation, use the check-in board. Includes the right to take duties. |
 
 A user can have any mix of them. They come from a [Discord role](#rights-from-discord-roles), from
 the ticket, or from an administrator:

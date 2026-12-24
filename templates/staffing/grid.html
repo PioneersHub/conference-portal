@@ -76,7 +76,7 @@
                   <h2 class="agenda-slot">{{ time_slot.grouper|date:"H:i" }}</h2>
                   <ul class="mt-2 space-y-2 list-none p-0 m-0">
                     {% for item in time_slot.list %}
-                      {% with duty=item.duty %}
+                      {% with duty=item.duty is_admin=item.is_admin %}
                         <li class="agenda-card {% if item.flagged and is_admin %}border-red-400{% elif item.mine %}border-blue-400 chair-mine{% elif item.is_fully_staffed %}border-green-400{% else %}border-gray-300{% endif %}">
                           <div class="min-w-0 grow">
                             <div class="flex flex-wrap items-center gap-2 mb-1 text-sm">
@@ -152,7 +152,7 @@
                 {% endfor %}
                 {# ── Cards, one row per staff role ──────────────── #}
                 {% for item in grid_items %}
-                  {% with duty=item.duty %}
+                  {% with duty=item.duty is_admin=item.is_admin %}
                     <div class="chair-cell relative m-1 rounded-lg text-sm {% if item.flagged and is_admin %}bg-red-50 border-l-4 border-red-400 dark:bg-red-900/30{% elif item.mine %}chair-mine bg-blue-50{% elif item.is_fully_staffed %}bg-green-50 border-l-4 border-green-400 dark:bg-green-900/40 dark:border-green-600{% else %}bg-gray-50 border-l-4 border-gray-300 dark:bg-gray-800 dark:border-gray-600{% endif %}"
                          style="grid-area: {{ item.grid_area }};
                                 z-index: 1"

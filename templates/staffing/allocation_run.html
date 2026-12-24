@@ -99,7 +99,7 @@
               <ul class="text-sm space-y-2">
                 {% for gap in gaps %}
                   <li>
-                    <span class="font-medium text-heading">{{ gap.duty.start|date:"D H:i" }} · {{ gap.duty.label }}</span>
+                    <span class="font-medium text-heading">{{ gap.duty.start|date:"D H:i" }} · {{ gap.duty|duty_label:request.user }}</span>
                     <span class="badge badge-yellow">{{ gap.role.name }}
                       {% if gap.missing > 1 %}× {{ gap.missing }}{% endif %}
                     </span>
@@ -121,9 +121,9 @@
                   <li>
                     <span class="font-medium text-heading">{{ item.user.label|default:"?" }}</span>
                     {% if item.role %}
-                      {% blocktranslate with role=item.role.name title=item.duty.label number=item.choice %}asked to be {{ role }} in “{{ title }}” (#{{ number }} on their list){% endblocktranslate %}
+                      {% blocktranslate with role=item.role.name title=item.duty|duty_label:request.user number=item.choice %}asked to be {{ role }} in “{{ title }}” (#{{ number }} on their list){% endblocktranslate %}
                     {% else %}
-                      {% blocktranslate with title=item.duty.label %}asked to help in “{{ title }}”{% endblocktranslate %}
+                      {% blocktranslate with title=item.duty|duty_label:request.user %}asked to help in “{{ title }}”{% endblocktranslate %}
                     {% endif %}
                     <span class="block text-muted">{{ item.reason }}</span>
                   </li>
@@ -153,7 +153,7 @@
               <ul class="text-sm space-y-2">
                 {% for group in changes %}
                   <li>
-                    <span class="font-medium text-heading">{{ group.duty.start|date:"D H:i" }} · {{ group.duty.label }}</span>
+                    <span class="font-medium text-heading">{{ group.duty.start|date:"D H:i" }} · {{ group.duty|duty_label:request.user }}</span>
                     <ul class="ml-4">
                       {% for change in group.changes %}
                         <li>

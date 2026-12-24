@@ -46,6 +46,7 @@ from .views import resolve_event_id
 if TYPE_CHECKING:
     from datetime import date
 
+    from django.db.models import QuerySet
     from django.http import HttpRequest
 
     from events.models import Event
@@ -64,15 +65,16 @@ NIGHT_ENDS = time(6, 0)
 # --------------------------------------------------------------------------------------------------
 # Which event
 # --------------------------------------------------------------------------------------------------
-def resolve_single_event(request: HttpRequest) -> Event:
+def resolve_single_event(request: HttpRequest, events: QuerySet[Event] | None = None) -> Event:
     """
     Return the event the page is about: the one asked for, else the default, else the first.
 
-    Availability is declared per event, so there is no cross-event view. An event the user is not a
-    volunteer for is a 404, like one that does not exist.
+    Availability is declared per event, so there is no cross-event view. An event that is not among
+    *events* is a 404, like one that does not exist. Without *events*, those are the events the user
+    is a volunteer for.
     """
-    user = cast("CustomUser", request.user)
-    events = staffing_events(user)
+    if events is None:
+        events = staffing_events(cast("CustomUser", request.user))
     event_id = resolve_event_id(request)
     # "All events" from the grid means no choice here.
     if isinstance(event_param(request), int):
@@ -236,7 +238,7 @@ def _context(request: HttpRequest, event: Event) -> dict[str, Any]:
         "event": event,
         "events": staffing_events(user),
         "selected_event": str(event.pk),
-        "is_admin": is_staffing_admin(user),
+        "is_admin": is_staffing_admin(user, event.pk),
         "profile": profile,
         "days": _days(user, event, profile),
         "places": _places(event, profile),

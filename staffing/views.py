@@ -35,6 +35,7 @@ from .access import (
     event_volunteers,
     is_staffing_admin,
     is_volunteer_for,
+    manages_any_staffing,
     require_staffing_admin,
     require_volunteer,
     staffable_shifts,
@@ -78,6 +79,9 @@ class GridItem:
     can_take: bool = False
     # Whether the viewer plans to sit in the audience.
     watching: bool = False
+    # Whether the viewer administers the staffing of this card's event. Not the same for the whole
+    # grid: it can show several events, and someone may manage one and only volunteer at another.
+    is_admin: bool = False
     # Who asked for which role here, with their choice numbers. Filled for administrators only.
     asks: list[AskedBy] = field(default_factory=list)
 
@@ -313,18 +317,16 @@ UsersById = dict[int, "CustomUser"]
 def _asks_for(
     duties: list[Duty],
     user: CustomUser,
-    *,
-    everyone: bool,
+    managed: set[int],
 ) -> tuple[AskIndex, UsersById]:
     """
-    Return the asks for *duties*: everyone's for administrators, else only the viewer's.
+    Return the asks for *duties*: everyone's at the *managed* events, else only the viewer's.
 
     The first value maps a duty to each asking user's roles with their numbers in that user's list
     for the day. The second holds the users, by id.
     """
     asks = Ask.objects.filter(_of_duties(duties)).select_related("profile__user", "role")
-    if not everyone:
-        asks = asks.filter(profile__user=user)
+    asks = asks.filter(Q(profile__user=user) | Q(profile__event__in=managed))
     # A deactivated account cannot be given the duty, so its ask would only invite a refused click.
     asks = asks.filter(profile__user__is_active=True)
     asks = list(asks)
@@ -360,7 +362,8 @@ class _Viewing:
     """What every card of one grid shares: who looks, the asking users, and the take windows."""
 
     user: CustomUser
-    everyone: bool
+    # The events on the grid whose staffing the viewer administers.
+    managed: set[int]
     users: UsersById
     windows: dict[int, int]
     # The talks whose audience the viewer plans to sit in.
@@ -389,11 +392,12 @@ def _grid_item(
         is_over=duty.end <= timezone.now(),
         can_take=services.can_take_now(duty, viewing.windows[duty.event_id]),
         watching=duty.key in viewing.watched,
+        is_admin=duty.event_id in viewing.managed,
         asks=[
             AskedBy(users[user_id], sorted(roles, key=lambda item: item[1]))
             for user_id, roles in sorted(by_user.items(), key=lambda item: users[item[0]].label())
         ]
-        if viewing.everyone
+        if duty.event_id in viewing.managed
         else [],
     )
 
@@ -421,15 +425,16 @@ def _build_grid(
     spans = [_Span(d.start, d.end - d.start) for d in duties]
     sorted_bounds, grid_template_rows = build_grid_slices(spans)  # type: ignore[arg-type]
     staffing = services.staffing_for(duties)
-    everyone = is_staffing_admin(user)
-    asks, users = _asks_for(duties, user, everyone=everyone)
-    if everyone:
-        _attach_given_up(duties, staffing)
+    event_ids = {duty.event_id for duty in duties}
+    managed = {pk for pk in event_ids if is_staffing_admin(user, pk)}
+    asks, users = _asks_for(duties, user, managed)
+    if managed:
+        _attach_given_up([duty for duty in duties if duty.event_id in managed], staffing)
     viewing = _Viewing(
         user,
-        everyone,
+        managed,
         users,
-        services.take_windows({duty.event_id for duty in duties}),
+        services.take_windows(event_ids),
         _watched(duties, user),
     )
     items = []
@@ -473,7 +478,9 @@ def _grid_context(
         "events": staffing_events(user),
         "selected_event": str(selected_event_id) if selected_event_id else ALL_EVENTS,
         "current_user_id": user.pk,
-        "is_admin": is_staffing_admin(user),
+        "is_admin": is_staffing_admin(user, selected_event_id)
+        if selected_event_id
+        else manages_any_staffing(user),
         "staffing_error": outcome.error if outcome else None,
         "staffing_warning": outcome.warning if outcome else None,
     }
@@ -651,14 +658,18 @@ def assign_view(
     """
     user = cast("CustomUser", request.user)
     require_volunteer(user)
-    require_staffing_admin(user)
     duty, role = duty_and_role(user, kind, duty_id, role_id)
+    require_staffing_admin(user, duty.event_id)
 
     target_id = parse_id(request.POST.get("user_id"))
     target: CustomUser | None = None
     if target_id is not None:
         UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
         target = get_object_or_404(UserModel, pk=target_id)
+        # The same answer as for an unknown id. The messages behind it name the person, so a manager
+        # of one event could look up everybody that way. The picker offers nobody else.
+        if not user.is_superuser and not is_volunteer_for(target, duty.event):
+            raise Http404
     return respond(request, duty, services.assign(user, duty, role, slot_index, target))
 
 
@@ -678,8 +689,8 @@ def slot_editor_view(
     """
     user = cast("CustomUser", request.user)
     require_volunteer(user)
-    require_staffing_admin(user)
     duty, role = duty_and_role(user, kind, duty_id, role_id)
+    require_staffing_admin(user, duty.event_id)
 
     current = Assignment.objects.filter(
         role=role,

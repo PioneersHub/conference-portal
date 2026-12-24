@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from django.utils import timezone
 
 from . import preferences, services, swaps
-from .access import is_staffing_admin, staffing_events
+from .access import is_staffing_admin, manages_any_staffing, staffing_events
 from .duties import Duty, HeldDuty, duty_of, held_duties
 from .models import Ask, Availability, SwapOffer, Wish
 
@@ -197,5 +197,5 @@ def my_context(user: CustomUser, event_id: int | None) -> dict[str, Any]:
         "open_swaps": swaps.open_swaps_for(user, event_id),
         "my_audience": my_audience(user, event_id),
         "gave_free_times": _gave_free_times(user, event_id),
-        "is_admin": is_staffing_admin(user),
+        "is_admin": is_staffing_admin(user, event_id) if event_id else manages_any_staffing(user),
     }

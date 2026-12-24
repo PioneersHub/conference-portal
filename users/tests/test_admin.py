@@ -587,6 +587,21 @@ class TestCustomUserAdminViews:
         assert user.is_staff is False
         assert any("PyCon" in str(message) for message in response.context["messages"])
 
+    @pytest.mark.parametrize("right", ["moderated_events", "edited_events", "managed_events"])
+    def test_every_right_comes_with_the_membership(
+        self, client: Client, superuser: CustomUser, right: str
+    ) -> None:
+        """Without it, no code is sent to them for an event that needs a ticket."""
+        event = baker.make(Event, name="PyCon")
+        user = baker.make(CustomUser, email="team@example.com")
+        client.force_login(superuser)
+        url = reverse("admin:users_customuser_change", args=[user.pk])
+
+        client.post(url, self._change_form_data(user, **{right: [event.pk]}))
+
+        assert list(getattr(user, right).all()) == [event]
+        assert list(user.events.all()) == [event]
+
     def test_change_view_is_quiet_when_staff_are_already_members(
         self,
         client: Client,

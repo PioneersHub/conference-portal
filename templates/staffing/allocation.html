@@ -125,7 +125,7 @@
             <li class="border-l-4 border-red-400 pl-3">
               <a href="{% url 'staffing_grid' %}?event={{ event.pk }}&amp;date={{ item.duty.start|date:'Y-m-d' }}"
                  class="font-medium text-heading hover:underline">
-                {{ item.duty.start|date:"D H:i" }} · {{ item.duty.label }} · {{ item.role.name }}
+                {{ item.duty.start|date:"D H:i" }} · {{ item.duty|duty_label:request.user }} · {{ item.role.name }}
               </a>
               <span class="block text-muted">{{ item.user.label }}: {{ item.reason }}</span>
             </li>

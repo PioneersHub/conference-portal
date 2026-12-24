@@ -25,7 +25,12 @@ from talks.utils import wants_htmx_fragment
 from utils.params import parse_id
 
 from . import services
-from .access import is_volunteer_for, require_volunteer, staffing_admin, staffing_events
+from .access import (
+    is_volunteer_for,
+    managed_staffing_events,
+    require_volunteer,
+    staffing_admin,
+)
 from .duties import Duty, HeldDuty, duty_of, sort_duties, with_duty
 from .models import Assignment, Shift
 from .views_availability import resolve_single_event
@@ -158,7 +163,7 @@ def _board_context(user: CustomUser, event: Event, window_minutes: int) -> dict[
     checked_in_count = sum(1 for person in people if person.checked_in_at is not None)
     return {
         "event": event,
-        "events": staffing_events(user),
+        "events": managed_staffing_events(user),
         "selected_event": str(event.pk),
         "is_admin": True,
         "window_minutes": window_minutes,
@@ -175,7 +180,7 @@ def _board_context(user: CustomUser, event: Event, window_minutes: int) -> dict[
 def checkin_board_view(request: HttpRequest) -> HttpResponse:
     """Render the next-60-minutes on-site check-in board for staffing organizers."""
     user = staffing_admin(request)
-    event = resolve_single_event(request)
+    event = resolve_single_event(request, managed_staffing_events(user))
     window_minutes = _parse_window(request)
     context = _board_context(user, event, window_minutes)
     template = (
@@ -202,7 +207,7 @@ def toggle_checkin_view(request: HttpRequest, assignment_id: int) -> HttpRespons
     user = staffing_admin(request)
     assignment = get_object_or_404(with_duty(Assignment.objects.all()), pk=assignment_id)
     duty = duty_of(assignment)
-    if not staffing_events(user).filter(pk=duty.event_id).exists():
+    if not managed_staffing_events(user).filter(pk=duty.event_id).exists():
         raise Http404
     wanted = request.POST.get("checked")
     if wanted not in {"0", "1"}:

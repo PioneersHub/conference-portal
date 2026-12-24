@@ -101,6 +101,7 @@ HANDLED_ELSEWHERE: frozenset[tuple[str, str]] = frozenset(
         (_USER_MODEL_LABEL, "staff_events"),
         (_USER_MODEL_LABEL, "moderated_events"),
         (_USER_MODEL_LABEL, "edited_events"),
+        (_USER_MODEL_LABEL, "managed_events"),
         # The Discord login itself is moved by the social adapter.
         ("socialaccount.SocialAccount", "user"),
         # Below, in this module.

@@ -108,7 +108,7 @@ class DiscordRoleRightsForm(forms.ModelForm[DiscordRoleRights]):
         """Metadata for the DiscordRoleRightsForm."""
 
         model = DiscordRoleRights
-        fields = ("role", "volunteer", "moderate", "edit_talks")
+        fields = ("role", "volunteer", "moderate", "edit_talks", "manage_staffing")
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         """Offer the roles that may sign in, plus the row's own when it is not one of them."""

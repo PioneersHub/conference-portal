@@ -69,7 +69,7 @@
                 {{ item.duty.start|date:"D H:i" }} - {{ item.duty.end|time:"H:i" }} · {{ item.duty.place_name }} · {{ item.offer.assignment.role.name }}
               </span>
               <span class="block text-muted">
-                {{ item.duty.title }} · {% blocktranslate with who=item.offer.offered_by|staff_name:is_admin %}offered by {{ who }}{% endblocktranslate %}
+                {{ item.duty.title }} · {% blocktranslate with who=item.offer.offered_by|staff_name:item.viewer_is_admin %}offered by {{ who }}{% endblocktranslate %}
                 {% if item.offer.note %}({{ item.offer.note }}){% endif %}
               </span>
             </span>

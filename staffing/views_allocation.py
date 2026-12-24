@@ -30,7 +30,7 @@ from talks.utils import parse_iso_date, wants_htmx_fragment
 from utils.params import parse_id
 
 from . import allocation, notices, preferences, services
-from .access import staffing_admin, staffing_events, volunteers_of
+from .access import managed_staffing_events, staffing_admin, volunteers_of
 from .duties import Duty, duty_of, with_duty
 from .models import (
     AllocationRun,
@@ -243,7 +243,7 @@ def _given_up_and_open(event: Event) -> list[Attention]:
 def allocation_view(request: HttpRequest) -> HttpResponse:
     """Render the allocation overview of one event."""
     user = staffing_admin(request)
-    event = resolve_single_event(request)
+    event = resolve_single_event(request, managed_staffing_events(user))
     duties = allocation.event_duties(event)
     assignments = _event_assignments(event)
     volunteers = _volunteer_rows(event, duties, assignments)
@@ -262,7 +262,7 @@ def allocation_view(request: HttpRequest) -> HttpResponse:
     )
     context = {
         "event": event,
-        "events": staffing_events(user),
+        "events": managed_staffing_events(user),
         "selected_event": str(event.pk),
         "is_admin": True,
         "coverage": _coverage(duties),
@@ -302,7 +302,7 @@ def _parse_scope(request: HttpRequest, event: Event) -> allocation.AllocationSco
 def start_run_view(request: HttpRequest) -> HttpResponse:
     """Start a run for one event and go to its page, where the preview appears when ready."""
     user = staffing_admin(request)
-    event = resolve_single_event(request)
+    event = resolve_single_event(request, managed_staffing_events(user))
     mode = request.POST.get("mode", "")
     if mode not in AllocationRun.Mode.values:
         mode = AllocationRun.Mode.FULL
@@ -389,8 +389,9 @@ def _ref(item: dict[str, Any] | None) -> Ref | None:
 class _Lookup:
     """Resolves the ids stored in a run to users, duties, and roles, with four queries."""
 
-    def __init__(self, run: AllocationRun) -> None:
+    def __init__(self, run: AllocationRun, viewer: CustomUser) -> None:
         """Collect every id the run mentions and load the objects behind them."""
+        self.viewer = viewer
         proposal, report = run.proposal, run.report
         entries = [*proposal.get("add", []), *proposal.get("keep", []), *proposal.get("remove", [])]
         refs: set[Ref] = {(i["duty"], i["id"]) for i in entries}
@@ -520,7 +521,7 @@ def _lost_reason(lost: dict[str, Any], lookup: _Lookup) -> str:
     if lost["reason"] == "elsewhere":
         blocking = lookup.duty(lost.get("blocking"))
         return _("Needed at the same time in: %(talk)s") % {
-            "talk": blocking.label if blocking else "?",
+            "talk": services.label_for(lookup.viewer, blocking) if blocking else "?",
         }
     if lost["reason"] == "contested":
         return _(
@@ -577,9 +578,9 @@ def _report_rows(run: AllocationRun, lookup: _Lookup) -> dict[str, Any]:
     return {"gaps": gaps, "lost": lost, "tight": tight}
 
 
-def _run_context(run: AllocationRun) -> dict[str, Any]:
+def _run_context(run: AllocationRun, viewer: CustomUser) -> dict[str, Any]:
     """Build the context of a run's page from the ids stored with it."""
-    lookup = _Lookup(run)
+    lookup = _Lookup(run, viewer)
     is_preview = run.status == AllocationRun.Status.PREVIEW
     return {
         "run": run,
@@ -607,7 +608,7 @@ def _get_run(request: HttpRequest, run_id: int) -> AllocationRun:
     return get_object_or_404(
         AllocationRun.objects.select_related("event", "created_by", "scope_room", "scope_station"),
         pk=run_id,
-        event__in=staffing_events(user),
+        event__in=managed_staffing_events(user),
     )
 
 
@@ -621,7 +622,7 @@ def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
         and not allocation.has_timed_out(run)
     ):
         return HttpResponse(status=HTTPStatus.NO_CONTENT)
-    context = _run_context(run)
+    context = _run_context(run, cast("CustomUser", request.user))
     if wants_htmx_fragment(request):
         return render(request, "staffing/allocation_run.html#run-body", context)
     return render(request, "staffing/allocation_run.html", context)
@@ -668,7 +669,7 @@ def toggle_lock_view(request: HttpRequest, assignment_id: int) -> HttpResponse:
     Only automatic assignments can be replaced at all, so only they have a lock to toggle.
     """
     user = staffing_admin(request)
-    events = staffing_events(user)
+    events = managed_staffing_events(user)
     assignment = with_duty(
         Assignment.objects.filter(pk=assignment_id, source=Assignment.Source.AUTO).filter(
             Q(talk__event__in=events) | Q(shift__station__event__in=events),

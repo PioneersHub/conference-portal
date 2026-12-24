@@ -5,10 +5,11 @@ from typing import TYPE_CHECKING
 from django import template
 from django.utils.translation import gettext as _
 
-from staffing import access
+from staffing import access, services
 
 
 if TYPE_CHECKING:
+    from staffing.duties import Duty
     from users.models import CustomUser
 
 
@@ -31,6 +32,12 @@ def staff_name(user: CustomUser, viewer_is_admin: bool) -> str:  # noqa: FBT001
     addresses.
     """
     return user.label(obfuscate=not viewer_is_admin)
+
+
+@register.filter
+def duty_label(duty: Duty, viewer: CustomUser) -> str:
+    """Name a duty as *viewer* may see it: a manager does not learn the title of a hidden talk."""
+    return services.label_for(viewer, duty)
 
 
 @register.filter
