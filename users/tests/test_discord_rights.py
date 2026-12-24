@@ -1,7 +1,10 @@
 """Tests for the rights at an event that come from Discord roles."""
 
+from typing import cast
+
 import pytest
 from allauth.socialaccount.models import SocialAccount
+from django.utils.functional import SimpleLazyObject
 
 from events.models import DiscordRoleRights, Event
 from users.discord_rights import sync_discord_rights
@@ -185,3 +188,13 @@ def test_the_cached_rights_follow(user: CustomUser, event: Event) -> None:
     sync_discord_rights(user, {"moderator"})
 
     assert user.moderates_any_event
+
+
+def test_the_lazy_user_of_a_request_is_accepted(user: CustomUser, event: Event) -> None:
+    """When a signed-in user connects Discord, the user is ``request.user``, which Django wraps."""
+    DiscordRoleRights.objects.create(event=event, role="video", edit_talks=True)
+    lazy_user = cast("CustomUser", SimpleLazyObject(lambda: user))
+
+    sync_discord_rights(lazy_user, {"video"})
+
+    assert _rights(user, event) == {EventRight.EDIT_TALKS}

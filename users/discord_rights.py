@@ -7,6 +7,7 @@ Which role gives what is set per event, in the table on the event's admin page.
 from typing import TYPE_CHECKING
 
 import structlog
+from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from events.models import DiscordRoleRights, Event
@@ -39,8 +40,9 @@ def sync_discord_rights(user: CustomUser, role_names: set[str]) -> None:
     taken away here, and one an administrator removed does not return at every login. Rights at an
     event that is over (inactive) stay as they are.
     """
-    # Two logins at once would both see the same difference.
-    type(user).objects.select_for_update().filter(pk=user.pk).first()
+    # Two logins at once would both see the same difference. Not ``type(user)``: when a signed-in
+    # user connects Discord, this is ``request.user``, a lazy wrapper whose class has no manager.
+    get_user_model().objects.select_for_update().filter(pk=user.pk).first()
     grants = DiscordRightGrant.objects.filter(user=user, event__is_active=True)
     known: set[Right] = set(grants.values_list("event_id", "right"))
     wanted = _wanted(role_names)
