@@ -102,10 +102,11 @@ def test_no_server_tells_its_version() -> None:
         assert all("    server_tokens off;\n" in block for block in blocks)
 
 
-def test_unknown_hosts_are_refused() -> None:
-    """Without the catch-all, nginx answers them with the first site it finds."""
+def test_unknown_hosts_and_symbolic_links_are_refused() -> None:
+    """The app container can write to the media folder, so a link in it could point anywhere."""
     catch_all = (NGINX / "default").read_text(encoding="utf-8")
     assert "listen 80 default_server;" in catch_all
     assert "listen 443 ssl default_server;" in catch_all
     assert "ssl_reject_handshake on;" in catch_all
     assert "https://$host" not in SITE
+    assert "disable_symlinks on " in _block("location ^~ /media/ {")

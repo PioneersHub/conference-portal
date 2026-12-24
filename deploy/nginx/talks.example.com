@@ -213,6 +213,9 @@ server {
         limit_conn files_conn 500;
         limit_req zone=files burst=600 nodelay;
         alias /var/opt/talks.example.com/media/;
+        # The app container writes to this folder. A symbolic link in it could point at any file that
+        # nginx may read, so nginx does not follow one.
+        disable_symlinks on from=/var/opt/talks.example.com/media;
         expires 30d;
         # Uploaded files: never sniffed into another type, and never run as a page. The sandbox CSP
         # keeps a file that opens as a document (an SVG, say) from running script on this origin.

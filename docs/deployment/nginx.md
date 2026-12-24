@@ -189,7 +189,9 @@ with a 30-day expiry and `Cache-Control: public, max-age=2592000, immutable`. Th
 is safe because every asset is content-hashed by `ManifestStaticFilesStorage`: a changed file gets a
 new name, so caches never need to revalidate.
 
-Media files are served from `/var/opt/talks.example.com/media/` with a matching 30-day expiry.
+Media files are served from `/var/opt/talks.example.com/media/` with a matching 30-day expiry. The
+app container can write to this folder, so nginx does not follow symbolic links in it
+(`disable_symlinks`).
 
 ## Install steps
 
