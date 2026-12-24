@@ -46,6 +46,22 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    # The same limits as for the other two containers. The entrypoint starts as root, hands the data
+    # directory to the postgres user and switches to it, which takes these five capabilities.
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    tmpfs:
+      - /tmp
+      - /run/postgresql
     networks:
       - db_network
     expose:

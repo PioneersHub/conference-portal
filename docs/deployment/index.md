@@ -60,10 +60,10 @@ A multi-stage image built on Chainguard's hardened, minimal
 `compose.yaml` runs three services: **PostgreSQL 19** (`db`, on Chainguard's `postgres` image),
 **Redis 8** (`redis:8-alpine`, cache-only with persistence disabled, `maxmemory 256mb`,
 `allkeys-lru` for shared Q&A rate limits, branding cache, and OAuth tokens across uvicorn workers),
-and the hardened **Django** container. `compose.yaml` adds runtime hardening on top: a read-only
-root filesystem, all Linux capabilities dropped, `no-new-privileges`, and a small `tmpfs` on `/tmp`
-(the only writable paths are the mounted media and log volumes and `/tmp`). uvicorn is published on
-`127.0.0.1:8000` only; nginx is the public entry point.
+and the hardened **Django** container. `compose.yaml` adds runtime hardening on top of all three: a
+read-only root filesystem, Linux capabilities dropped, `no-new-privileges`, and a small `tmpfs` on
+`/tmp` (the only writable paths of the app are the mounted media and log volumes and `/tmp`).
+uvicorn is published on `127.0.0.1:8000` only; nginx is the public entry point.
 
 PostgreSQL and Redis each share an internal network with the app, so neither reaches the other nor
 the internet. The app signs in to PostgreSQL as `APP_DB_USER`, which owns the tables but is no

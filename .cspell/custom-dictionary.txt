@@ -372,6 +372,9 @@ smhd
 clearsessions
 getbasetemp
 ghostscript
+fowner
+setgid
+setuid
 unpickles
 requirepass
 rediscli

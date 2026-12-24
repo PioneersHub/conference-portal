@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import pytest
 import yaml
 
 
@@ -19,6 +20,15 @@ SERVICES = yaml.safe_load((DOCKER / "compose.yaml").read_text(encoding="utf-8"))
 def _env() -> dict[str, str]:
     lines = (DOCKER / ".env").read_text(encoding="utf-8").splitlines()
     return dict(line.split("=", 1) for line in lines if "=" in line and line[0] != "#")
+
+
+@pytest.mark.parametrize("name", SERVICES)
+def test_every_container_is_hardened(name: str) -> None:
+    """A flaw in one service should not give root, new privileges or a writable image."""
+    service = SERVICES[name]
+    assert service["cap_drop"] == ["ALL"]
+    assert "no-new-privileges:true" in service["security_opt"]
+    assert service["read_only"] is True
 
 
 def test_django_does_not_know_the_database_superuser() -> None:
