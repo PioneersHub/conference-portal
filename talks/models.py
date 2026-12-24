@@ -285,10 +285,9 @@ class Person(models.Model):
     """
     Joins the speaker profiles of one human being.
 
-    Some speakers sign up on Pretalx with a new account for each event, so they have a ``Speaker``
-    row per account. Each row keeps its own biography and photo, and the import goes on updating it
-    by its ``pretalx_id``. This record only says that they belong together. It has no name of its
-    own, because a second copy of the name could go out of date.
+    A speaker has one ``Speaker`` row per event. Each row keeps its own biography and photo, and the
+    import goes on updating it by its ``pretalx_id``. This record only says that they belong
+    together. It has no name of its own, because a second copy of the name could go out of date.
 
     ``talks.people`` makes and removes these links.
     """
@@ -309,7 +308,13 @@ class Person(models.Model):
 
 
 class Speaker(models.Model):
-    """Represents a conference speaker."""
+    """
+    Represents a speaker at one conference.
+
+    Somebody who speaks at two events has two of these. The biography usually fits one event, and a
+    new one for next year must neither replace that of last year nor show before that event is
+    public. ``Person`` links them.
+    """
 
     class Gender(models.TextChoices):
         """Enumeration of gender options available for speakers."""
@@ -378,8 +383,18 @@ class Speaker(models.Model):
 
     pretalx_id = models.CharField(
         max_length=MAX_PRETALX_ID_LENGTH,
-        unique=True,
         help_text=_("Unique identifier for the speaker in the Pretalx system"),
+    )
+
+    # Empty only for speakers added by hand without one, and those who had no talk when the profiles
+    # were split by event.
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="speakers",
+        help_text=_("The event this profile is for"),
     )
 
     # Optional link to a portal account so the speaker can post official Q&A answers on their own
@@ -415,7 +430,11 @@ class Speaker(models.Model):
         verbose_name = _("Speaker")
         verbose_name_plural = _("Speakers")
         ordering: ClassVar[list[str]] = ["name"]
-        # No explicit index on pretalx_id: unique=True already creates one.
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(
+                fields=["event", "pretalx_id"], name="uniq_speaker_event_pretalx_id"
+            ),
+        ]
 
     def __str__(self) -> str:
         """Return the speaker name."""

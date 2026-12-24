@@ -254,7 +254,8 @@ class ProcessingMixin(LoggingMixin):
             return
         codes = collect_speakers_from_submissions(submissions)
         try:
-            counts = copy_speaker_photos(Speaker.objects.filter(pretalx_id__in=codes))
+            speakers = Speaker.objects.filter(event=ctx.event_obj, pretalx_id__in=codes)
+            counts = copy_speaker_photos(speakers)
         except Exception as exc:
             ctx.log(f"Copying speaker photos failed: {exc!s}", VerbosityLevel.NORMAL, "WARNING")
             return

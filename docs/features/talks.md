@@ -199,8 +199,12 @@ with the newest event first.
 
 ### Speakers with several profiles
 
-A speaker who uses a new Pretalx account for the next event gets a second profile here. Organizers
-can link such profiles without merging them:
+Somebody who speaks at two events has a profile for each, with the biography and photo of that
+event. So a new biography does not change the page of a past event, and does not show before the new
+event is public.
+
+The import links the profiles of one Pretalx account by itself. For a speaker who used a new account
+for the next event, organizers link the profiles, without merging them:
 
 1. Open **Speakers** on the admin site and choose the filter **Same name, not linked**. Somebody who
     changed their name does not appear there: use the search instead.
@@ -212,7 +216,8 @@ After that, the page of each profile lists the talks of all linked profiles, but
 and biography. With all events selected, the directory shows the person once, with the profile of
 the newest talk. Talks and profiles from events that the visitor may not see stay hidden.
 
-Nothing is linked automatically, because two people can have the same name.
+Profiles with different Pretalx accounts are never linked automatically, because two people can have
+the same name. A link that you removed does not come back with the next import.
 
 ## Saved talks, conflicts, and calendar feeds
 

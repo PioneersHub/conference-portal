@@ -436,7 +436,8 @@ class TestCreateSpeakersPool:
 
     def test_creates_speakers(self, command: Command, fake: Faker) -> None:
         """Create 90% of talk_count speakers to allow speaker reuse across talks."""
-        pool = command._create_speakers_pool(fake, talk_count=10)
+        event = Event.objects.create(slug="evt", name="Evt")
+        pool = command._create_speakers_pool(fake, talk_count=10, event=event)
         assert len(pool) == 9  # 90% of 10
         assert Speaker.objects.count() == 9
 
@@ -901,13 +902,13 @@ class TestHandleCommand:
         assert Streaming.objects.count() > 0
 
     def test_handle_clear_existing(self) -> None:
-        """--clear-existing deletes the event's old talks and the speakers only they used."""
+        """--clear-existing deletes the event's old talks and its speakers."""
         event = Event.objects.create(slug="old-evt", name="Old", year=2026)
         other_event = Event.objects.create(slug="other-evt", name="Other", year=2026)
-        old_speaker = baker.make(Speaker, name="Old Speaker")
-        shared_speaker = baker.make(Speaker, name="Shared Speaker")
-        baker.make(Talk, title="Old Talk", event=event, speakers=[old_speaker, shared_speaker])
-        baker.make(Talk, title="Other Talk", event=other_event, speakers=[shared_speaker])
+        old_speaker = baker.make(Speaker, name="Old Speaker", event=event)
+        other_speaker = baker.make(Speaker, name="Other Speaker", event=other_event)
+        baker.make(Talk, title="Old Talk", event=event, speakers=[old_speaker])
+        baker.make(Talk, title="Other Talk", event=other_event, speakers=[other_speaker])
         baker.make(Speaker, name="Speaker Without Talk")
         stdout = StringIO()
         call_command(
@@ -925,8 +926,8 @@ class TestHandleCommand:
         assert Talk.objects.filter(event=event).count() == 2
         assert not Talk.objects.filter(title="Old Talk").exists()
         assert not Speaker.objects.filter(name="Old Speaker").exists()
-        # Not this event's to delete: one still speaks elsewhere, the other may be anyone's.
-        assert Speaker.objects.filter(name="Shared Speaker").exists()
+        # Not this event's to delete: one speaks elsewhere, the other may be anyone's.
+        assert Speaker.objects.filter(name="Other Speaker").exists()
         assert Speaker.objects.filter(name="Speaker Without Talk").exists()
 
     def test_the_same_seed_can_run_again(self) -> None:

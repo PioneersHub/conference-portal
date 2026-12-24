@@ -1,12 +1,14 @@
 """
 Link the speaker profiles of one human being, without merging them.
 
-A speaker who uses a new Pretalx account for the next event gets a second ``Speaker`` row. Linked
-profiles share a ``Person``. Nothing is linked by itself: two people can have the same name.
+A speaker has a ``Speaker`` row for each event. Linked rows share a ``Person``. The import links the
+profiles of one Pretalx account by itself. Everything else is linked by hand: somebody may use a new
+account for the next event, and two people can have the same name.
 """
 
 import unicodedata
 from collections import defaultdict
+from functools import partial
 from typing import TYPE_CHECKING
 
 from django.db import connection, transaction
@@ -17,6 +19,8 @@ from .models import Person, Speaker
 
 if TYPE_CHECKING:
     from collections.abc import Collection
+
+    from events.models import Event
 
 
 def comparable_name(name: str) -> str:
@@ -75,6 +79,43 @@ def link_profiles(speaker_ids: Collection[int]) -> list[Speaker]:
     Speaker.objects.filter(Q(pk__in=chosen) | Q(person_id__in=known)).update(person_id=person_id)
     _delete_needless_people()
     return list(Speaker.objects.filter(person_id=person_id).order_by("name", "pk"))
+
+
+#: What is only known here, not on Pretalx, so a new profile takes it from an older one.
+_KEPT_HERE = ("user_id", "gender", "gender_self_description", "pronouns")
+
+
+@transaction.atomic
+def link_new_profiles(event: Event, codes: Collection[str]) -> None:
+    """
+    Link the new profiles of *event* to the older ones of the same Pretalx account.
+
+    Only for profiles that were just created. Later runs leave them alone, so a link that an
+    administrator removed does not come back.
+
+    Call it through ``link_after_commit``. Inside the transaction that wrote the profiles, it would
+    wait for whoever changes links by hand, while they wait for those profiles.
+    """
+    # First, so that of two imports with the same new speaker, the second one sees both profiles.
+    _lock_links()
+    older: defaultdict[str, list[Speaker]] = defaultdict(list)
+    for speaker in Speaker.objects.filter(pretalx_id__in=codes).exclude(event=event).order_by("pk"):
+        older[speaker.pretalx_id].append(speaker)
+    for new in Speaker.objects.filter(event=event, pretalx_id__in=older):
+        known = older[new.pretalx_id]
+        # The newest one with something to take over. Another new one can still be empty.
+        filled = (one for one in reversed(known) if any(getattr(one, name) for name in _KEPT_HERE))
+        if source := next(filled, None):
+            for field in _KEPT_HERE:
+                setattr(new, field, getattr(source, field))
+            new.save(update_fields=_KEPT_HERE)
+        link_profiles([new.pk, *(speaker.pk for speaker in known)])
+
+
+def link_after_commit(event: Event | None, codes: Collection[str]) -> None:
+    """Run ``link_new_profiles`` once the profiles with these Pretalx codes are saved."""
+    if event is not None and codes:
+        transaction.on_commit(partial(link_new_profiles, event, frozenset(codes)))
 
 
 @transaction.atomic

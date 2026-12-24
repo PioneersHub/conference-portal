@@ -5,12 +5,13 @@ Q&A admins live in ``talks.admin_qa``, and rating/saved admins in ``talks.admin_
 """
 
 from collections import Counter
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, override
 
+from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Avg, Count, Exists, OuterRef
+from django.db.models import Avg, Count, Exists, OuterRef, Q
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
@@ -283,13 +284,14 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
 
     list_display = (
         "name",
+        "event",
         "display_avatar",
         "gender",
         "pronouns",
         "talk_count",
         "linked_profiles",
     )
-    list_filter = (LinkedProfilesFilter, "gender")
+    list_filter = ("event", LinkedProfilesFilter, "gender")
     search_fields = ("name", "biography", "pronouns")
     autocomplete_fields = ("user",)
     readonly_fields = ("linked_profiles",)
@@ -299,7 +301,7 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
         (
             None,
             {
-                "fields": ("name", "biography", "avatar"),
+                "fields": ("name", "event", "biography", "avatar"),
             },
         ),
         (
@@ -323,8 +325,8 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
             super()
             .get_queryset(request)
             .annotate(_talk_count=Count("talks", distinct=True))
-            .select_related("person")
-            .prefetch_related("person__profiles")
+            .select_related("person", "event")
+            .prefetch_related("person__profiles__event")
         )
 
     @admin.display(description=_("Avatar"))
@@ -351,7 +353,11 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
             ", ",
             '<a href="{}">{} ({})</a>',
             (
-                (reverse("admin:talks_speaker_change", args=[one.pk]), one.name, one.pretalx_id)
+                (
+                    reverse("admin:talks_speaker_change", args=[one.pk]),
+                    one.name,
+                    one.event or one.pretalx_id,
+                )
                 for one in others
                 if one.pk != obj.pk
             ),
@@ -407,6 +413,15 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
             % {"count": count},
             messages.SUCCESS,
         )
+
+
+class SpeakersOfEventField(forms.ModelMultipleChoiceField[Speaker]):
+    """Names the event next to each speaker."""
+
+    @override
+    def label_from_instance(self, obj: Speaker) -> str:
+        """Return the name of the speaker, with the event in brackets if there is one."""
+        return f"{obj.name} ({obj.event})" if obj.event else obj.name
 
 
 def _talk_changelist_class() -> type[ChangeList]:
@@ -644,11 +659,19 @@ class TalkAdmin(admin.ModelAdmin[Talk]):
         return super().render_change_form(request, context, *args, **kwargs)
 
     def formfield_for_manytomany(self, db_field: Any, request: HttpRequest, **kwargs: Any) -> Any:
-        """Offer talk editors the speakers of their own events only."""
-        if db_field.name == "speakers" and self._changes_as_editor(request):
-            kwargs["queryset"] = Speaker.objects.filter(
-                talks__event__in=self._edited_event_ids(request)
-            ).distinct()
+        """
+        Offer the speakers with their event, and talk editors only those of their own events.
+
+        Somebody who speaks at several events has a profile for each, all with the same name.
+        """
+        if db_field.name == "speakers":
+            speakers = Speaker.objects.select_related("event")
+            if self._changes_as_editor(request):
+                # Also whoever already is on one of these talks, or saving the talk would fail.
+                mine = self._edited_event_ids(request)
+                speakers = speakers.filter(Q(event__in=mine) | Q(talks__event__in=mine)).distinct()
+            kwargs["queryset"] = speakers
+            kwargs["form_class"] = SpeakersOfEventField
         return super().formfield_for_manytomany(db_field, request, **kwargs)
 
     def get_changelist(self, request: HttpRequest, **kwargs: Any) -> type[ChangeList]:  # noqa: ARG002

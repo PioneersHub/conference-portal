@@ -161,23 +161,25 @@ one-minute start margin), which is how unrecorded talks fall back to the room's 
 
 ### Speaker
 
-A conference speaker.
+A speaker at one event. Somebody who speaks at two events has a row for each.
 
-Key fields: `name`, `biography`, `avatar` (URL on Pretalx), `photo` (our own copy, shown while
-`photo_source` equals `avatar`; see `Speaker.photo_url`), optional `gender` (text choices) with
-`gender_self_description`, `pronouns`, `pretalx_id` (unique, the match key for imports), and
-optional `user` (`on_delete=SET_NULL`, linking a speaker to a portal account so they can post
-official Q&A answers on their own talks), and optional `person` (`on_delete=SET_NULL`, see below).
+Key fields: `event` (empty only for a speaker added by hand without one), `name`, `biography`,
+`avatar` (URL on Pretalx), `photo` (our own copy, shown while `photo_source` equals `avatar`; see
+`Speaker.photo_url`), optional `gender` (text choices) with `gender_self_description`, `pronouns`,
+`pretalx_id` (unique per event, the match key for imports), optional `user` (`on_delete=SET_NULL`,
+linking a speaker to a portal account so they can post official Q&A answers on their own talks), and
+optional `person` (`on_delete=SET_NULL`, see below).
 
 Relationships: many-to-many with `Talk` (reverse `talks`).
 
 ### Person
 
-Joins the `Speaker` rows of one human being who used several Pretalx accounts, usually one per
-event. It has no data of its own except `created_at`: each profile keeps its own name, biography,
-and photo, and the import goes on updating it by `pretalx_id`. Links are made by hand (see
-[Speakers with several profiles](../features/talks.md#speakers-with-several-profiles)) through
-`talks/people.py`, which also deletes a person with fewer than two profiles.
+Joins the `Speaker` rows of one human being, one per event. It has no data of its own except
+`created_at`: each profile keeps its own name, biography, and photo, and the import goes on updating
+it by `event` and `pretalx_id`. The import links the rows of one Pretalx account when it creates a
+row, and organizers link the others by hand (see
+[Speakers with several profiles](../features/talks.md#speakers-with-several-profiles)). Both go
+through `talks/people.py`, which also deletes a person with fewer than two profiles.
 
 ### Talk
 

@@ -261,10 +261,16 @@ def update_talk_speakers(
         )
         return False
 
-    current_ids = set(talk.speakers.all().values_list("pretalx_id", flat=True))
     new_ids = {sp.code for sp in submission_speakers}
-    codes_to_add = new_ids - current_ids
-    ids_to_remove = current_ids - new_ids
+    # A profile of another event counts as missing, so that the talk gets the one of its own event.
+    kept: set[str] = set()
+    ids_to_remove: list[int] = []
+    for pk, code, event_id in talk.speakers.values_list("pk", "pretalx_id", "event_id"):
+        if code in new_ids and event_id == talk.event_id:
+            kept.add(code)
+        else:
+            ids_to_remove.append(pk)
+    codes_to_add = new_ids - kept
 
     if ctx.dry_run:
         if codes_to_add or ids_to_remove:
@@ -286,7 +292,7 @@ def update_talk_speakers(
         )
 
     if ids_to_remove:
-        objs = talk.speakers.filter(pretalx_id__in=ids_to_remove)
+        objs = talk.speakers.filter(pk__in=ids_to_remove)
         removed = objs.count()
         talk.speakers.remove(*objs)
         ctx.log(

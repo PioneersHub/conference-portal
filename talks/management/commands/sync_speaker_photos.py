@@ -69,7 +69,7 @@ class Command(LoggingMixin, BaseCommand):
         if not options["dry_run"]:
             speakers = Speaker.objects.all()
             if event is not None:
-                speakers = speakers.filter(talks__event=event).distinct()
+                speakers = speakers.filter(event=event)
             counts = copy_speaker_photos(speakers, force=options["force"])
             self.stdout.write(self.style.SUCCESS(f"Speaker photos: {counts}"))
             if counts.failed:

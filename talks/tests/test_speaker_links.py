@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 from django.contrib.admin.models import LogEntry
@@ -12,8 +13,12 @@ from django.urls import reverse
 from model_bakery import baker
 
 from events.models import Event
+from talks.management.commands._pretalx.context import ImportContext
+from talks.management.commands._pretalx.speakers import batch_create_or_update_speakers
+from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.models import FAR_FUTURE, Person, Speaker, Talk
 from talks.people import LINK_LOCK_KEY, link_profiles, same_name_not_linked, unlink_profiles
+from talks.tests._pretalx_factory import make_speaker, make_submission
 from users.models import CustomUser
 from utils.test_perf import assert_no_n_plus_one
 
@@ -376,3 +381,86 @@ class TestAdmin:
         link_profiles([old.pk, new.pk])
         self._run(client, "unlink", old, new)
         assert None not in _people().values()
+
+
+class TestSameAccount:
+    """The import links the profiles of one Pretalx account, and only when it creates them."""
+
+    commits: DjangoCaptureOnCommitCallbacks
+
+    @pytest.fixture(autouse=True)
+    def _commits(self, django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks) -> None:
+        """Keep what runs after a commit, which never comes in a test."""
+        self.commits = django_capture_on_commit_callbacks
+
+    def _import(self, event: Event, bio: str, *, no_update: bool = False) -> Speaker:
+        """Import one talk by the speaker OLD into *event*, and return their profile there."""
+        submission = make_submission(speakers=[make_speaker("OLD", "Ada Example", bio)])
+        ctx = ImportContext(
+            verbosity=VerbosityLevel.NORMAL, log_fn=Mock(), event_obj=event, no_update=no_update
+        )
+        with self.commits(execute=True):
+            batch_create_or_update_speakers([submission], ctx)
+        return Speaker.objects.get(event=event, pretalx_id="OLD")
+
+    @pytest.fixture
+    def past(self) -> Speaker:
+        """Return the profile of a past event, with what an administrator added to it."""
+        event = _event(2025)
+        profile = _profile("OLD", event, bio="Wrote about snakes.")
+        profile.event = event
+        profile.user = baker.make(CustomUser, email="ada@example.com")
+        profile.pronouns = "they/them"
+        profile.save()
+        return profile
+
+    @pytest.mark.parametrize("no_update", [True, False])
+    def test_a_hidden_event_does_not_change_a_public_profile(
+        self, client: Client, past: Speaker, *, no_update: bool
+    ) -> None:
+        """The new biography can mention the event nobody knows about yet."""
+        hidden = _event(2027, Event.Visibility.HIDDEN)
+        new = self._import(hidden, "Keynote at the secret event", no_update=no_update)
+        baker.make(Talk, event=hidden, title="Keynote").speakers.add(new)
+
+        page = client.get(reverse("speaker_detail", args=[past.pk])).content.decode()
+        assert "Wrote about snakes." in page
+        assert "Keynote" not in page
+        past.refresh_from_db()
+        assert past.person is not None
+        assert past.person == new.person
+        assert (new.user, new.pronouns) == (past.user, "they/them")
+
+    def test_an_empty_profile_does_not_hide_an_older_one(self, past: Speaker) -> None:
+        """A profile that another import made a moment ago has nothing to take over yet."""
+        baker.make(Speaker, event=_event(2026), pretalx_id="OLD", name="Ada Example")
+        new = self._import(_event(2027), "Bio")
+        assert (new.user, new.pronouns) == (past.user, "they/them")
+
+    def test_a_removed_link_stays_removed(self, past: Speaker) -> None:
+        """An administrator who unlinks two profiles must not have to do so after every import."""
+        event = _event(2026)
+        new = self._import(event, "One")
+        unlink_profiles([past.pk, new.pk])
+
+        assert self._import(event, "Two").person is None
+
+    def test_profiles_are_linked_after_they_are_saved(self, past: Speaker) -> None:
+        """
+        Linked in the same transaction, the import and an administrator could wait for each other.
+
+        The import would hold the profiles and want the lock, the administrator the other way round.
+        """
+        event = _event(2026)
+        with self.commits() as waiting:
+            batch_create_or_update_speakers(
+                [make_submission(speakers=[make_speaker("OLD", "Ada Example", "Bio")])],
+                ImportContext(
+                    verbosity=VerbosityLevel.NORMAL, log_fn=Mock(), event_obj=event, no_update=False
+                ),
+            )
+        assert len(waiting) == 1
+        assert Speaker.objects.get(event=event).person is None
+        waiting[0]()
+        past.refresh_from_db()
+        assert Speaker.objects.get(event=event).person == past.person is not None

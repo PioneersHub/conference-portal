@@ -449,16 +449,18 @@ class TestBatchCreateOrUpdateSpeakers:
     def test_updates_existing_speakers(self, mock_submission: Submission) -> None:
         """Test that existing speakers are bulk updated."""
         # Create existing speaker with old data
+        event = Event.objects.create(slug="evt", name="Evt")
         Speaker.objects.create(
             name="Old Name",
             biography="Old bio",
             avatar="",
             pretalx_id="SPK001",
+            event=event,
         )
 
         mock_submission.state = State.confirmed
         submissions = [mock_submission]
-        ctx = _ctx(no_update=False)
+        ctx = _ctx(event_obj=event, no_update=False)
 
         batch_create_or_update_speakers(submissions, ctx)
 
@@ -472,16 +474,18 @@ class TestBatchCreateOrUpdateSpeakers:
     ) -> None:
         """Test that existing speakers are not updated when no_update is True."""
         # Create existing speaker
+        event = Event.objects.create(slug="evt", name="Evt")
         Speaker.objects.create(
             name="Old Name",
             biography="Old bio",
             avatar="",
             pretalx_id="SPK001",
+            event=event,
         )
 
         mock_submission.state = State.confirmed
         submissions = [mock_submission]
-        ctx = _ctx(no_update=True)
+        ctx = _ctx(event_obj=event, no_update=True)
 
         batch_create_or_update_speakers(submissions, ctx)
 
@@ -1281,12 +1285,14 @@ class TestDetectOnlyMode:
         speaker1 = Speaker.objects.create(
             name="John Cleese",
             pretalx_id="SPK001",
+            event=event,
             biography="Speaker bio",
             avatar="https://example.com/avatar.jpg",
         )
         speaker2 = Speaker.objects.create(
             name="Eric Idle",
             pretalx_id="SPK002",
+            event=event,
             biography="Another bio",
             avatar="https://example.com/avatar2.jpg",
         )
@@ -1821,24 +1827,35 @@ class TestOutdatedCardsAreCleared:
     def test_a_renamed_speaker_clears_all_their_cards(
         self, command: Command, mock_submission: Submission, flags: dict[str, bool]
     ) -> None:
-        """Also those of talks this run does not draw: skipped, or in another event."""
+        """
+        Also that of a talk this run does not draw.
+
+        Another event keeps its card and profile.
+        """
         event = Event.objects.create(slug="evt", name="Evt", year=2099)
-        other_event = Event.objects.create(slug="past", name="Past", year=2098)
-        speaker = Speaker.objects.create(name="Old Name", pretalx_id="SPK001")
-        talks = [
+        past = Event.objects.create(slug="past", name="Past", year=2098)
+        by_hand = baker.make(Talk, event=event)
+        cards = [
             self._talk_with_card(mock_submission, event, title=mock_submission.title),
-            self._talk_with_card(mock_submission, other_event),
+            by_hand,
+            self._talk_with_card(mock_submission, past),
         ]
-        for talk in talks:
-            talk.speakers.add(speaker)
+        by_hand.image = f"talk_images/evt/talk_{by_hand.pk}.webp"
+        by_hand.save(update_fields=["image"])
+        for talk in cards:
+            profile, _created = Speaker.objects.get_or_create(
+                event=talk.event, pretalx_id="SPK001", defaults={"name": "Old Name"}
+            )
+            talk.speakers.add(profile)
         command._image_generator = Mock()
         command._image_generator.generate.side_effect = RuntimeError("no font")
 
         self._run(command, mock_submission, event, **flags)
 
-        for talk in talks:
+        for talk in cards:
             talk.refresh_from_db()
-            assert not talk.image
+        assert [bool(talk.image) for talk in cards] == [False, False, True]
+        assert Speaker.objects.get(event=past).name == "Old Name"
 
     def test_a_new_title_clears_the_card_with_skip_images(
         self, command: Command, mock_submission: Submission
@@ -2123,12 +2140,14 @@ class TestObsoletePendingChangesAreClosed:
             Speaker.objects.create(
                 name="John Cleese",
                 pretalx_id="SPK001",
+                event=event,
                 biography="Speaker bio",
                 avatar="https://example.com/avatar.jpg",
             ),
             Speaker.objects.create(
                 name="Eric Idle",
                 pretalx_id="SPK002",
+                event=event,
                 biography="Another bio",
                 avatar="https://example.com/avatar2.jpg",
             ),

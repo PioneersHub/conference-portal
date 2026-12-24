@@ -9,7 +9,6 @@ from typing import Any, cast
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 from faker import Faker
 
@@ -177,7 +176,7 @@ class Command(BaseCommand):
             return f"{FAKE_AVATAR_URL}/women/{random.randint(1, 99)}.jpg"
         return f"{FAKE_AVATAR_URL}/lego/{random.randint(1, 8)}.jpg"
 
-    def _create_speaker(self, fake: Faker, gender: Speaker.Gender) -> Speaker:
+    def _create_speaker(self, fake: Faker, gender: Speaker.Gender, event: Event) -> Speaker:
         """Build a single ``Speaker`` instance (unsaved) for the given gender."""
         if gender == Speaker.Gender.MAN:
             name = fake.name_male()
@@ -196,9 +195,10 @@ class Command(BaseCommand):
             ),
             pronouns=self._select_pronouns(gender),
             pretalx_id=fake.bothify(text="???###").upper(),
+            event=event,
         )
 
-    def _create_speakers_pool(self, fake: Faker, talk_count: int) -> list[Speaker]:
+    def _create_speakers_pool(self, fake: Faker, talk_count: int, event: Event) -> list[Speaker]:
         """Create a pool of speakers sized to ~90% of *talk_count* via ``bulk_create``."""
         pool_size = int(talk_count * SPEAKER_POOL_RATIO)
         genders = random.choices(
@@ -213,7 +213,7 @@ class Command(BaseCommand):
             weights=[40, 40, 7, 5, 3, 5],
             k=pool_size,
         )
-        speakers = [self._create_speaker(fake, g) for g in genders]
+        speakers = [self._create_speaker(fake, g, event) for g in genders]
         speakers = Speaker.objects.bulk_create(speakers)
         self.stdout.write(f"Created {len(speakers)} speakers")
         return speakers
@@ -730,7 +730,9 @@ class Command(BaseCommand):
         tracks = [s.strip() for s in str(options["tracks"]).split(",") if s.strip()] or TRACKS
 
         self.stdout.write("Generating pool of speakers...")
-        speakers_pool = self._create_speakers_pool(fake=fake, talk_count=talk_count)
+        speakers_pool = self._create_speakers_pool(
+            fake=fake, talk_count=talk_count, event=event_obj
+        )
 
         self.stdout.write(f"Generating {talk_count} talks...")
 
@@ -783,32 +785,12 @@ class Command(BaseCommand):
             )
 
     def _clear_event_data(self, event: Event) -> None:
-        """
-        Delete *event*'s talks, streamings and rooms, and the speakers only those talks used.
-
-        Speakers have no event of their own. Only a speaker of one of the deleted talks who has no
-        talk left is removed: a speaker with no talk at all may belong to another event (for
-        example one whose talk was withdrawn on Pretalx), and must not be touched.
-
-        The exception is a speaker this command made up and gave no talk, recognized by the form of
-        the made-up data. The same --seed makes up the same codes again, and a leftover one failed
-        the next run.
-        """
+        """Delete *event*'s talks, streamings, rooms, and speakers."""
         self.stdout.write(f"Clearing existing data for {event.slug}...")
-        speaker_ids = list(
-            Speaker.objects.filter(talks__event=event).values_list("pk", flat=True).distinct()
-        )
         Talk.objects.filter(event=event).delete()
         Streaming.objects.filter(room__event=event).delete()
         Room.objects.filter(event=event).delete()
-        Speaker.objects.filter(pk__in=speaker_ids, talks__isnull=True).delete()
-        # A speaker imported from Pretalx has no gender, and none of their photos is on this host.
-        Speaker.objects.filter(
-            Q(avatar="") | Q(avatar__startswith=FAKE_AVATAR_URL),
-            talks__isnull=True,
-            user__isnull=True,
-            pretalx_id__regex=r"^[A-Z]{3}[0-9]{3}$",
-        ).exclude(gender="").delete()
+        Speaker.objects.filter(event=event).delete()
 
     @staticmethod
     def _parse_base_time(date_str: str) -> datetime:

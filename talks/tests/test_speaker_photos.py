@@ -89,7 +89,15 @@ def event() -> Event:
 @pytest.fixture
 def speaker(event: Event) -> Speaker:
     """Return a speaker with a talk at the event and a photo on Pretalx."""
-    ada = baker.make(Speaker, name="Ada", biography="Now", pretalx_id="ADA", avatar=OLD, photo="")
+    ada = baker.make(
+        Speaker,
+        name="Ada",
+        biography="Now",
+        pretalx_id="ADA",
+        avatar=OLD,
+        photo="",
+        event=event,
+    )
     baker.make(Talk, event=event, title="Engines", image="").speakers.add(ada)
     return ada
 
@@ -354,23 +362,13 @@ class TestRefreshLinks:
         assert (speaker.avatar, speaker.name, speaker.biography) == (NEW, "Ada", "Now")
         assert refresh_photo_links(event, _submissions(NEW)) == []
 
-    @pytest.mark.parametrize(
-        ("year", "pretalx_url", "link"),
-        [
-            (2026, "https://pretalx.example.com/other", OLD),
-            (2024, "https://pretalx.example.com/other", NEW),
-            (2026, "", NEW),
-        ],
-    )
-    def test_the_newest_event_decides(
-        self, event: Event, speaker: Speaker, year: int, pretalx_url: str, link: str
-    ) -> None:
-        """The later event has the current photo, unless it is not on Pretalx and has no link."""
-        other = Event.objects.create(name="Other", slug="other", year=year, pretalx_url=pretalx_url)
-        baker.make(Talk, event=other).speakers.add(speaker)
-        refresh_photo_links(event, _submissions(NEW))
-        speaker.refresh_from_db()
-        assert speaker.avatar == link
+    def test_each_event_keeps_its_own_photo(self, event: Event, speaker: Speaker) -> None:
+        """The same person can have another photo at another event."""
+        other = Event.objects.create(name="Other", slug="other", year=2026)
+        there = baker.make(Speaker, pretalx_id="ADA", avatar=OLD, event=other)
+        assert refresh_photo_links(event, _submissions(NEW)) == [speaker]
+        there.refresh_from_db()
+        assert there.avatar == OLD
 
 
 class TestSocialCards:
@@ -427,7 +425,9 @@ class TestImport:
     def test_it_copies(self, speaker: Speaker, web: dict[str, bytes]) -> None:
         """So a photo is on our server right after the import that brought it."""
         web[OLD] = _image()
-        assert self._run() == ["Speaker photos: 1 copied, 0 removed, 0 failed, 0 unchanged"]
+        assert self._run(event_obj=speaker.event) == [
+            "Speaker photos: 1 copied, 0 removed, 0 failed, 0 unchanged"
+        ]
         speaker.refresh_from_db()
         assert speaker.has_current_photo
 

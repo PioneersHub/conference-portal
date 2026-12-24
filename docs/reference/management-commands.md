@@ -158,9 +158,8 @@ use the photo on Pretalx only while there is no copy that matches the speaker's 
 - Redraw the social cards that show a changed photo.
 
 `import_pretalx_talks` also copies the photos of the speakers it imports. Use this command to pick
-up a new photo without a full import, and always for a past event: a speaker is one row for all
-events, so the import of an old event replaces the biography with the old one. This command changes
-nothing but photos. For a speaker of several events, only the newest event decides.
+up a new photo without a full import. It changes nothing but photos. Every event has its own speaker
+profiles, so each keeps the photo it has on Pretalx for that event.
 
 A copy stays when a download fails, so the photos of past events survive when Pretalx deletes its
 files.

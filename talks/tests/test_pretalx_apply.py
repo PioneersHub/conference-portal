@@ -497,7 +497,11 @@ class TestSpeakerProfileChanges:
     def _talk_with_speaker(self) -> tuple[Talk, Speaker]:
         talk = baker.make(Talk, event=_make_event())
         speaker = Speaker.objects.create(
-            pretalx_id="SPK1", name="Old Name", biography="Old bio", avatar="https://a/old.jpg"
+            pretalx_id="SPK1",
+            name="Old Name",
+            biography="Old bio",
+            avatar="https://a/old.jpg",
+            event=talk.event,
         )
         talk.speakers.add(speaker)
         return talk, speaker
@@ -535,9 +539,8 @@ class TestSpeakerProfileChanges:
         Comparing the raw values reported the same speaker as changed on every detect run.
         """
         talk = baker.make(Talk, event=_make_event())
-        talk.speakers.add(
-            Speaker.objects.create(pretalx_id="SPK1", name="n" * MAX_SPEAKER_NAME_LENGTH)
-        )
+        name = "n" * MAX_SPEAKER_NAME_LENGTH
+        talk.speakers.add(Speaker.objects.create(event=talk.event, pretalx_id="SPK1", name=name))
         fresh = make_speaker(
             "SPK1", "n" * (MAX_SPEAKER_NAME_LENGTH + 50), "", "https://a/" + "x" * 3000
         )
@@ -615,9 +618,9 @@ class TestSpeakerProfileChanges:
 
     def test_create_refreshes_an_existing_speaker(self) -> None:
         """A new talk by a known speaker brings their profile up to date, like a direct import."""
-        _, speaker = self._talk_with_speaker()
+        talk, speaker = self._talk_with_speaker()
         change = PendingPretalxChange.objects.create(
-            event=_make_event_two(),
+            event=talk.event,
             pretalx_code="NEW-SPK",
             kind=PendingPretalxChange.Kind.CREATE,
             pretalx_payload={
@@ -654,13 +657,97 @@ class TestSpeakerProfileChanges:
         assert talk.title == "Renamed Talk"
         assert not talk.image
 
+    def test_a_profile_of_another_event_is_replaced(self) -> None:
+        """
+        An administrator can pick the wrong one of two profiles; the next import puts it right.
+
+        Detected again after every import, the change would never go away.
+        """
+        talk, _ = self._talk_with_speaker()
+        wrong = Speaker.objects.create(event=_make_event_two(), pretalx_id="SPK1", name="Old Name")
+        talk.speakers.set([wrong])
+        fresh = make_speaker("SPK1", "Old Name", "Old bio", "")
+
+        diffs = diff_speakers(talk, [fresh])
+        assert diffs == {
+            "added": [{"code": "SPK1", "name": "Old Name"}],
+            "removed": [],
+            "updated": [],
+        }
+        change = PendingPretalxChange.objects.create(
+            event=talk.event,
+            pretalx_code="WRONG1",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.UPDATE,
+            speaker_diffs=diffs,
+            pretalx_payload={
+                "speakers": [{"code": "SPK1", "name": "Old Name", "biography": "Old bio"}]
+            },
+        )
+        apply_change(change)
+
+        assert [speaker.event for speaker in talk.speakers.all()] == [talk.event]
+        assert diff_speakers(talk, [fresh]) == {"added": [], "removed": [], "updated": []}
+
+    def test_a_profile_of_another_event_next_to_the_right_one_goes(self) -> None:
+        """The right profile stays, and the change is reported once and not after every import."""
+        talk, right = self._talk_with_speaker()
+        wrong = Speaker.objects.create(event=_make_event_two(), pretalx_id="SPK1", name="Old Name")
+        talk.speakers.add(wrong)
+        fresh = make_speaker("SPK1", "Old Name", "Old bio", "https://a/old.jpg")
+
+        diffs = diff_speakers(talk, [fresh])
+        assert diffs == {
+            "added": [],
+            "removed": [{"code": "SPK1", "name": "Old Name"}],
+            "updated": [],
+        }
+        change = PendingPretalxChange.objects.create(
+            event=talk.event,
+            pretalx_code="WRONG2",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.UPDATE,
+            speaker_diffs=diffs,
+            pretalx_payload={"speakers": [{"code": "SPK1", "name": "Old Name"}]},
+        )
+        apply_change(change)
+
+        assert list(talk.speakers.all()) == [right]
+        assert diff_speakers(talk, [fresh]) == {"added": [], "removed": [], "updated": []}
+
+    def test_another_event_gets_a_profile_of_its_own(
+        self, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """Next year's biography must not show on last year's page, above all before it is out."""
+        _, last_year = self._talk_with_speaker()
+        next_year = _make_event_two()
+        change = PendingPretalxChange.objects.create(
+            event=next_year,
+            pretalx_code="NEXT1",
+            kind=PendingPretalxChange.Kind.CREATE,
+            pretalx_payload={
+                "title": "Keynote",
+                "speakers": [{"code": "SPK1", "name": "New Name", "biography": "Secret"}],
+            },
+        )
+
+        with django_capture_on_commit_callbacks(execute=True):
+            apply_change(change)
+
+        last_year.refresh_from_db()
+        profile = Speaker.objects.get(event=next_year)
+        assert (last_year.name, last_year.biography) == ("Old Name", "Old bio")
+        assert (profile.name, profile.biography) == ("New Name", "Secret")
+        assert last_year.person is not None
+        assert last_year.person == profile.person
+
     @pytest.mark.parametrize("kind", ["update", "create"])
     def test_a_new_photo_clears_the_cards_of_all_the_speakers_talks(self, kind: str) -> None:
-        """Another talk of the speaker, even in another event, must not keep the old photo."""
+        """Another talk of the speaker must not keep the old photo."""
         talk, _ = self._talk_with_speaker()
-        other = baker.make(Talk, event=_make_event_two())
+        other = baker.make(Talk, event=talk.event)
         other.speakers.add(*talk.speakers.all())
-        other.image = f"talk_images/evt2/talk_{other.pk}.webp"
+        other.image = f"talk_images/evt/talk_{other.pk}.webp"
         other.save(update_fields=["image"])
         change = PendingPretalxChange.objects.create(
             event=talk.event,

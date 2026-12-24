@@ -611,8 +611,9 @@ class TestSpeakerHelpers:
 
     def test_batch_create_or_update_speakers_upserts_changes(self) -> None:
         """Default (no --no-update) path overwrites existing speakers with submission data."""
-        Speaker.objects.create(name="Old", biography="old bio", avatar="", pretalx_id="SPK-1")
-        batch_create_or_update_speakers([_mock_submission()], _ctx())
+        event = baker.make(Event)
+        Speaker.objects.create(name="Old", biography="old bio", pretalx_id="SPK-1", event=event)
+        batch_create_or_update_speakers([_mock_submission()], _ctx(event_obj=event))
         refreshed = Speaker.objects.get(pretalx_id="SPK-1")
         # The default mocked submission's first speaker overrides the existing row.
         assert refreshed.name != "Old"
@@ -652,8 +653,9 @@ class TestSpeakerHelpers:
 
     def test_batch_create_or_update_speakers_no_update_skips_changes(self) -> None:
         """--no-update creates new speakers but leaves existing rows untouched."""
-        Speaker.objects.create(name="Keep", biography="keep bio", avatar="", pretalx_id="SPK-1")
-        batch_create_or_update_speakers([_mock_submission()], _ctx(no_update=True))
+        event = baker.make(Event)
+        Speaker.objects.create(name="Keep", biography="keep bio", pretalx_id="SPK-1", event=event)
+        batch_create_or_update_speakers([_mock_submission()], _ctx(event_obj=event, no_update=True))
         refreshed = Speaker.objects.get(pretalx_id="SPK-1")
         assert refreshed.name == "Keep"
         assert refreshed.biography == "keep bio"
@@ -826,20 +828,33 @@ class TestCreateAndUpdateTalk:
         assert data.submission_type == ""
 
     def test_update_talk_speakers_adds_and_removes(self) -> None:
-        """The new set replaces the old: additions happen, stale speakers are unlinked."""
+        """
+        The new set replaces the old: additions happen, stale speakers are unlinked.
+
+        A profile of another event makes way for the one of this event.
+        """
         talk = baker.make(Talk)
-        keeper = Speaker.objects.create(name="Keep", biography="", avatar="", pretalx_id="K")
-        stale = Speaker.objects.create(name="Stale", biography="", avatar="", pretalx_id="S")
-        talk.speakers.add(keeper, stale)
+        keeper = Speaker.objects.create(name="Keep", pretalx_id="K", event=talk.event)
+        stale = Speaker.objects.create(name="Stale", pretalx_id="S", event=talk.event)
+        foreign = Speaker.objects.create(name="Old", pretalx_id="F", event=baker.make(Event))
+        talk.speakers.add(keeper, stale, foreign)
         update_talk_speakers(
             talk,
             [
                 _mock_submission_speaker(code="K", name="Keep"),
                 _mock_submission_speaker(code="N", name="Newcomer"),
+                _mock_submission_speaker(code="F", name="New"),
             ],
-            _ctx(),
+            _ctx(event_obj=talk.event),
         )
-        assert set(talk.speakers.values_list("pretalx_id", flat=True)) == {"K", "N"}
+        speakers = talk.speakers.values_list("pretalx_id", "name", "event_id")
+        assert set(speakers) == {
+            ("K", "Keep", talk.event_id),
+            ("N", "Newcomer", talk.event_id),
+            ("F", "New", talk.event_id),
+        }
+        foreign.refresh_from_db()
+        assert foreign.name == "Old"
 
 
 # ---------------------------------------------------------------------------

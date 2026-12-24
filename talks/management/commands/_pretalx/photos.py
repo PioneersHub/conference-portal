@@ -19,7 +19,6 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from PIL import Image, ImageOps
 
-from events.models import Event
 from talks.management.commands._pretalx.avatars import (
     PHOTO_FORMATS,
     download_avatar_bytes_sync,
@@ -40,6 +39,7 @@ from talks.models import Speaker, Talk
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
+    from events.models import Event
     from talks.management.commands._pretalx.context import ImportContext
     from talks.management.commands._pretalx.images import TalkImageGenerator
     from talks.management.commands._pretalx.pretalx_models import Submission
@@ -106,18 +106,11 @@ def refresh_photo_links(
     """
     Take over the photo links Pretalx has now for *event*'s speakers, and return who changed.
 
-    Writes nothing but the link, unlike a full import: a speaker is one row for all events, and the
-    import of an old event would replace the biography the current event shows. For the same reason
-    a speaker who is also in a newer event is left alone: that event's photo is the current one.
+    Writes nothing but the link, so an old event can get its new photos without a full import.
     """
     from_pretalx = collect_speakers_from_submissions(submissions)
-    speakers = (
-        Speaker.objects.filter(talks__event=event, pretalx_id__in=from_pretalx)
-        .exclude(talks__event__in=_newer_events(event))
-        .distinct()
-    )
     changed = []
-    for speaker in speakers:
+    for speaker in Speaker.objects.filter(event=event, pretalx_id__in=from_pretalx):
         link = stored_avatar(from_pretalx[speaker.pretalx_id])
         if link == speaker.avatar:
             continue
@@ -149,17 +142,6 @@ def redraw_cards(
             clear_generated_card(talk)
             failed += 1
     return failed
-
-
-def _newer_events(event: Event) -> list[int]:
-    """
-    Return the ids of the Pretalx events after *event*: by year, then in the order they were added.
-
-    An event without a Pretalx URL is never refreshed, so it has no say in which link is current.
-    """
-    current = (event.year or 0, event.pk)
-    events = Event.objects.exclude(pretalx_url="").values_list("pk", "year")
-    return [pk for pk, year in events if (year or 0, pk) > current]
 
 
 def _has_copy(speaker: Speaker) -> bool:

@@ -62,15 +62,20 @@ def diff_speakers(
     speaker rename, a new biography or a new photo. *talk* may be ``None`` for the CREATE case
     (every speaker counts as "added").
     """
+    new: dict[str, str] = {sp.code: sp.name for sp in submission_speakers}
     current: dict[str, dict[str, str]] = {}
+    foreign: dict[str, str] = {}
     if talk is not None and talk.pk is not None:
-        for pretalx_id, *values in talk.speakers.values_list(
-            "pretalx_id", *(field for field, _ in _SPEAKER_PROFILE_FIELDS)
+        for pretalx_id, event_id, *values in talk.speakers.values_list(
+            "pretalx_id", "event_id", *(field for field, _ in _SPEAKER_PROFILE_FIELDS)
         ):
+            # Like the direct import: a profile of another event does not count as this speaker.
+            if pretalx_id in new and event_id != talk.event_id:
+                foreign[pretalx_id] = new[pretalx_id]
+                continue
             current[pretalx_id] = dict(
                 zip((field for field, _ in _SPEAKER_PROFILE_FIELDS), values, strict=True)
             )
-    new: dict[str, str] = {sp.code: sp.name for sp in submission_speakers}
 
     added = [{"code": code, "name": name} for code, name in new.items() if code not in current]
     removed = [
@@ -78,6 +83,8 @@ def diff_speakers(
         for code, stored in current.items()
         if code not in new
     ]
+    # When the right profile is there as well, all that is left is to take the foreign one away.
+    removed += [{"code": code, "name": name} for code, name in foreign.items() if code in current]
     updated = [
         {"code": sp.code, "name": sp.name, "fields": changes}
         for sp in submission_speakers

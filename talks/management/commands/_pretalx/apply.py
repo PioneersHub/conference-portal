@@ -25,10 +25,12 @@ from talks.models import (
     Speaker,
     Talk,
 )
+from talks.people import link_after_commit
 from talks.utils import pretalx_code_q
 
 
 if TYPE_CHECKING:
+    from events.models import Event
     from users.models import CustomUser
 
 
@@ -299,13 +301,17 @@ def _sync_speakers(
     speakers_lookup = {sp["code"]: sp for sp in payload.get("speakers", []) if "code" in sp}
 
     for sp in added:
-        talk.speakers.add(_upsert_speaker(speakers_lookup.get(sp["code"], sp)))
+        talk.speakers.add(_upsert_speaker(talk.event, speakers_lookup.get(sp["code"], sp)))
 
     for sp in updated:
-        _upsert_speaker(speakers_lookup.get(sp["code"], sp))
+        _upsert_speaker(talk.event, speakers_lookup.get(sp["code"], sp))
+
+    # A speaker who stays has the profile of this event by now, so one of another event goes.
+    staying = {*speakers_lookup, *(sp["code"] for sp in added)}
+    talk.speakers.remove(*talk.speakers.filter(pretalx_id__in=staying).exclude(event=talk.event))
 
     if removed:
-        codes_to_remove = [sp["code"] for sp in removed if "code" in sp]
+        codes_to_remove = [sp["code"] for sp in removed if sp.get("code") not in {None, *staying}]
         to_drop = talk.speakers.filter(pretalx_id__in=codes_to_remove)
         talk.speakers.remove(*to_drop)
 
@@ -314,12 +320,12 @@ def _attach_speakers(talk: Talk, speakers: list[dict[str, Any]]) -> None:
     """Resolve or create each speaker in *speakers* and attach to *talk*."""
     for sp in speakers:
         if sp.get("code"):
-            talk.speakers.add(_upsert_speaker(sp))
+            talk.speakers.add(_upsert_speaker(talk.event, sp))
 
 
-def _upsert_speaker(snapshot: dict[str, Any]) -> Speaker:
+def _upsert_speaker(event: Event, snapshot: dict[str, Any]) -> Speaker:
     """
-    Return the speaker for *snapshot*, created or brought up to date from it.
+    Return the profile at *event* for *snapshot*, created or brought up to date from it.
 
     Updating an existing speaker matches the direct import, which writes the profile on every run.
     ``get_or_create`` here left a speaker who already existed with an old name or photo. The values
@@ -329,11 +335,12 @@ def _upsert_speaker(snapshot: dict[str, Any]) -> Speaker:
     A new name or avatar also clears the cards of the speaker's other talks. Their own pending rows
     close by themselves once the profile matches, so nothing else would refresh those cards.
     """
-    before = (
-        Speaker.objects.filter(pretalx_id=snapshot["code"]).values_list("name", "avatar").first()
-    )
-    speaker, _ = Speaker.objects.update_or_create(
-        pretalx_id=snapshot["code"],
+    code = snapshot["code"]
+    here = Speaker.objects.filter(event=event, pretalx_id=code)
+    before = here.values_list("name", "avatar").first()
+    speaker, created = Speaker.objects.update_or_create(
+        event=event,
+        pretalx_id=code,
         defaults={
             "name": fit_name(snapshot.get("name") or ""),
             "biography": snapshot.get("biography") or "",
@@ -341,7 +348,9 @@ def _upsert_speaker(snapshot: dict[str, Any]) -> Speaker:
         },
     )
     if before is not None and before != (speaker.name, speaker.avatar):
-        clear_speaker_cards([speaker.pretalx_id])
+        clear_speaker_cards(event, [code])
+    if created:
+        link_after_commit(event, [code])
     return speaker
 
 
