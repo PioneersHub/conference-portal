@@ -204,3 +204,32 @@ def test_a_duplicate_token_fails_closed(httpx2_mock: respx.Router) -> None:
         json={"success": False, "error-codes": ["timeout-or-duplicate"]},
     )
     assert turnstile.verify("a-token") is False
+
+
+@pytest.mark.usefixtures("_configured")
+@pytest.mark.parametrize(
+    ("status", "body", "allowed"),
+    [
+        (400, {"success": False, "error-codes": ["invalid-input-response"]}, False),
+        (400, {"success": False, "error-codes": ["invalid-input-secret"]}, True),
+        (429, {"message": "slow down"}, True),
+        (400, ["not", "an", "object"], True),
+    ],
+)
+def test_the_error_codes_of_a_4xx_decide(
+    httpx2_mock: respx.Router,
+    status: int,
+    body: object,
+    allowed: bool,  # noqa: FBT001
+) -> None:
+    """A 4xx that blames the token is a refusal, not an outage that lets the visitor through."""
+    httpx2_mock.post(VERIFY_URL).respond(status_code=status, json=body)
+    assert turnstile.verify("a-token") is allowed
+
+
+@pytest.mark.usefixtures("_configured")
+def test_an_overlong_token_is_refused_without_calling_out(httpx2_mock: respx.Router) -> None:
+    """Cloudflare issues no token this long, and its answer to one could count as an outage."""
+    route = httpx2_mock.post(VERIFY_URL).respond(status_code=413)
+    assert turnstile.verify("x" * 2049) is False
+    assert not route.called

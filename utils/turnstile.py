@@ -22,6 +22,10 @@ logger = structlog.get_logger(__name__)
 # The POST parameter the Turnstile client script fills in. Fixed by Cloudflare.
 RESPONSE_FIELD_NAME: Final = "cf-turnstile-response"
 
+# The longest token Cloudflare issues, so anything longer is made up.
+# https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+MAX_TOKEN_LENGTH: Final = 2048
+
 
 def is_enabled() -> bool:
     """Return whether both Turnstile keys are configured."""
@@ -55,7 +59,7 @@ def verify(token: str) -> bool:
     """
     if not is_enabled():
         return True
-    if not token:
+    if not token or len(token) > MAX_TOKEN_LENGTH:
         return False
 
     verdict = _fetch_verdict(token)
@@ -69,8 +73,9 @@ def _fetch_verdict(token: str) -> dict[str, Any] | None:
     """
     POST *token* to Cloudflare and return the decoded body, or None if it could not be read.
 
-    None covers both an unreachable endpoint and a body that is not JSON. Both mean the same thing
-    to the caller: there is no verdict, so policy has to decide.
+    None covers an unreachable endpoint, a body that is not JSON, and a refusal without a reason.
+    They mean the same to the caller: there is no verdict, so policy has to decide. A 4xx with error
+    codes is a verdict: they tell a bad token from a bad secret.
     """
     try:
         response = httpx2.post(
@@ -78,11 +83,11 @@ def _fetch_verdict(token: str) -> dict[str, Any] | None:
             data={"secret": settings.TURNSTILE_SECRET_KEY, "response": token},
             timeout=settings.TURNSTILE_TIMEOUT,
         )
-        response.raise_for_status()
+        if not response.is_client_error:
+            response.raise_for_status()
         # ``json()`` is untyped, and a well-formed body that is not an object (a bare list, say)
         # would break every ``.get`` below, so narrow it here rather than at each use.
         decoded: object = response.json()
-        return decoded if isinstance(decoded, dict) else None
     except httpx2.HTTPError:
         logger.warning(
             "Turnstile verification unreachable",
@@ -90,8 +95,14 @@ def _fetch_verdict(token: str) -> dict[str, Any] | None:
         )
         return None
     except ValueError:
-        logger.warning("Turnstile returned a body that was not JSON")
+        logger.warning("Turnstile returned a body that was not JSON", status=response.status_code)
         return None
+    if not isinstance(decoded, dict):
+        return None
+    if response.is_client_error and not decoded.get("error-codes"):
+        logger.error("Turnstile refused the request", status=response.status_code)
+        return None
+    return decoded
 
 
 def _allows(verdict: dict[str, Any]) -> bool:
