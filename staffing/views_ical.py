@@ -29,6 +29,8 @@ from .models import VolunteerCalendarToken
 if TYPE_CHECKING:
     from users.models import CustomUser
 
+    from .duties import HeldDuty
+
 
 _FEED_SIGNER_SALT = "staffing-calendar-feed"
 # Use "." instead of ":" as the signature separator so calendar clients never misread the URL path.
@@ -78,6 +80,21 @@ def _resolve_feed_user(signed_token: str) -> CustomUser | None:
     return cast("CustomUser", record.user)
 
 
+def _description(held: HeldDuty, detail_url: str) -> str:
+    """Return the text of a calendar entry: the roles, the speakers and the link."""
+    lines = []
+    for assignment in held.assignments:
+        lines.append(f"Role: {assignment.role.name}")
+        if assignment.role.description:
+            lines.append(assignment.role.description.strip())
+    talk = held.duty.talk
+    if talk is not None and talk.speaker_names:
+        lines.append(f"Speakers: {talk.speaker_names}")
+    if detail_url:
+        lines.append(detail_url)
+    return "\n\n".join(lines)
+
+
 @require_safe
 def calendar_feed_view(request: HttpRequest, signed_token: str) -> HttpResponse:
     """Serve the signed ``.ics`` feed of a volunteer's assigned duties."""
@@ -96,15 +113,6 @@ def calendar_feed_view(request: HttpRequest, signed_token: str) -> HttpResponse:
         if duty.talk is not None and not duty.talk.is_scheduled:
             continue
         detail_url = request.build_absolute_uri(duty.url) if duty.url else ""
-        lines = []
-        for assignment in held.assignments:
-            lines.append(f"Role: {assignment.role.name}")
-            if assignment.role.description:
-                lines.append(assignment.role.description.strip())
-        if duty.talk is not None and duty.talk.speaker_names:
-            lines.append(f"Speakers: {duty.talk.speaker_names}")
-        if detail_url:
-            lines.append(detail_url)
 
         add_event(
             cal,
@@ -116,7 +124,7 @@ def calendar_feed_view(request: HttpRequest, signed_token: str) -> HttpResponse:
                 start=duty.start,
                 end=duty.end,
                 location=duty.place_name,
-                description="\n\n".join(lines),
+                description=_description(held, detail_url),
                 url=detail_url,
                 categories=(duty.event.name, *(a.role.name for a in held.assignments)),
             ),

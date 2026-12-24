@@ -227,6 +227,17 @@ def _is_due(
     )
 
 
+def _preview(
+    notice: DutyNotice,
+    current: Snapshot,
+    changes: Changes,
+    now: datetime,
+    settle: timedelta,
+) -> Outcome:
+    """Return what a real run would do with these changes, for a dry run."""
+    return "sent" if _is_due(notice, current, changes, now, settle) else "waiting"
+
+
 def _claim(
     event: Event,
     user: CustomUser,
@@ -362,8 +373,7 @@ def send_changes(
         if not user.email or not changes:
             continue
         if dry_run:
-            due = _is_due(notice, mine, changes, now, settle)
-            outcomes["sent" if due else "waiting"] += 1
+            outcomes[_preview(notice, mine, changes, now, settle)] += 1
         else:
             outcomes[_tell(event, user, now, settle, base_url)] += 1
     return outcomes

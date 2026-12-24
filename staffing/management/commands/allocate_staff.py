@@ -72,10 +72,8 @@ class Command(BaseCommand):
                 scope=scope,
             )
         except allocation.RunInProgressError as error:
-            msg = (
-                f"Run {error.run.pk} for {error.run.event.slug} is still being computed. "
-                "Try again later."
-            )
+            slug = error.run.event.slug
+            msg = f"Run {error.run.pk} for {slug} is still being computed. Try again later."
             raise CommandError(msg) from error
         allocation.execute_run(run.pk)
         run.refresh_from_db()
