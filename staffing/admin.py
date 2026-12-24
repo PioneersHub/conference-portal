@@ -42,7 +42,7 @@ from .models import (
 
 if TYPE_CHECKING:
     from django.db.models import ForeignKey, QuerySet
-    from django.forms import ModelChoiceField
+    from django.forms import ModelChoiceField, ModelForm
     from django.http import HttpRequest, HttpResponse
     from django.urls import URLPattern
 
@@ -362,6 +362,11 @@ class AssignmentAdmin(admin.ModelAdmin[Assignment]):
         "source",
         "flag",
         "flagged_at",
+        "run",
+        "reminder_sent_at",
+        "checked_in_at",
+        # Editable, this would be a list of every account with its email address.
+        "checked_in_by",
         "created_by",
         "created_at",
     )
@@ -373,6 +378,21 @@ class AssignmentAdmin(admin.ModelAdmin[Assignment]):
     def get_queryset(self, request: HttpRequest) -> QuerySet[Assignment]:
         """Load the talk's event with each row, which the talk's label needs."""
         return super().get_queryset(request).select_related("talk__event")
+
+    def save_model(
+        self,
+        request: HttpRequest,  # noqa: ARG002
+        obj: Assignment,
+        form: ModelForm[Assignment],
+        change: bool,  # noqa: ARG002, FBT001
+    ) -> None:
+        """
+        Write only the lock.
+
+        Django would write the whole row as it was read at the start of the request, and so undo a
+        check-in, a reminder or a swap stored since then. Saving a long list takes a moment.
+        """
+        obj.save(update_fields=form.changed_data)
 
 
 @admin.register(GivenUp)

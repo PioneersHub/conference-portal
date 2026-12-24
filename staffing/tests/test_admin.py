@@ -1,13 +1,16 @@
 """Tests for the staffing admin and the inlines it plugs into the event and talk admins."""
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
+from django.contrib.auth.models import Permission
 from django.urls import reverse
+from django.utils import timezone
 
 from events.models import Event
 from staffing import preferences
+from staffing.admin import AssignmentAdmin
 from staffing.duties import Duty
 from staffing.models import (
     Assignment,
@@ -121,6 +124,87 @@ class TestStaffingAdminPages:
         assert listing.status_code == HTTPStatus.OK
         assert b"mod@example.com" in listing.content
         assert add.status_code == HTTPStatus.FORBIDDEN
+
+    def test_assignment_page_lists_no_accounts_and_ignores_forged_values(
+        self,
+        client: Client,
+        moderator: CustomUser,
+        regular_user: CustomUser,
+        talk: Talk,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """The right to change assignments shows no other addresses and invents no check-in."""
+        assignment = put(moderator, talk)
+        staff = CustomUser.objects.create_user(email="desk@example.com", is_staff=True)
+        staff.user_permissions.add(Permission.objects.get(codename="change_assignment"))
+        client.force_login(staff)
+        url = reverse("admin:staffing_assignment_change", args=[assignment.pk])
+
+        page = client.get(url)
+        saved = client.post(
+            url,
+            {
+                "locked": "on",
+                "checked_in_by": regular_user.pk,
+                "checked_in_at_0": "2099-04-14",
+                "checked_in_at_1": "09:00:00",
+                "reminder_sent_at_0": "2099-04-14",
+                "reminder_sent_at_1": "09:00:00",
+            },
+        )
+
+        assert page.status_code == HTTPStatus.OK
+        assert regular_user.email not in page.content.decode()
+        assert saved.status_code == HTTPStatus.FOUND
+        assignment.refresh_from_db()
+        assert assignment.locked
+        assert assignment.checked_in_by is None
+        assert assignment.checked_in_at is None
+        assert assignment.reminder_sent_at is None
+
+    @pytest.mark.parametrize("page", ["change", "changelist"])
+    def test_locking_keeps_what_was_stored_meanwhile(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        moderator: CustomUser,
+        talk: Talk,
+        put: Callable[..., Assignment],
+        monkeypatch: pytest.MonkeyPatch,
+        page: str,
+    ) -> None:
+        """A check-in and a reminder survive, even between reading the row and writing it."""
+        assignment = put(moderator, talk)
+        client.force_login(admin_user)
+        now = timezone.now()
+        save_form = AssignmentAdmin.save_form
+
+        def check_in_first(*args: Any, **kwargs: Any) -> Any:
+            Assignment.objects.update(
+                checked_in_at=now, checked_in_by=admin_user, reminder_sent_at=now
+            )
+            return save_form(*args, **kwargs)
+
+        monkeypatch.setattr(AssignmentAdmin, "save_form", check_in_first)
+        if page == "change":
+            url = reverse("admin:staffing_assignment_change", args=[assignment.pk])
+            data = {"locked": "on"}
+        else:
+            url = reverse("admin:staffing_assignment_changelist")
+            data = {
+                "form-TOTAL_FORMS": "1",
+                "form-INITIAL_FORMS": "1",
+                "form-0-id": str(assignment.pk),
+                "form-0-locked": "on",
+                "_save": "Save",
+            }
+        response = client.post(url, data)
+
+        assert response.status_code == HTTPStatus.FOUND
+        assignment.refresh_from_db()
+        assert assignment.locked
+        assert (assignment.checked_in_at, assignment.checked_in_by) == (now, admin_user)
+        assert assignment.reminder_sent_at == now
 
 
 @pytest.mark.django_db
@@ -308,8 +392,6 @@ def test_generator_needs_the_right_to_add_shifts(
     station: Station,
 ) -> None:
     """Being allowed to edit stations is not enough to create shifts."""
-    from django.contrib.auth.models import Permission  # noqa: PLC0415
-
     editor = CustomUser.objects.create_user(email="editor@example.com", is_staff=True)
     editor.user_permissions.add(Permission.objects.get(codename="change_station"))
     client.force_login(editor)
