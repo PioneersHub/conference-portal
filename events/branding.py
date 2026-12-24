@@ -26,6 +26,9 @@ PNG_ICON_SPECS: Final[tuple[tuple[str, str, int], ...]] = (
     ("icon_512", "icon-512.png", 512),
 )
 
+#: The largest icon we make, so nothing is lost by shrinking the source to it.
+_MAX_ICON_SIDE: Final = max(size for _key, _filename, size in PNG_ICON_SPECS)
+
 ICO_FILENAME: Final = "favicon.ico"
 ICO_SIZES: Final[list[tuple[int, int]]] = [(16, 16), (32, 32), (48, 48)]
 
@@ -50,6 +53,9 @@ def _write_storage_file(rel_path: str, payload: bytes) -> None:
 def _square_rgba(source: Image.Image) -> Image.Image:
     """Convert *source* to RGBA and center-pad onto a transparent square canvas if non-square."""
     rgba = source.convert("RGBA")
+    # Shrink first: the canvas below is as wide as the longest side, squared. A long thin image
+    # would otherwise need gigabytes.
+    rgba.thumbnail((_MAX_ICON_SIDE, _MAX_ICON_SIDE), Image.Resampling.LANCZOS)
     width, height = rgba.size
     if width == height:
         return rgba

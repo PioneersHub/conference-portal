@@ -18,6 +18,7 @@ from events.admin import EventAdmin, SocialCardTemplateInline
 from events.branding import (
     ALL_ICON_KEYS,
     PNG_ICON_SPECS,
+    _square_rgba,
     event_media_icons,
     generate_event_icons,
     icon_storage_path,
@@ -483,3 +484,8 @@ def test_branding_cache_is_dropped_after_the_icons_exist(
         )
 
     assert seen == [False, True]
+
+
+def test_a_thin_icon_gets_a_small_canvas() -> None:
+    """The canvas is a square of the longest side, which for this image was 8000 pixels."""
+    assert _square_rgba(Image.new("RGB", (8000, 10))).size == (512, 512)
