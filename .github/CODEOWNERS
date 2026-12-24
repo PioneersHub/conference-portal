@@ -1,0 +1,3 @@
+# Whoever is named here is asked for a review of every pull request. With "Require review from code
+# owners" in the ruleset for main, nobody can merge without it. See docs/deployment/ci-cd.md.
+* @jbsilva

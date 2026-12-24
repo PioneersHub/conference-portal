@@ -108,7 +108,10 @@ the site. Fix the access, then choose "Re-run failed jobs" on the run page and a
 
 - Pull-based deploy: CI publishes images and the server pulls them. A compromised workflow gets no
     interactive shell on the host.
-- Main branch only: the `setup` job rejects any commit that is not an ancestor of `main`.
+- Main branch only: the `setup` job rejects any commit that is not an ancestor of `main`. This
+    guards against mistakes, not against someone with write access: the check is part of the
+    workflow file, and GitHub takes that file from the tagged commit. The rules of the environment
+    (step 5) are what holds.
 - Target pinned per SSH key: each site key in `authorized_keys` forces
     `command="/usr/local/bin/deploy-event <target>"`. The server controls the target name and allows
     only a hex git SHA from CI, with no shell, port forwarding, or rsync.
@@ -132,6 +135,9 @@ Complete steps 1 through 6 once per target site, and
 [set up the provenance check](#verifying-provenance-on-the-server) once per server. Replace
 `<target>` with the site domain, `<deploy-user>` with the deploy account on that host, and
 `<server>` with the management address of that host.
+
+The deploy account is in the `docker` group, and whoever may start containers can become root on the
+host. Treat its password and keys like those of root.
 
 ### 1. Generate a per-target CI deploy key
 
@@ -161,7 +167,8 @@ commit SHA arrives in `$SSH_ORIGINAL_COMMAND`.
 Inspect `REGISTRY` and `ALLOWED_TARGETS` in
 [`docker/deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh).
 The script derives `COMPOSE_DIR=~/<target>` and `STATIC_DIR=/var/cache/<target>/staticfiles` from
-the target name.
+the target name. CI does not install it, so repeat this step whenever the script changes in the
+repository.
 
 Copy and install the script on `<server>`:
 
@@ -198,8 +205,14 @@ log directories.
 
 1. Open repository Settings, then Environments, then New environment.
 2. Name the environment to match `<target>` exactly (for example `talks.pycon.de`).
-3. Add yourself as a required reviewer.
-4. Add these four environment secrets:
+3. Add the maintainer as a required reviewer, and turn off "Allow administrators to bypass
+    configured protection rules". A deploy that somebody else starts then waits for the maintainer.
+    With a second maintainer, add both and turn on "Prevent self-review", so that nobody can
+    approve a deploy that they started. With only one, leave it off, or that person cannot deploy.
+4. Under "Deployment branches and tags", choose "Selected branches and tags" and add the tag pattern
+    `<target>/*` and the branch `main`. Without `main`, starting the workflow by hand stops
+    working.
+5. Add these four environment secrets:
 
 | Secret            | Value                                           |
 | ----------------- | ----------------------------------------------- |
@@ -232,6 +245,10 @@ the server is reinstalled or its host key changes.
 Keep all four values as secrets because the management host and deploy account name are not public.
 The deploy workflow checks for all four secrets before connecting and stops right away if any secret
 is missing.
+
+Then protect the tags that start a deploy, once per repository: Settings, then Rules, then Rulesets,
+then New tag ruleset. Restrict creations, updates, and deletions of `<target>/**/*` for every
+target, and let only maintainers bypass the rule.
 
 ### 6. Prepare the site for its first deploy
 
@@ -273,9 +290,23 @@ a command fails, the ones after it do not run.
 
 ### 7. Protect the main branch
 
-Enable branch protection on `main` and require the `ci` workflow (`checks.yml`) to pass before
-merge. Because the deploy workflow accepts only commits on `main`, branch protection prevents
-unreviewed code from reaching production.
+The deploy workflow accepts only commits on `main`, so production is as well protected as that
+branch. In the ruleset for `main`:
+
+- Require the jobs of the `ci` workflow as status checks.
+- Require a pull request with an approval, dismiss approvals when new commits arrive, and require
+    approval of the most recent push. Otherwise code can change after the review.
+- Require review from code owners. The file `.github/CODEOWNERS` names the maintainer for every
+    path. Without this rule, any account with write access can approve the change of another one.
+- Keep the list of those who may bypass the rules short, and choose "For pull requests only" there.
+    Every bypass is code without a review.
+
+GitHub lets nobody approve their own pull request. So as long as there is only one maintainer, that
+person has to be on the bypass list to merge their own changes. "For pull requests only" still stops
+a direct push to `main`, so each change has a pull request where the checks can run first.
+
+Under Settings, then Actions, then General, set the workflow permissions to read-only and do not let
+GitHub Actions approve pull requests. Every job here asks for the permissions it needs.
 
 ______________________________________________________________________
 
