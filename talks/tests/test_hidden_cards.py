@@ -1,6 +1,8 @@
 """Tests for the social cards of talks the public must not see."""
 
+import os
 import re
+import time
 from io import StringIO
 from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock
@@ -8,7 +10,7 @@ from unittest.mock import Mock
 import pytest
 from django.contrib.admin.sites import site
 from django.core.files.base import ContentFile
-from django.core.files.storage import default_storage
+from django.core.files.storage import FileSystemStorage, default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import RequestFactory
@@ -244,3 +246,50 @@ class TestClearHiddenCards:
 
         other.refresh_from_db()
         assert other.image
+
+    @pytest.mark.parametrize(
+        ("name", "hours", "deleted"),
+        [
+            ("evt/talk_9.webp", 2, True),
+            ("evt/talk_9_0123456789abcdef.webp", 2, True),
+            ("talk_9.jpeg", 2, True),
+            ("evt/talk_9.webp", 0, False),
+            ("evt/banner.webp", 2, False),
+        ],
+        ids=["old-name", "new-name", "no-event-folder", "import-is-running", "uploaded"],
+    )
+    def test_a_card_file_that_no_talk_uses(
+        self, tmp_path: Path, name: str, hours: int, *, deleted: bool
+    ) -> None:
+        """Talks that were deleted in the admin used to leave their card behind."""
+        shown = _draw(_talk(event__visibility=Event.Visibility.PUBLIC))
+        file = tmp_path / "talk_images" / name
+        file.parent.mkdir(exist_ok=True)
+        file.write_bytes(b"x")
+        long_ago = time.time() - hours * 3600
+        for path in (file, tmp_path / shown):
+            os.utime(path, (long_ago, long_ago))
+
+        assert f"{int(deleted)} card files" in self._run(dry_run=True)
+        assert file.exists()
+        self._run()
+
+        assert file.exists() is not deleted
+        assert default_storage.exists(shown)
+
+    def test_no_card_was_ever_drawn(self) -> None:
+        """The folder does not exist on a new server."""
+        assert "0 unused files" in self._run()
+        assert "0 unused files" in self._run(event_slug=_talk(event__slug="evt").event.slug)
+
+    def test_a_file_that_goes_meanwhile_does_not_stop_the_command(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """An import may replace a card between listing the folder and looking at the file."""
+        (tmp_path / "talk_images").mkdir()
+        (tmp_path / "talk_images" / "talk_9.webp").write_bytes(b"x")
+        monkeypatch.setattr(
+            FileSystemStorage, "get_modified_time", Mock(side_effect=FileNotFoundError)
+        )
+
+        assert "0 unused files" in self._run()

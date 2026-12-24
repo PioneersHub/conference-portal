@@ -198,6 +198,9 @@ Deletes the generated social cards of hidden talks and of talks in hidden or ina
 web server hands out a card to anyone who knows its address, so run the command after you hide or
 deactivate an event. Hiding or deleting a single talk in the admin deletes its card at once.
 
+It also deletes card files that no talk uses any more, for example of talks that were deleted before
+December 2026. A file younger than an hour stays, because a running import may be about to use it.
+
 An image that someone uploaded is kept, and the command prints its name. The next import with images
 draws a new card, under an address that nobody can guess.
 
@@ -205,10 +208,10 @@ draws a new card, under an address that nobody can guess.
 uv run python manage.py clear_hidden_cards --dry-run
 ```
 
-| Flag           | Default     | What it does                                               |
-| -------------- | ----------- | ---------------------------------------------------------- |
-| `--event-slug` | every event | Only the talks of this event.                              |
-| `--dry-run`    | off         | Report how many talks have such an image. Deletes nothing. |
+| Flag           | Default     | What it does                                                        |
+| -------------- | ----------- | ------------------------------------------------------------------- |
+| `--event-slug` | every event | Only the talks and the card folder of this event.                   |
+| `--dry-run`    | off         | Report how many images and unused files there are. Deletes nothing. |
 
 Cards drawn before December 2026 have names that can be guessed. Run the command once after the
 update.
