@@ -823,6 +823,8 @@ class Talk(models.Model):
     )
     image = models.ImageField(
         upload_to=_talk_image_upload_path,
+        # The path holds the event's slug, up to 100 characters, and the name of a generated card.
+        max_length=255,
         blank=True,
         null=True,
         help_text=_("Image for the talk. Overrides the external image URL if provided."),
