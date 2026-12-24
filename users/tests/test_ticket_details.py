@@ -169,7 +169,9 @@ class TestFromValidation:
         """
         details = TicketDetails.from_validation({"valid": True, **flags})
 
-        assert (details.volunteers, details.moderates) == rights
+        volunteers, moderates = rights
+        assert details.volunteers is volunteers
+        assert details.moderates is moderates
 
     def test_no_answer(self) -> None:
         """No answer at all parses to nothing to apply."""

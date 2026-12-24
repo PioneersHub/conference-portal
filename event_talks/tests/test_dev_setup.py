@@ -103,6 +103,5 @@ def test_setup_refuses_hooks_that_a_branch_can_change(
         + 'error() { echo "$1" >&2; exit 1; }\n'
         + f"refuse_hooks_in_work_tree() {{{function}\n}}\nrefuse_hooks_in_work_tree\n"
     )
-    assert (result.returncode, "core.hooksPath" in result.stderr) == (
-        (1, True) if refused else (0, False)
-    )
+    assert result.returncode == int(refused)
+    assert ("core.hooksPath" in result.stderr) is refused

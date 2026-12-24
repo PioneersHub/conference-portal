@@ -426,8 +426,10 @@ class TestPreSocialLogin:
         else:
             mock_fetch.return_value = {"999"}
 
+        request = rf.get("/")
+        sociallogin = _make_sociallogin(is_existing=True, user=user)
         with pytest.raises(ImmediateHttpResponse):
-            adapter.pre_social_login(rf.get("/"), _make_sociallogin(is_existing=True, user=user))
+            adapter.pre_social_login(request, sociallogin)
 
         assert not user.moderated_events.exists()
 
@@ -444,8 +446,10 @@ class TestPreSocialLogin:
         user = _moderator_by_role(user_model)
         mock_fetch.side_effect = httpx2.HTTPError("fail")
 
+        request = rf.get("/")
+        sociallogin = _make_sociallogin(is_existing=True, user=user)
         with pytest.raises(ImmediateHttpResponse):
-            adapter.pre_social_login(rf.get("/"), _make_sociallogin(is_existing=True, user=user))
+            adapter.pre_social_login(request, sociallogin)
 
         assert user.moderated_events.exists()
 

@@ -494,8 +494,9 @@ def test_retries_stop_when_the_time_budget_is_spent(
 def test_the_token_stays_away_from_other_hosts(url: str, httpx2_mock: respx.Router) -> None:
     """The client refuses before any request leaves."""
     httpx2_mock.get().respond(json=_page([]))
+    client = PretalxClient("tok", url)
     with pytest.raises(CommandError, match="PRETALX_API_HOSTS"):
-        PretalxClient("tok", url).submissions("evt")
+        client.submissions("evt")
     assert not httpx2_mock.calls
 
 
