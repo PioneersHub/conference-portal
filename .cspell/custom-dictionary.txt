@@ -9,6 +9,7 @@ Defence
 Dynamicum
 EDITMSG
 Ebene
+emerg
 Errno
 exif
 Genderqueer

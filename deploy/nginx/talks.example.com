@@ -6,23 +6,56 @@
 # Make sure /etc/nginx/sites-available/default has catch-all default_server blocks for ports 80 and
 # 443 that return 444, otherwise direct-IP and wrong-Host scans still reach Django.
 
-# Rate limiting: 30 req/s per IP with configurable burst per location.
-# This cannot be too low, because many attendees share the same venue NAT IP.
-limit_req_zone $binary_remote_addr zone=general:10m rate=30r/s;
+# Who a request counts for: the address, or the /64 network for IPv6. One IPv6 connection owns a
+# whole /64, so a client could otherwise take a fresh address, and a fresh allowance, every time.
+# nginx writes addresses with the zeros shortened ("::"), hence three patterns.
+map $remote_addr $limit_key {
+    default $binary_remote_addr;
+    # The first four groups are written out.
+    "~^(?<net_a>(?:[0-9a-f]+:){3}[0-9a-f]+):" $net_a;
+    # "::" starts inside the first four groups and hides the rest of the /64.
+    "~^(?<net_b>(?:[0-9a-f]+:){1,3}):(?:[0-9a-f]+(?::[0-9a-f]+){0,3})?$" $net_b;
+    # Groups two and three are zero, group four is not: 2001::7:a:b:c:d.
+    "~^(?<net_c>[0-9a-f]+::[0-9a-f]+):" $net_c;
+}
+
+# The venue's public address. All attendees on its Wi-Fi share it, about 2000 people, so it gets
+# higher limits than everybody else. Set it before the event and remove it afterwards.
+geo $at_venue {
+    default 0;
+    # 203.0.113.10 1;
+}
+# nginx does not count a request with an empty key, so each request uses only one pair of zones.
+map $at_venue $client_key {
+    0 $limit_key;
+    1 "";
+}
+map $at_venue $venue_key {
+    0 "";
+    1 $limit_key;
+}
+
+# A running nginx cannot change the key of a zone: the reload fails, and only the error log says so.
+# So give a zone a new name together with a new key.
+#
+# Requests per second for the pages, with a burst per location. Not too low: outside the venue,
+# people also share addresses (an office, a mobile network).
+limit_req_zone $client_key zone=pages:10m rate=30r/s;
+limit_req_zone $venue_key zone=venue:1m rate=300r/s;
 limit_req_status 429;
 
-# Per-IP concurrency cap.
-# Over HTTP/2, limit_conn counts requests in flight, not TCP connections, so one browser loading a
-# page already uses several. Many attendees also share the venue's NAT IP, so the cap must allow
-# hundreds of people behind one address; it only stops a single client from hogging every worker.
-limit_conn_zone $binary_remote_addr zone=conn:10m;
+# Requests in flight.
+# Over HTTP/2, limit_conn counts requests, not TCP connections, so one browser loading a page already
+# uses several. The cap only stops a single client from hogging every worker.
+limit_conn_zone $client_key zone=pages_conn:10m;
+limit_conn_zone $venue_key zone=venue_conn:1m;
 limit_conn_status 429;
 
-# Media files get zones of their own. The speaker page shows a photo per speaker, well over a hundred
-# at once, and nginx sends them from disk at little cost. In the shared zones they would use up the
-# allowance for the pages themselves, for everyone behind the same address.
-limit_req_zone $binary_remote_addr zone=media:10m rate=300r/s;
-limit_conn_zone $binary_remote_addr zone=media_conn:10m;
+# Static and media files get zones of their own. A page needs many assets, and the speaker page shows
+# a photo per speaker, well over a hundred at once. nginx sends them from disk at little cost. In the
+# zones above they would use up the allowance for the pages, for everyone behind the same address.
+limit_req_zone $limit_key zone=files:10m rate=300r/s;
+limit_conn_zone $limit_key zone=files_conn:10m;
 
 # Access log without secrets.
 # The iCalendar feed URLs carry a bearer token in the path (calendar clients cannot log in), so the
@@ -149,8 +182,8 @@ server {
     # "^~" makes this a prefix match that wins over the regex locations above, so asset URLs are
     # never tested against the exploit-path patterns.
     location ^~ /static/ {
-        limit_conn conn 100;
-        limit_req zone=general burst=30 nodelay;
+        limit_conn files_conn 500;
+        limit_req zone=files burst=600 nodelay;
         alias /var/cache/talks.example.com/staticfiles/;
         expires 30d;
         add_header Cache-Control "public, max-age=2592000, immutable";
@@ -162,8 +195,8 @@ server {
 
     # ── Media files ───────────────────────────────────────────────────────────────────────────────
     location ^~ /media/ {
-        limit_conn media_conn 500;
-        limit_req zone=media burst=600 nodelay;
+        limit_conn files_conn 500;
+        limit_req zone=files burst=600 nodelay;
         alias /var/opt/talks.example.com/media/;
         expires 30d;
         # Uploaded files: never sniffed into another type, and never run as a page. The sandbox CSP
@@ -175,9 +208,11 @@ server {
 
     # ── Django app ───────────────────────────────────────────────────────────────────────────────
     location / {
-        # Per-IP requests in flight: see the limit_conn_zone comment at the top.
-        limit_conn conn 100;
-        limit_req zone=general burst=10;
+        # Only one of the two pairs counts a request: see $client_key and $venue_key at the top.
+        limit_conn pages_conn 100;
+        limit_req zone=pages burst=10;
+        limit_conn venue_conn 500;
+        limit_req zone=venue burst=300;
         proxy_pass http://django_talks_app;
         # HTTP/1.1 with an empty Connection header keeps the upstream connection open for reuse
         # (see keepalive in the upstream block). The app has no WebSocket endpoints, so there is no

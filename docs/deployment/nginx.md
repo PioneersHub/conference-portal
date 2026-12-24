@@ -83,33 +83,39 @@ with the nonce.
 
 ### Rate limiting and connection caps
 
-Four zones are defined in the `http{}` context (they must live there, not inside `server{}`):
+nginx limits the requests per second and the requests in flight for each client. A client is one
+IPv4 address or one IPv6 /64 network, because an ordinary IPv6 connection owns a whole /64 and could
+use a new address for each request. The zones are defined in the `http{}` context (they must live
+there, not inside `server{}`):
+
+| Requests for             | Zones                 | Per second | Burst         | In flight |
+| ------------------------ | --------------------- | ---------- | ------------- | --------- |
+| Pages                    | `pages`, `pages_conn` | 30         | 10, delayed   | 100       |
+| Pages, from the venue    | `venue`, `venue_conn` | 300        | 300, delayed  | 500       |
+| `/static/` and `/media/` | `files`, `files_conn` | 300        | 600, no delay | 500       |
+
+A page load fetches many assets, and the speaker page shows a photo per speaker, well over a hundred
+at once. nginx sends these files from disk, so they have zones of their own and do not use up the
+allowance for the pages. Over HTTP/2, nginx counts each request in flight, not each TCP connection,
+so one browser loading a page already uses several. Requests over a limit get a `429`.
+
+#### Before the event: enter the venue's address
+
+About 2000 attendees share the public address of the venue's Wi-Fi. With the normal limits, one busy
+laptop, or 300 open question lists that reload every 10 seconds, would lock everybody else out. Ask
+the venue for its public IPv4 address, and its IPv6 network if it has one, and enter both in the
+`geo` block at the top of the file:
 
 ```nginx
-limit_req_zone $binary_remote_addr zone=general:10m rate=30r/s;
-limit_conn_zone $binary_remote_addr zone=conn:10m;
-limit_req_zone $binary_remote_addr zone=media:10m rate=300r/s;
-limit_conn_zone $binary_remote_addr zone=media_conn:10m;
+geo $at_venue {
+    default 0;
+    203.0.113.10 1;
+    2001:db8:1:2::/64 1;
+}
 ```
 
-The `general` request-rate zone allows 30 requests per second per IP, with a per-location burst. It
-cannot be much lower, because many attendees share the venue's NAT IP address:
-
-| Location   | Burst                          | Notes                                           |
-| ---------- | ------------------------------ | ----------------------------------------------- |
-| `/`        | `burst=10`                     | The app; queued bursts are delayed, not dropped |
-| `/static/` | `burst=30 nodelay`             | Assets; a page load fetches many at once        |
-| `/media/`  | `zone=media burst=600 nodelay` | Speaker photos and uploaded images              |
-
-The speaker page shows a photo per speaker, well over a hundred at once. Media files therefore have
-zones of their own (300 requests per second), so that they do not use up the allowance for the
-pages.
-
-The app and `/static/` also set `limit_conn conn 100`, and `/media/` sets
-`limit_conn media_conn 500`: a cap on the requests one IP address has in flight at the same time.
-Over HTTP/2, nginx counts each request, not each TCP connection, so one browser loading a page
-already uses several. Hundreds of attendees can share the venue's NAT address, so the cap is high.
-It stops one client from taking every worker. Requests over the limit get a `429`.
+Then run `sudo nginx -t && sudo systemctl reload nginx`. Remove the lines after the event. The
+numbers for the venue are a starting point: measure what your server can handle.
 
 ### Blocking scanner traffic early
 
@@ -160,8 +166,8 @@ Static files are served by Nginx directly from disk, not by Django:
 
 ```nginx
 location ^~ /static/ {
-    limit_conn conn 100;
-    limit_req zone=general burst=30 nodelay;
+    limit_conn files_conn 500;
+    limit_req zone=files burst=600 nodelay;
     alias /var/cache/talks.example.com/staticfiles/;
     expires 30d;
     add_header Cache-Control "public, max-age=2592000, immutable";
@@ -190,6 +196,11 @@ sudo systemctl reload nginx
 
 `certbot --nginx` obtains the Let's Encrypt certificate and writes the `ssl_certificate*` paths the
 config expects. Run `sudo nginx -t` before reloading to catch syntax errors.
+
+After every reload, look at the end of `/var/log/nginx/error.log`. When a line with `[emerg]` is
+there, Nginx refused the new files and goes on with the old ones, although `nginx -t` and the reload
+reported no error. This happens when a limit zone keeps its name but gets another key or size. A new
+zone name solves it, and so does a restart, which drops the open connections of all sites.
 
 !!! danger "Add a catch-all default server"
 
