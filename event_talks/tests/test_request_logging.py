@@ -1,6 +1,7 @@
 """Tests that log lines written during a request carry the request's context."""
 
 import logging
+import sys
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -10,7 +11,13 @@ from django.contrib.auth.decorators import login_not_required
 from django.http import HttpRequest, HttpResponse, HttpResponseNotFound
 from django.urls import path
 
-from utils.log_processors import drop_feed_tokens, drop_request_query_string, mask_feed_tokens
+from utils.log_processors import (
+    drop_feed_tokens,
+    drop_request_query_string,
+    mask_feed_tokens,
+    mask_private_text,
+    text_masker,
+)
 
 
 if TYPE_CHECKING:
@@ -144,3 +151,39 @@ def test_the_settings_mask_feed_tokens_for_structlog_and_stdlib_records() -> Non
     assert drop_feed_tokens in structlog.get_config()["processors"]
     for formatter in settings.LOGGING["formatters"].values():
         assert drop_feed_tokens in formatter["foreign_pre_chain"]
+
+
+@pytest.mark.parametrize("formatter", ["json_formatter", "colored_console"])
+def test_an_address_in_a_traceback_is_masked(formatter: str) -> None:
+    """A mail server quotes the address it refused, and a local variable holds it as well."""
+    options = dict(settings.LOGGING["formatters"][formatter])
+    built = options.pop("()")(**options)
+    address = "ada" + "@example.com"
+    try:
+        int(address)
+    except ValueError:
+        record = logging.LogRecord(
+            "django.request", logging.ERROR, "x.py", 1, f"Failed: {address}", None, sys.exc_info()
+        )
+
+    text = built.format(record)
+
+    assert "ValueError" in text
+    assert "<email>" in text
+    assert address not in text
+
+
+def test_addresses_stay_when_the_operator_wants_them() -> None:
+    """LOG_EMAIL_HASH=False means clear addresses, but never a working feed link."""
+    event: dict[str, Any] = {"event": "ada@example.com /talks/saved/feed/secret.ics", "count": 1}
+
+    text_masker(mask_emails=False)(None, "info", event)
+
+    assert event["event"] == "ada@example.com /talks/saved/feed/<token>.ics"
+
+
+@pytest.mark.parametrize("between", ["", "1", "_"])
+def test_addresses_without_a_space_between_them_are_masked(between: str) -> None:
+    """The end of one address then reads as the start of the next."""
+    text = f"alice@example.com{between}bob@example.org refused"
+    assert mask_private_text(text) == "<email> refused"

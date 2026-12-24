@@ -4,31 +4,15 @@ Sentry options that depend on the project's privacy settings.
 Kept out of ``settings.py`` so the mapping can be tested without a DSN.
 """
 
-import re
 from typing import TYPE_CHECKING, Any
 
-from utils.log_processors import mask_feed_tokens
+from utils.log_processors import mask_feed_tokens, mask_private_text
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from sentry_sdk._types import DataCollectionUserOptions, Hint
-
-
-#: An email address inside other text. The last part needs letters, so ``package@1.2.3`` is safe.
-#: A match may only start where a run of address characters starts. Without that, a long run with no
-#: "@" in it is searched again from each of its characters, which took 0.4 s for 20,000 of them. The
-#: last part covers two addresses with nothing between them: the second starts inside such a run.
-_EMAIL = re.compile(
-    # The analyzer still reports backtracking here; measured, the time grows with the length only.
-    r"(?<![\w.+%-])[\w.+%-]++@[\w-]++(?:\.[\w-]++)*\.[A-Za-z]{2,}(?:[\w.+%-]++(?=@))?"  # NOSONAR
-)
-
-
-def _mask_everything(text: str) -> str:
-    """Return *text* without feed tokens and without email addresses."""
-    return _EMAIL.sub("<email>", mask_feed_tokens(text))
 
 
 def _masked(value: Any, mask: Callable[[str], str]) -> Any:
@@ -54,7 +38,7 @@ def scrubber(*, send_pii: bool) -> Callable[[Any, Hint], Any]:
     them, but an address can still sit in the text of an exception: PostgreSQL quotes the value
     that broke a unique constraint.
     """
-    mask = mask_feed_tokens if send_pii else _mask_everything
+    mask = mask_feed_tokens if send_pii else mask_private_text
 
     def scrub(item: Any, _hint: Hint) -> Any:
         return _masked(item, mask)

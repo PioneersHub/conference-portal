@@ -275,7 +275,8 @@ To protect personal email addresses:
 - Log hashing: with `LOG_EMAIL_HASH=True` (the default), auth logs record a keyed SHA-256 HMAC
     (Hash-based Message Authentication Code) via `hash_email()` in
     [`utils/email_utils.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/email_utils.py)
-    instead of clear-text email addresses.
+    instead of clear-text email addresses. An address inside an error message or a traceback
+    becomes `<email>`.
 - Public masking: `obfuscate_email()` masks addresses shown in public UI fallbacks (for example
     `j***e@e***e.com`).
 - Error tracking: `SENTRY_SEND_DEFAULT_PII` defaults to `False`, so Sentry receives no user

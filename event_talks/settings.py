@@ -24,7 +24,7 @@ from event_talks.sentry_options import (
     scrubber as sentry_scrubber,
 )
 from utils.log_files import fall_back_to_console
-from utils.log_processors import drop_feed_tokens, drop_request_query_string
+from utils.log_processors import drop_feed_tokens, drop_request_query_string, text_masker
 
 
 # Monkeypatch Django classes to support generic type parameters at runtime
@@ -783,6 +783,12 @@ _LOG_FOREIGN_PRE_CHAIN = [
     structlog.processors.TimeStamper(fmt="iso"),
 ]
 
+# Turn a traceback into text, then mask what is private in it and in the message.
+_LOG_TEXT_PROCESSORS = [
+    structlog.processors.format_exc_info,
+    text_masker(mask_emails=LOG_EMAIL_HASH),
+]
+
 # https://docs.djangoproject.com/en/dev/ref/settings/#logging
 LOGGING: dict[str, Any] = {
     "version": 1,
@@ -793,8 +799,12 @@ LOGGING: dict[str, Any] = {
             "foreign_pre_chain": _LOG_FOREIGN_PRE_CHAIN,
             "processors": [
                 structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-                # The console renderer prints the traceback itself.
-                structlog.dev.ConsoleRenderer(colors=True),
+                *_LOG_TEXT_PROCESSORS,
+                # The traceback is text by now. Printed by the renderer itself it would also show
+                # the local variables, addresses and login codes included.
+                structlog.dev.ConsoleRenderer(
+                    colors=True, exception_formatter=structlog.dev.plain_traceback
+                ),
             ],
         },
         "json_formatter": {
@@ -802,8 +812,7 @@ LOGGING: dict[str, Any] = {
             "foreign_pre_chain": _LOG_FOREIGN_PRE_CHAIN,
             "processors": [
                 structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-                # JSON cannot hold a traceback object, so render it as text first.
-                structlog.processors.format_exc_info,
+                *_LOG_TEXT_PROCESSORS,
                 structlog.processors.JSONRenderer(),
             ],
         },
