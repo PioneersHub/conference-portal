@@ -1021,6 +1021,9 @@ TALK_CARD_FONT = env(
 # --------------------------------------------------------------------------------------------------
 # Extra settings
 # --------------------------------------------------------------------------------------------------
+# Longest talk description or speaker biography that is turned into HTML. The rest is cut off,
+# because the parser's time grows with the square of the length.
+MARKDOWN_MAX_CHARS = env.int("MARKDOWN_MAX_CHARS", default=10_000)
 SHOW_UPCOMING_TALKS_LINKS = env.bool("SHOW_UPCOMING_TALKS_LINKS", default=False)
 PICKLE_PRETALX_TALKS = env.bool("PICKLE_PRETALX_TALKS", default=False)
 IMPORT_TALKS_WITHOUT_SPEAKERS = env.bool("IMPORT_TALKS_WITHOUT_SPEAKERS", default=True)

@@ -387,6 +387,7 @@ and `SECURE_PROXY_SSL_HEADER`.
 | `DEFAULT_EVENT`                 | empty   | Slug of the event pre-selected on the login page and linked on signup.                                                                                        |
 | `SHOW_UPCOMING_TALKS_LINKS`     | `False` | Show links to upcoming talks. Dev file sets `True`.                                                                                                           |
 | `IMPORT_TALKS_WITHOUT_SPEAKERS` | `True`  | Allow Pretalx import of talks that have no speakers yet.                                                                                                      |
+| `MARKDOWN_MAX_CHARS`            | `10000` | Longest talk description or speaker biography shown, in characters. The rest is cut off, and a warning is logged.                                             |
 | `CHAIR_ROOM_TRANSITION_MINUTES` | `5`     | Default minutes a volunteer needs to change rooms. An event can set its own value in its staffing settings.                                                   |
 | `STAFFING_TAKE_WINDOW_MINUTES`  | `30`    | Default minutes before a duty starts from which a volunteer may take an open spot in it themselves. An event can set its own value in its staffing settings.  |
 | `STAFFING_SOLVER_WORKERS`       | `8`     | Parallel workers of the staffing allocation solver. Results are repeatable for a given number, so a change can pick a different plan among equally good ones. |

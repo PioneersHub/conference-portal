@@ -1,8 +1,17 @@
 """Tests for the filter that renders a talk's Markdown description."""
 
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
+from unittest.mock import Mock
+
 import pytest
 
+from talks.templatetags import markdown_tags
 from talks.templatetags.markdown_tags import render_markdown
+
+
+if TYPE_CHECKING:
+    from pytest_django import Settings
 
 
 @pytest.mark.parametrize(
@@ -72,3 +81,31 @@ def test_footnotes_do_not_leak_into_the_next_description() -> None:
 def test_an_empty_description_renders_nothing() -> None:
     """A talk without a description gives an empty string, not the text "None"."""
     assert str(render_markdown(None)) == ""
+
+
+def test_a_long_text_is_cut_and_parsed_once(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    """The parser needs seconds for a long text full of open links, on every view of the page."""
+    settings.MARKDOWN_MAX_CHARS = 100
+    parser = SimpleNamespace(convert=Mock(return_value="<p>x</p>"))
+    monkeypatch.setattr(markdown_tags, "_markdown_parser", lambda: parser)
+    for _view in range(2):
+        assert render_markdown("[a](" * 1000) == "<p>x</p>"
+    parser.convert.assert_called_once_with(("[a](" * 1000)[:100])
+
+
+def test_a_new_limit_applies_at_once(settings: Settings) -> None:
+    """Otherwise the page would show the text cut at the old limit for up to an hour."""
+    text = "one two three"
+    settings.MARKDOWN_MAX_CHARS = 3
+    assert render_markdown(text) == "<p>one</p>"
+    settings.MARKDOWN_MAX_CHARS = 100
+    assert render_markdown(text) == "<p>one two three</p>"
+
+
+def test_an_unreachable_cache_does_not_break_the_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The text is parsed again then, as it was before there was a cache."""
+    broken = SimpleNamespace(get_or_set=Mock(side_effect=ConnectionError))
+    monkeypatch.setattr(markdown_tags, "cache", broken)
+    assert render_markdown("**bold**") == "<p><strong>bold</strong></p>"
