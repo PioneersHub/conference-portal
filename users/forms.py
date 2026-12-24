@@ -20,6 +20,7 @@ from django.utils.translation import gettext_lazy as _
 
 from utils import turnstile
 from utils.admin import KeepConcurrentChangesMixin
+from utils.email_utils import is_same_address
 
 from .adapters import public_access_suffices
 from .adapters_social import DISCORD_PROVIDER
@@ -83,10 +84,13 @@ class _VerifiedEmailIsFreeMixin:
     def clean_email(self) -> str:
         """Return the email, or raise if another account already verified it."""
         email: str = self.cleaned_data.get("email") or ""
-        taken = EmailAddress.objects.filter(email__iexact=email, verified=True)
+        # What ``CustomUser.clean`` is going to store.
+        stored = email.lower()
+        taken = EmailAddress.objects.filter(email__iexact=stored, verified=True)
         if self.instance.pk is not None:
             taken = taken.exclude(user_id=self.instance.pk)
-        if email and taken.exists():
+        # Compared again, because PostgreSQL also matches letters that only look alike.
+        if any(is_same_address(address.email, stored) for address in taken):
             raise forms.ValidationError(
                 _("Another account already has this email address as a verified address."),
             )

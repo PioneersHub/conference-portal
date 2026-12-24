@@ -279,3 +279,25 @@ class TestVerifiedEmailOnAnotherAccount:
             data={"email": "taken@example.com", "is_active": True}, instance=holder
         )
         assert form.is_valid(), form.errors
+
+
+@pytest.mark.django_db
+def test_a_lookalike_address_does_not_block_the_user_form() -> None:
+    """PostgreSQL's ``iexact`` takes the dotless i of another account for an ordinary one."""
+    user = CustomUser.objects.create_user("jim@example.com")
+    CustomUser.objects.create_user("j\u0131m@example.com")
+    form = CustomUserChangeForm(instance=user)
+    form.cleaned_data = {"email": user.email}
+
+    assert form.clean_email() == user.email
+
+
+@pytest.mark.django_db
+def test_an_address_that_is_stored_as_a_taken_one_is_refused() -> None:
+    """The Kelvin sign turns into a k when the user is saved, which ended in a database error."""
+    owner = CustomUser.objects.create_user("owner@example.com")
+    EmailAddress.objects.create(user=owner, email="kim@example.com", verified=True)
+
+    form = RegularUserCreationForm(data={"email": "\u212aim@example.com", "is_active": True})
+
+    assert "email" in form.errors
