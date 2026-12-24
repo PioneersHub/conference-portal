@@ -72,4 +72,8 @@ site/
 *.db
 .beads-credential-key
 .beads/proxieddb/
+# Never track git hooks: with core.hooksPath set to this folder, as `bd init` does, checking out a
+# pull request would run the hooks of that pull request.
+.beads/hooks/
+
 *.gate.lock*

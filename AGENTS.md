@@ -210,6 +210,9 @@ The managed block above is the single Beads section. Two points it leaves open:
 
 - Commits follow the Git section of this file: commit as you go, never push unless asked. That is
   the repository instruction the Beads profiles above defer to.
+- Git hooks live in `.git/hooks`, never in the work tree, where a pull request could change what runs on
+  checkout. `bd init` points `core.hooksPath` at `.beads/hooks`: undo that with
+  `git config --unset core.hooksPath`, then run `bd hooks install`.
 - Codex loads the `beads` skill from [.agents/skills/beads/SKILL.md](.agents/skills/beads/SKILL.md),
   and [.codex/hooks.json](.codex/hooks.json) refreshes Beads context around compaction. Re-running
   `bd setup codex` appends a second Beads section here; delete it again.

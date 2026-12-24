@@ -229,11 +229,32 @@ setup_dependencies() {
     fi
 }
 
-# Install the pre-commit hook, unless the one in place runs both prek and beads. `bd init` points git
-# at .beads/hooks, which is checked in, and `prek install` would replace the hook there with its own,
-# without the beads part.
+# Git takes its hooks from whatever branch is checked out when they live inside the work tree, so a
+# pull request could run its own code on `git checkout`. `bd init` sets that up: it points git at
+# .beads/hooks. Hooks belong in the .git directory, which no branch can change.
+refuse_hooks_in_work_tree() {
+    local hooks top git_dir
+    # The folder may be missing: a branch can still add it.
+    hooks="$(git rev-parse --path-format=absolute --git-path hooks)"
+    top="$(git rev-parse --path-format=absolute --show-toplevel)"
+    git_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
+    case "$hooks/" in
+        "$git_dir"/*) return 0 ;;
+        "$top"/*)
+            error "Git runs hooks from ${hooks}, which every branch can change. Run:
+    git config --unset core.hooksPath
+    bd hooks install    # only if you use beads
+and then this script again."
+            ;;
+    esac
+    return 0
+}
+
+# Install the pre-commit hook, unless the one in place runs both prek and beads: `prek install` would
+# replace it with its own, without the beads part that `bd hooks install` adds.
 install_git_hooks() {
     local hook
+    refuse_hooks_in_work_tree
     hook="$(git rev-parse --git-path hooks/pre-commit)"
     if grep -qs "BEGIN BEADS INTEGRATION" "$hook" && grep -qs "hook-impl" "$hook"; then
         log "The pre-commit hook already runs prek and beads, leaving it as it is."

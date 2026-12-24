@@ -78,3 +78,31 @@ def test_an_unknown_platform_stops_the_setup(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert "No mailpit for solaris-sparc" in result.stderr
     assert "downloaded" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("hooks_path", "refused"),
+    [("", False), (".beads/hooks", True), ("{repo}/.beads/hooks", True)],
+    ids=["default", "relative", "absolute"],
+)
+@pytest.mark.parametrize("folder_exists", [True, False])
+def test_setup_refuses_hooks_that_a_branch_can_change(
+    tmp_path: Path, hooks_path: str, *, refused: bool, folder_exists: bool
+) -> None:
+    """Git would run the hooks of a pull request as soon as somebody checks it out."""
+    setup = (SCRIPTS / "dev-setup.sh").read_text(encoding="utf-8")
+    function = setup.split("\nrefuse_hooks_in_work_tree() {", 1)[1].split("\n}\n", 1)[0]
+    if folder_exists:
+        (tmp_path / ".beads" / "hooks").mkdir(parents=True)
+    path = hooks_path.format(repo=tmp_path)
+    result = _bash(
+        # Set by git while it runs a hook, such as the one that runs these tests.
+        "unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE\n"
+        f'cd "{tmp_path}"\ngit init -q .\n'
+        + (f'git config core.hooksPath "{path}"\n' if path else "")
+        + 'error() { echo "$1" >&2; exit 1; }\n'
+        + f"refuse_hooks_in_work_tree() {{{function}\n}}\nrefuse_hooks_in_work_tree\n"
+    )
+    assert (result.returncode, "core.hooksPath" in result.stderr) == (
+        (1, True) if refused else (0, False)
+    )
