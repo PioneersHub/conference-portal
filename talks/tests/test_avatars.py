@@ -1,6 +1,7 @@
 """Tests for the speaker-avatar download: size cap, address checks, and redirects."""
 
 import asyncio
+import contextlib
 import ipaddress
 import socket
 from io import BytesIO
@@ -245,6 +246,46 @@ def test_the_next_address_is_tried_when_one_cannot_be_reached(
 
     assert avatars.download_avatar_bytes_sync(_URL) == b"photo"
     assert unreachable.called
+
+
+@pytest.mark.parametrize("slow_part", ["headers", "body"])
+def test_a_server_that_sends_byte_by_byte_is_given_up(
+    monkeypatch: pytest.MonkeyPatch, slow_part: str
+) -> None:
+    """The timeout of httpx2 starts again with each byte, so the whole download has its own."""
+    monkeypatch.setattr(avatars, "_MAX_DOWNLOAD_SECONDS", 0.2)
+
+    async def _always_here(_url: str) -> list[str]:
+        return ["127.0.0.1"]
+
+    monkeypatch.setattr(avatars, "_public_addresses", _always_here)
+
+    async def _serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        if slow_part == "body":
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n")
+        with contextlib.suppress(ConnectionError):
+            for _ in range(100):
+                writer.write(b"H" if slow_part == "headers" else b"x")
+                await writer.drain()
+                await asyncio.sleep(0.02)
+        writer.close()
+
+    async def _run() -> tuple[bytes | None, float]:
+        server = await asyncio.start_server(_serve, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        async with avatars._new_client() as client:
+            data = await avatars._download_avatar_bytes_async(
+                client, f"http://photos.example.com:{port}/slow.png"
+            )
+        server.close()
+        return data, loop.time() - started
+
+    data, seconds = asyncio.run(_run())
+    assert data is None
+    assert seconds < 1.5  # noqa: PLR2004
 
 
 def test_forgetting_a_photo_never_raises(

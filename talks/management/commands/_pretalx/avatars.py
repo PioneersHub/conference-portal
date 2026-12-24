@@ -44,6 +44,10 @@ AVATAR_CACHE: dict[str, bytes] = {}
 #: running several at once this keeps the worst case bounded.
 _MAX_AVATAR_BYTES = 10 * 1024 * 1024  # 10 MiB
 
+#: Longest time for one photo, redirects included. The timeout of httpx2 covers a single read, so a
+#: server that sends a byte every few seconds could keep the import, and its lock, going for hours.
+_MAX_DOWNLOAD_SECONDS = 60
+
 
 # ---------------------------------------------------------------------------
 # Cache path helpers
@@ -298,19 +302,20 @@ async def _download_avatar_bytes_async(
     request_timeout: float = 15,
 ) -> bytes | None:
     """
-    Download *url* via :mod:`httpx2`, capped at ``_MAX_AVATAR_BYTES``.
+    Download *url* via :mod:`httpx2`, capped at ``_MAX_AVATAR_BYTES`` and ``_MAX_DOWNLOAD_SECONDS``.
 
     Streams the body so an oversized (or non-image) response is aborted without being fully
     buffered. Follows up to ``_MAX_REDIRECTS`` redirects, checking each target. Returns ``None`` on
-    any HTTP error, unsafe URL, too many redirects, or when the size cap is exceeded.
+    any HTTP error, unsafe URL, too many redirects, or when a cap is exceeded.
     """
     try:
-        for _ in range(_MAX_REDIRECTS + 1):
-            answer = await _request(client, url, request_timeout)
-            if not isinstance(answer, str):
-                return answer
-            url = answer
-    except httpx2.HTTPError, httpx2.InvalidURL:
+        async with asyncio.timeout(_MAX_DOWNLOAD_SECONDS):
+            for _ in range(_MAX_REDIRECTS + 1):
+                answer = await _request(client, url, request_timeout)
+                if not isinstance(answer, str):
+                    return answer
+                url = answer
+    except TimeoutError, httpx2.HTTPError, httpx2.InvalidURL:
         return None
     return None
 

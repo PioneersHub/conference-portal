@@ -75,11 +75,12 @@ without missing glyphs.
 ## Avatars: download, cap, and cache
 
 Speaker avatar URLs come from Pretalx profile uploads, so the download is treated as semi-trusted
-and bounded on two axes:
+and bounded:
 
 - **Byte cap**: each download is streamed and aborted past 10 MiB (`_MAX_AVATAR_BYTES`), and a
     response that advertises a larger `Content-Length` is rejected before the body is read. A failed
     or oversized download simply yields no avatar.
+- **Time cap**: a download that takes longer than 60 seconds in total is given up.
 - **Decode cap**: Pillow's `MAX_IMAGE_PIXELS` is set to 50 megapixels, so a small file that
     decompresses to a huge bitmap raises rather than exhausting memory. The card is then drawn
     without that avatar.
