@@ -1,6 +1,7 @@
 // Renovate configuration: automated dependency updates across pyproject.toml / uv.lock, GitHub
 // Actions, docker/Dockerfile (base-image digests, the COPY --from uv pin, and the Tailwind CLI
-// release with its checksums), docker/compose.yaml, and .pre-commit-config.yaml hook revs.
+// release with its checksums), docker/compose.yaml, scripts/dev-tools.txt, and
+// .pre-commit-config.yaml hook revs.
 //
 // Setup: install the Renovate GitHub App (https://github.com/apps/renovate) and merge the one-time
 // "Configure Renovate" onboarding PR. Renovate's GitHub-sourced security PRs need the repo's
@@ -45,6 +46,36 @@
       packageNameTemplate: "tailwindlabs/tailwindcss",
       depNameTemplate: "tailwindcss-linux-arm64",
     },
+    // scripts/dev-tools.txt: what the setup script downloads, one line per tool and platform. Works
+    // like the two above. A test compares its Tailwind and uv lines with docker/Dockerfile, so
+    // packageRules puts each tool into the same pull request as the image.
+    {
+      customType: "regex",
+      description: "Tailwind CLI for the setup script",
+      managerFilePatterns: ["/^scripts/dev-tools\\.txt$/"],
+      matchStrings: ["tailwindcss +\\S+ +(?<currentValue>v\\S+) +(?<currentDigest>[a-f0-9]{64})"],
+      datasourceTemplate: "github-release-attachments",
+      packageNameTemplate: "tailwindlabs/tailwindcss",
+      depNameTemplate: "tailwindcss-setup",
+    },
+    {
+      customType: "regex",
+      description: "Mailpit for the setup script",
+      managerFilePatterns: ["/^scripts/dev-tools\\.txt$/"],
+      matchStrings: ["mailpit +\\S+ +(?<currentValue>v\\S+) +(?<currentDigest>[a-f0-9]{64})"],
+      datasourceTemplate: "github-release-attachments",
+      packageNameTemplate: "axllent/mailpit",
+      depNameTemplate: "mailpit",
+    },
+    {
+      customType: "regex",
+      description: "uv installer for the setup script",
+      managerFilePatterns: ["/^scripts/dev-tools\\.txt$/"],
+      matchStrings: ["uv +installer +(?<currentValue>\\S+) +(?<currentDigest>[a-f0-9]{64})"],
+      datasourceTemplate: "github-release-attachments",
+      packageNameTemplate: "astral-sh/uv",
+      depNameTemplate: "uv-installer",
+    },
   ],
 
   timezone: "Europe/Berlin",
@@ -78,7 +109,7 @@
 
   packageRules: [
     {
-      description: "Tailwind CLI: both architectures of docker/Dockerfile in one PR",
+      description: "Tailwind CLI: docker/Dockerfile and scripts/dev-tools.txt in one PR",
       matchPackageNames: ["tailwindlabs/tailwindcss"],
       groupName: "Tailwind CLI",
     },
@@ -136,8 +167,8 @@
       groupName: "ruff",
     },
     {
-      description: "uv: uv-pre-commit hook + Dockerfile COPY --from image",
-      matchPackageNames: ["astral-sh/uv-pre-commit", "ghcr.io/astral-sh/uv"],
+      description: "uv: hook + Dockerfile COPY --from image + scripts/dev-tools.txt",
+      matchPackageNames: ["astral-sh/uv-pre-commit", "ghcr.io/astral-sh/uv", "astral-sh/uv"],
       groupName: "uv",
       // ghcr.io publishes no build timestamp, so timestamp-required (the default) would park
       // version bumps as pending forever. timestamp-optional ships once the release hold has passed

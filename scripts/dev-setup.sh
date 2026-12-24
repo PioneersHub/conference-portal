@@ -3,6 +3,12 @@
 # Script name: dev-setup.sh
 # Description: setup development environment
 
+# Stop at the first error, instead of going on with half an environment.
+set -euo pipefail
+
+# shellcheck source=scripts/download.sh
+source "$(dirname "${BASH_SOURCE[0]}")/download.sh"
+
 # Default configuration (can be overridden by environment variables)
 DEBUG="${DEBUG:-false}"
 VENV_DIR="${VENV_DIR:-.venv}"
@@ -46,9 +52,6 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 RED='\033[0;31m'
 NC='\033[0m' # No Color
-
-# Restrict curl to https and TLS 1.2+ for every download in this script.
-readonly CURL_PROTO="=https"
 
 # Output functions
 log() {
@@ -181,15 +184,16 @@ setup_dependencies() {
     else
         log "uv is not installed. Installing now..."
 
-        # Try with curl
-        if command -v curl &>/dev/null; then
-            curl --proto "$CURL_PROTO" --tlsv1.2 -sSf https://astral.sh/uv/install.sh | sh
-        # Try with wget
-        elif command -v wget &>/dev/null; then
-            wget --max-redirect=0 -qO- https://astral.sh/uv/install.sh | sh
-        else
-            error "Please install curl or wget."
-        fi
+        # The installer of one fixed release, which in turn checks the hash of the program it gets.
+        local installer
+        installer="$(mktemp -d)/uv-installer.sh"
+        fetch_tool uv installer \
+            "https://github.com/astral-sh/uv/releases/download/@VERSION@/uv-installer.sh" "$installer" \
+            || error "Could not download uv. See https://docs.astral.sh/uv/getting-started/installation/"
+        sh "$installer"
+        rm -rf "$(dirname "$installer")"
+        # Where the installer puts it. New terminals get this from the shell profile.
+        export PATH="${XDG_BIN_HOME:-$HOME/.local/bin}:$PATH"
 
         # Verify installation
         if command -v uv &>/dev/null; then
@@ -333,7 +337,7 @@ setup_tailwind() {
     if [[ ! -f "$VENV_TAILWIND" ]]; then
         mkdir -p "$(dirname "$VENV_TAILWIND")"
         if command -v tailwindcss &>/dev/null; then
-            TAILWIND_VERSION=$(tailwindcss --help 2>/dev/null | head -n 1 | grep -o "v[0-9]\+\.[0-9]\+\.[0-9]\+")
+            TAILWIND_VERSION=$(tailwindcss --help 2>/dev/null | grep -m 1 -o "v[0-9]\+\.[0-9]\+\.[0-9]\+" || true)
             log "Found tailwindcss ${TAILWIND_VERSION:-unknown version} in PATH, creating symlink..."
             ln -sf "$(command -v tailwindcss)" "$VENV_TAILWIND"
         else
@@ -343,7 +347,9 @@ setup_tailwind() {
             PLATFORM=$(detect_platform alt)
             log "Detected platform: $PLATFORM"
 
-            curl --proto "$CURL_PROTO" --tlsv1.2 -sSL "https://github.com/tailwindlabs/tailwindcss/releases/latest/download/tailwindcss-${PLATFORM}" -o "$VENV_TAILWIND"
+            fetch_tool tailwindcss "$PLATFORM" \
+                "https://github.com/tailwindlabs/tailwindcss/releases/download/@VERSION@/tailwindcss-${PLATFORM}" \
+                "$VENV_TAILWIND" || error "Could not download TailwindCSS."
             chmod +x "$VENV_TAILWIND"
         fi
     fi
@@ -375,7 +381,12 @@ setup_mailpit() {
             PLATFORM=$(detect_platform)
             log "Detected platform: $PLATFORM"
 
-            curl --proto "$CURL_PROTO" --tlsv1.2 -sSL "https://github.com/axllent/mailpit/releases/latest/download/mailpit-${PLATFORM}.tar.gz" | tar -xz -C "$VENV_DIR/bin" mailpit
+            local archive="${VENV_MAILPIT}.tar.gz"
+            fetch_tool mailpit "$PLATFORM" \
+                "https://github.com/axllent/mailpit/releases/download/@VERSION@/mailpit-${PLATFORM}.tar.gz" \
+                "$archive" || error "Could not download Mailpit."
+            tar -xzf "$archive" -C "$VENV_DIR/bin" mailpit
+            rm -f "$archive"
             chmod +x "$VENV_MAILPIT"
         fi
     fi
@@ -587,7 +598,8 @@ start_services() {
     # One trap for every background process: a second trap on EXIT replaces the first, which used to
     # leave the Tailwind watcher running after the script ended.
     BACKGROUND_JOBS=()
-    trap 'kill "${BACKGROUND_JOBS[@]}" 2>/dev/null' EXIT
+    # The odd expansion is for the bash 3.2 of macOS, where an empty array counts as unset.
+    trap 'kill ${BACKGROUND_JOBS[@]+"${BACKGROUND_JOBS[@]}"} 2>/dev/null || true' EXIT
 
     # Only build TailwindCSS if not skipped
     if [[ "$SKIP_STEPS" != *"tailwind"* ]]; then

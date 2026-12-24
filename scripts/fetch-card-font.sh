@@ -13,34 +13,18 @@
 
 set -euo pipefail
 
+# shellcheck source=scripts/download.sh
+source "$(dirname "${BASH_SOURCE[0]}")/download.sh"
+
 readonly FONT_URL="https://github.com/notofonts/notofonts.github.io/raw/28b15b4b43b7bed62b5cf6e6b0b5ff5846270535/fonts/NotoSans/full/variable-ttf/NotoSans%5Bwdth,wght%5D.ttf"
 readonly FONT_SHA256="ae80a5e79e4afbf493e9f4684ec4988e6a861b3598102ee48950b4b7a754cdff"
 
 destination="${1:-assets/fonts/NotoSans.ttf}"
-
-sha256_of() {
-    local file="$1"
-    if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$file" | cut -d' ' -f1
-    else
-        shasum -a 256 "$file" | cut -d' ' -f1
-    fi
-}
 
 if [[ -f "$destination" && "$(sha256_of "$destination")" == "$FONT_SHA256" ]]; then
     echo "Card font already present: $destination"
     exit 0
 fi
 
-mkdir -p "$(dirname "$destination")"
-partial="${destination}.partial"
-trap 'rm -f "$partial"' EXIT
-curl --proto "=https" --tlsv1.2 --fail --silent --show-error --location "$FONT_URL" -o "$partial"
-
-actual="$(sha256_of "$partial")"
-if [[ "$actual" != "$FONT_SHA256" ]]; then
-    echo "Card font checksum mismatch: expected $FONT_SHA256, got $actual" >&2
-    exit 1
-fi
-mv "$partial" "$destination"
+fetch_verified "$FONT_URL" "$FONT_SHA256" "$destination"
 echo "Card font downloaded: $destination"

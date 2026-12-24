@@ -11,6 +11,7 @@ EDITMSG
 Ebene
 emerg
 Errno
+axllent
 exif
 Genderqueer
 getexif
