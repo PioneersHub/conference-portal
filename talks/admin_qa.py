@@ -8,11 +8,12 @@ core Talk/Room/Speaker admins along.
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.contrib import admin
+from django.db import transaction
 from django.db.models import Count, Exists, OuterRef
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from utils.admin import LIST_AND_FORM
+from utils.admin import LIST_AND_FORM, log_changes
 
 from .models_qa import Answer, Question, QuestionVote
 
@@ -143,8 +144,11 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
         fields: dict[str, Any] = {"status": status, "updated_at": timezone.now()}
         if clear_flag:
             fields["flag_reason"] = ""
-        updated = queryset.update(**fields)
-        self.message_user(request, message_template % {"count": updated})
+        with transaction.atomic():
+            questions = list(queryset)
+            Question.objects.filter(pk__in=[question.pk for question in questions]).update(**fields)
+            log_changes(request, questions, f"Set to {status.value} by an admin action.")
+        self.message_user(request, message_template % {"count": len(questions)})
 
     @admin.action(
         description=_("Send this question back for review"),

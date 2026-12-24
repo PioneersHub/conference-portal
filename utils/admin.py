@@ -1,12 +1,20 @@
 """Shared bits for the project's ModelAdmin classes."""
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from django import forms
 from django.contrib.admin import ActionLocation
+from django.contrib.admin.models import CHANGE, LogEntry
 
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from django.db.models import Model
+    from django.http import HttpRequest
+
+    from users.models import CustomUser
+
     _FormBase = forms.ModelForm[Any]
 else:
     _FormBase = object
@@ -76,3 +84,12 @@ class KeepConcurrentChangesMixin(_FormBase):
             wanted = (now - (before - chosen)) | (chosen - before)
             self.cleaned_data[name] = relation.model.objects.filter(pk__in=wanted)
         super()._save_m2m()  # type: ignore[misc]
+
+
+def log_changes(request: HttpRequest, objects: Iterable[Model], message: str) -> None:
+    """
+    Record in the admin history that *message* happened to each object.
+
+    Django does this for what somebody saves in a form, but not for admin actions.
+    """
+    LogEntry.objects.log_actions(cast("CustomUser", request.user).pk, objects, CHANGE, message)

@@ -16,7 +16,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from events.models import Event
-from utils.admin import LIST_AND_FORM
+from utils.admin import LIST_AND_FORM, log_changes
 from utils.email_utils import is_same_address
 
 from .emails import promote_primary_email
@@ -522,13 +522,17 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
     def verify_email(self, request: HttpRequest, queryset: QuerySet[CustomUser]) -> None:
         """Mark selected user emails as verified in one UPDATE, falling back per row on conflict."""
         unverified = EmailAddress.objects.filter(user__in=queryset, verified=False)
+        # Read before the update, which empties the queryset.
+        addresses = list(unverified.select_related("user"))
+        verified = addresses
         verified_count = 0
         skipped_count = 0
         try:
             with transaction.atomic():
                 verified_count = unverified.update(verified=True)
         except IntegrityError:
-            for address in unverified:
+            verified = []
+            for address in addresses:
                 try:
                     with transaction.atomic():
                         address.verified = True
@@ -537,8 +541,11 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
                     skipped_count += 1
                 else:
                     verified_count += 1
+                    verified.append(address)
 
         if verified_count:
+            owners = list({address.user_id: address.user for address in verified}.values())
+            log_changes(request, owners, "Email addresses marked as verified by an admin action.")
             messages.success(
                 request,
                 _("Successfully verified %(count)d email addresses.") % {"count": verified_count},
@@ -554,10 +561,25 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         if not verified_count and not skipped_count:
             messages.info(request, _("No unverified email addresses found."))
 
+    def _set_active(
+        self,
+        request: HttpRequest,
+        queryset: QuerySet[CustomUser],
+        *,
+        active: bool,
+    ) -> int:
+        """Switch the accounts on or off, and record each change in the admin history."""
+        with transaction.atomic():
+            users = list(queryset.filter(is_active=not active))
+            CustomUser.objects.filter(pk__in=[user.pk for user in users]).update(is_active=active)
+            state = "Activated" if active else "Deactivated"
+            log_changes(request, users, f"{state} by an admin action.")
+        return len(users)
+
     @admin.action(description=_("Activate selected users"), permissions=["change"])
     def activate_users(self, request: HttpRequest, queryset: QuerySet[CustomUser]) -> None:
         """Activate selected users."""
-        count = queryset.filter(is_active=False).update(is_active=True)
+        count = self._set_active(request, queryset, active=True)
         if count:
             messages.success(
                 request,
@@ -578,7 +600,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
             messages.error(request, _("You cannot deactivate your own account."))
             return
 
-        count = queryset.filter(is_active=True).update(is_active=False)
+        count = self._set_active(request, queryset, active=False)
         if count:
             messages.success(
                 request,

@@ -19,6 +19,7 @@ from django.utils.translation import (
 )
 
 from staffing.admin import TalkRoleSlotsInline
+from utils.admin import log_changes
 
 from .models import Rating, Room, Speaker, Streaming, Talk, prefetch_streamings
 from .people import comparable_name, link_profiles, same_name_not_linked, unlink_profiles
@@ -379,6 +380,7 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
         if not profiles:  # Somebody deleted one of them a moment ago.
             self.message_user(request, wrong_number, messages.ERROR)
             return
+        log_changes(request, profiles, "Linked to other profiles by an admin action.")
         self.message_user(
             request,
             _("Linked as the same person: %(profiles)s.")
@@ -393,7 +395,10 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
 
         The profiles themselves stay.
         """
-        count = unlink_profiles(list(queryset.values_list("pk", flat=True)))
+        chosen = list(queryset.filter(person__isnull=False))
+        count = unlink_profiles([speaker.pk for speaker in chosen])
+        if count:
+            log_changes(request, chosen, "Link to other profiles removed by an admin action.")
         self.message_user(
             request,
             ngettext("%(count)d profile unlinked.", "%(count)d profiles unlinked.", count)

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
+from django.contrib.admin.models import LogEntry
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import Permission
 from django.test import RequestFactory
@@ -930,3 +931,13 @@ class TestActionsAskForTheChangePermission:
         client.force_login(viewer)
         self._approve(client, question)
         assert question.status == Question.Status.PENDING
+
+    def test_an_approval_is_recorded(
+        self, client: Client, admin_user: CustomUser, question: Question
+    ) -> None:
+        """The admin history says who approved the question."""
+        client.force_login(admin_user)
+        self._approve(client, question)
+        assert question.status == Question.Status.APPROVED
+        entry = LogEntry.objects.get()
+        assert (entry.user, entry.object_id) == (admin_user, str(question.pk))

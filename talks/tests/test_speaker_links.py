@@ -5,6 +5,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Permission
 from django.db import OperationalError, connection, transaction
 from django.urls import reverse
@@ -298,6 +299,7 @@ class TestAdmin:
 
         assert "2 profiles unlinked" in self._run(admin_client, "unlink", old, new)
         assert set(_people().values()) == {None}
+        assert LogEntry.objects.filter(object_id__in=[old.pk, new.pk]).count() == 4  # noqa: PLR2004
 
     def test_one_profile_is_not_enough(self, admin_client: Client, old: Speaker) -> None:
         """A person needs two profiles."""

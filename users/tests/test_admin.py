@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from allauth.account.models import EmailAddress
+from django.contrib.admin.models import LogEntry
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import Permission
 from django.test import RequestFactory
@@ -765,3 +766,60 @@ class TestHelpdeskAccount:
             {"action": "deactivate_users", "_selected_action": [target.pk, superuser.pk]},
         )
         assert CustomUser.objects.filter(is_active=False).count() == 0
+
+
+@pytest.mark.django_db
+class TestActionsLeaveATrace:
+    """Django records what somebody saves in a form, but not what an action does."""
+
+    @pytest.mark.parametrize(
+        ("action", "message"),
+        [
+            ("activate_users", "Activated by an admin action."),
+            ("deactivate_users", "Deactivated by an admin action."),
+            ("verify_email", "Email addresses marked as verified by an admin action."),
+        ],
+    )
+    def test_history_names_the_changed_accounts(
+        self, client: Client, superuser: CustomUser, action: str, message: str
+    ) -> None:
+        """Only accounts that really changed get an entry."""
+        changed = CustomUser.objects.create_user(
+            email="changed@example.com", is_active=action != "activate_users"
+        )
+        EmailAddress.objects.filter(user=changed).update(verified=False)
+        same = CustomUser.objects.create_user(
+            email="same@example.com", is_active=action != "deactivate_users"
+        )
+        client.force_login(superuser)
+
+        client.post(
+            reverse("admin:users_customuser_changelist"),
+            {"action": action, "_selected_action": [changed.pk, same.pk]},
+        )
+
+        entry = LogEntry.objects.get()
+        assert (entry.user, entry.object_id) == (superuser, str(changed.pk))
+        assert entry.change_message == message
+
+    def test_history_leaves_out_a_skipped_address(
+        self, client: Client, superuser: CustomUser
+    ) -> None:
+        """An address that is already verified on another account changes nothing here."""
+        taken = "taken@example.com"
+        owner, free, blocked = (
+            baker.make(CustomUser, email=f"{name}@example.com") for name in ("owner", "free", "b")
+        )
+        EmailAddress.objects.create(user=owner, email=taken, verified=True)
+        EmailAddress.objects.create(user=free, email=free.email, verified=False)
+        EmailAddress.objects.create(user=blocked, email=taken, verified=False)
+        client.force_login(superuser)
+
+        client.post(
+            reverse("admin:users_customuser_changelist"),
+            {"action": "verify_email", "_selected_action": [free.pk, blocked.pk]},
+        )
+
+        assert EmailAddress.objects.get(user=free).verified
+        assert not EmailAddress.objects.get(user=blocked).verified
+        assert LogEntry.objects.get().object_id == str(free.pk)
