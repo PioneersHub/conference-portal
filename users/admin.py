@@ -1,6 +1,6 @@
 """Admin interface for users."""
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from allauth.account.admin import EmailAddressAdmin
 from allauth.account.models import EmailAddress
@@ -319,6 +319,33 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
     inlines = (EmailAddressInline, TicketInline, EventAccessGrantInline)
     list_per_page = 25
 
+    @staticmethod
+    def _is_superuser(request: HttpRequest) -> bool:
+        return cast("CustomUser", request.user).is_superuser
+
+    def get_readonly_fields(self, request: HttpRequest, obj: CustomUser | None = None) -> Any:
+        """
+        Let only superusers hand out admin rights.
+
+        With Django's own rules, whoever may change users can make themselves a superuser.
+        """
+        fields = super().get_readonly_fields(request, obj)
+        if self._is_superuser(request):
+            return fields
+        return (*fields, "is_superuser", "is_staff", "groups", "user_permissions")
+
+    def has_change_permission(self, request: HttpRequest, obj: CustomUser | None = None) -> bool:
+        """Let only superusers change a superuser, which includes setting their password."""
+        if obj is not None and obj.is_superuser and not self._is_superuser(request):
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request: HttpRequest, obj: CustomUser | None = None) -> bool:
+        """Let only superusers delete a superuser."""
+        if obj is not None and obj.is_superuser and not self._is_superuser(request):
+            return False
+        return super().has_delete_permission(request, obj)
+
     def get_urls(self) -> list[URLPattern]:
         """Add custom URLs without recursion issues."""
         urls = super().get_urls()
@@ -361,8 +388,12 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
                 reverse("admin:users_customuser_select"),
             )
 
-        # Handle POST data for superusers
         user_type = request.GET.get("user_type")
+        # Every other value gives the form for a superuser.
+        if user_type not in {"regular", "staff"} and not self._is_superuser(request):
+            raise PermissionDenied
+
+        # Handle POST data for superusers
         if request.method == "POST" and user_type == "super":
             post_data = request.POST.copy()
             post_data["is_superuser"] = "on"
@@ -398,6 +429,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         context["title"] = _("Select user type")
         context["superuser_url"] = f"{reverse('admin:users_customuser_add')}?user_type=super"
         context["regularuser_url"] = f"{reverse('admin:users_customuser_add')}?user_type=regular"
+        context["can_add_superuser"] = self._is_superuser(request)
         context["staffuser_url"] = f"{reverse('admin:users_customuser_add')}?user_type=staff"
 
         return render(request, "admin/users/customuser/add_selection.html", context)
@@ -521,6 +553,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
     )
     def verify_email(self, request: HttpRequest, queryset: QuerySet[CustomUser]) -> None:
         """Mark selected user emails as verified in one UPDATE, falling back per row on conflict."""
+        queryset = self._changeable(request, queryset)
         unverified = EmailAddress.objects.filter(user__in=queryset, verified=False)
         # Read before the update, which empties the queryset.
         addresses = list(unverified.select_related("user"))
@@ -561,6 +594,18 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         if not verified_count and not skipped_count:
             messages.info(request, _("No unverified email addresses found."))
 
+    @staticmethod
+    def _changeable(request: HttpRequest, queryset: QuerySet[CustomUser]) -> QuerySet[CustomUser]:
+        """
+        Leave out the accounts this person may not change.
+
+        Django asks for the permission once per action, not per account, so
+        ``has_change_permission`` never sees which accounts were selected.
+        """
+        if CustomUserAdmin._is_superuser(request):
+            return queryset
+        return queryset.filter(is_superuser=False)
+
     def _set_active(
         self,
         request: HttpRequest,
@@ -570,7 +615,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
     ) -> int:
         """Switch the accounts on or off, and record each change in the admin history."""
         with transaction.atomic():
-            users = list(queryset.filter(is_active=not active))
+            users = list(self._changeable(request, queryset).filter(is_active=not active))
             CustomUser.objects.filter(pk__in=[user.pk for user in users]).update(is_active=active)
             state = "Activated" if active else "Deactivated"
             log_changes(request, users, f"{state} by an admin action.")

@@ -742,7 +742,7 @@ class TestCustomUserAdminViews:
 
 @pytest.mark.django_db
 class TestHelpdeskAccount:
-    """Staff with rights on users, but on nothing else."""
+    """Staff who may change users, but are no superusers themselves."""
 
     CHANGELIST = "admin:users_customuser_changelist"
 
@@ -753,6 +753,51 @@ class TestHelpdeskAccount:
         rights = Permission.objects.filter(content_type__app_label="users")
         clerk.user_permissions.set(rights.filter(codename__endswith="_customuser"))
         return clerk
+
+    def test_cannot_make_itself_a_superuser(self, client: Client, clerk: CustomUser) -> None:
+        """The fields that hand out admin rights can be read, not changed."""
+        client.force_login(clerk)
+        own = client.get(reverse("admin:users_customuser_change", args=[clerk.pk]))
+        fields = own.context["adminform"].form.fields
+        assert "first_name" in fields
+        assert not {"is_superuser", "is_staff", "groups", "user_permissions"} & set(fields)
+
+    def test_cannot_touch_a_superuser(
+        self, client: Client, clerk: CustomUser, superuser: CustomUser
+    ) -> None:
+        """Neither the password nor the account itself."""
+        client.force_login(clerk)
+        password = client.get(reverse("admin:auth_user_password_change", args=[superuser.pk]))
+        delete = client.post(
+            reverse("admin:users_customuser_delete", args=[superuser.pk]), {"post": "yes"}
+        )
+        assert password.status_code == HTTPStatus.FORBIDDEN
+        assert delete.status_code == HTTPStatus.FORBIDDEN
+
+    def test_cannot_create_a_superuser(self, client: Client, clerk: CustomUser) -> None:
+        """The other two kinds of account are fine."""
+        client.force_login(clerk)
+        add = reverse("admin:users_customuser_add")
+        assert client.get(f"{add}?user_type=super").status_code == HTTPStatus.FORBIDDEN
+        assert client.get(f"{add}?user_type=other").status_code == HTTPStatus.FORBIDDEN
+        assert client.get(f"{add}?user_type=regular").status_code == HTTPStatus.OK
+        choice = client.get(reverse("admin:users_customuser_select"))
+        assert "user_type=super" not in choice.content.decode()
+
+    def test_actions_skip_superusers(
+        self, client: Client, clerk: CustomUser, superuser: CustomUser
+    ) -> None:
+        """Selected together, only the attendee is locked."""
+        target = CustomUser.objects.create_user(email="target@example.com")
+        client.force_login(clerk)
+        client.post(
+            reverse(self.CHANGELIST),
+            {"action": "deactivate_users", "_selected_action": [target.pk, superuser.pk]},
+        )
+        target.refresh_from_db()
+        superuser.refresh_from_db()
+        assert not target.is_active
+        assert superuser.is_active
 
     def test_who_may_only_look_cannot_deactivate(
         self, client: Client, clerk: CustomUser, superuser: CustomUser

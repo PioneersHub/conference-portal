@@ -256,6 +256,11 @@ Django's own staff status (`is_staff`) gives none of these rights. It opens the 
 people who also have Django permissions, for example through a group. Without a permission it shows
 an empty page, so most people do not need it.
 
+Only superusers can hand out admin rights, change or delete a superuser, or create one. Even so, the
+Django permission "Can change user" is a powerful one: whoever has it can change the email address
+of any other account, and so receive its sign-in codes. Give it only to people you would trust with
+that.
+
 ## Display names and log privacy
 
 Each user can set an optional `display_name` for public Q&A attribution. Validators in
