@@ -689,6 +689,12 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
             obj.set_unusable_password()
             messages.info(request, _("Password removed as user is not a superuser."))
 
+        # An admin flag decided on here no longer comes from a Discord role, so it stays.
+        if change and form is not None:
+            obj.discord_admin_flags = [
+                flag for flag in obj.discord_admin_flags if flag not in form.changed_data
+            ]
+
         super().save_model(request, obj, form, change)
 
         # Create verified email address for new users, or keep EmailAddress in sync on email edit.

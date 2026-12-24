@@ -1,7 +1,8 @@
 """
-Turns the Discord roles someone holds into rights at each event.
+Turns the Discord roles someone holds into rights.
 
-Which role gives what is set per event, in the table on the event's admin page.
+Which role gives what at an event is set in the table on the event's admin page. The roles in
+``DISCORD_ADMIN_ROLES`` make someone a superuser.
 """
 
 from typing import TYPE_CHECKING
@@ -20,6 +21,9 @@ if TYPE_CHECKING:
 
 
 logger = structlog.get_logger(__name__)
+
+#: What an admin role switches on.
+_ADMIN_FLAGS = ("is_superuser", "is_staff")
 
 # One right at one event: (event id, right).
 type Right = tuple[int, str]
@@ -86,3 +90,29 @@ def _take_back(user: CustomUser, grant: DiscordRightGrant) -> bool:
         getattr(user, RIGHT_RELATIONS[grant.right]).remove(grant.event_id)
     grant.delete()
     return grant.was_given
+
+
+def give_admin_flags(user: CustomUser) -> None:
+    """Switch the admin flags on, and remember which of them were off before."""
+    given = [flag for flag in _ADMIN_FLAGS if not getattr(user, flag)]
+    if given:
+        user.discord_admin_flags = sorted({*user.discord_admin_flags, *given})
+        _set_admin_flags(user, given, value=True)
+
+
+def take_back_admin_flags(user: CustomUser) -> None:
+    """
+    Switch off the admin flags that a Discord role switched on.
+
+    Flags set by hand stay, and so do those from before the origin was recorded.
+    """
+    given, user.discord_admin_flags = user.discord_admin_flags, []
+    if given:
+        _set_admin_flags(user, given, value=False)
+
+
+def _set_admin_flags(user: CustomUser, flags: list[str], *, value: bool) -> None:
+    for flag in flags:
+        setattr(user, flag, value)
+    user.save(update_fields=[*flags, "discord_admin_flags"])
+    logger.info("Changed admin flags by Discord role", user_pk=user.pk, flags=flags, value=value)

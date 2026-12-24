@@ -511,6 +511,8 @@ Key fields:
     events where the user is a volunteer, moderates the Q&A, or edits the talks. `is_staff` plays no
     part in this. They are separate relations, not a role on a `through` model for `events`, because
     a `through` model disables the admin's `filter_horizontal` widget.
+- `discord_admin_flags` - which of `is_superuser` and `is_staff` a Discord role switched on, so that
+    only those go away with the role.
 
 `save()` enforces the password rule (superusers must have one, regular users must not).
 `label(obfuscate=...)` returns the best human-readable name (display name, then full name, then

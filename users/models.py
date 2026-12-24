@@ -257,6 +257,11 @@ class CustomUser(AbstractUser):
         ),
     )
 
+    # Which admin flags a Discord role switched on, so that only those go away with the role.
+    # The default also lives in the database, so that the previous release can still add accounts
+    # after a rollback.
+    discord_admin_flags = models.JSONField(default=list, db_default=[], blank=True, editable=False)
+
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS: ClassVar[list[str]] = []
 

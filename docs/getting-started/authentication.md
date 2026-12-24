@@ -140,8 +140,18 @@ During Discord login, the adapter fetches the member's guild roles via
 | `DISCORD_ALLOWED_ROLES` | Member must hold at least one listed role to sign in. Empty allows no one. |
 | `DISCORD_ADMIN_ROLES`   | Holding a listed role grants `is_superuser` and `is_staff`.                |
 
-Admin roles are additive: the adapter promotes flags from `False` to `True` on signup, connect, and
-merge, and never strips permissions granted manually.
+Admin roles work in both directions, but not at the same moments:
+
+- The adapter switches the two flags on when someone connects Discord, by signup, connect, or merge.
+- It takes them back at the first Discord login without an admin role, and when the Discord account
+    is removed. Flags set by hand stay, and so do flags given before December 2026, because their
+    origin was not recorded.
+- Flags that were taken back do not return with the role. Set them by hand, or let the person remove
+    and connect Discord again.
+
+Someone who never signs in with Discord again keeps the flags, so look through the list of
+superusers once a year. Keep at least one superuser whose flags were set by hand: an empty
+`DISCORD_ADMIN_ROLES` takes the flags from everyone who got them through Discord.
 
 ### Rights from Discord roles
 

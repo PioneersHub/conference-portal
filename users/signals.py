@@ -24,7 +24,7 @@ from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
 from users.adapters_social import DISCORD_PROVIDER
-from users.discord_rights import sync_discord_rights
+from users.discord_rights import sync_discord_rights, take_back_admin_flags
 from users.models import CustomUser
 from users.pending_access import apply_pending_login_access
 from utils.email_utils import email_for_log
@@ -140,6 +140,7 @@ def on_discord_account_removed(instance: SocialAccount, **_kwargs: Any) -> None:
     # Deleting a user deletes this row too, and leaves nothing to update.
     if user and not SocialAccount.objects.filter(user=user, provider=DISCORD_PROVIDER).exists():
         sync_discord_rights(user, set())
+        take_back_admin_flags(user)
 
 
 @receiver(user_logged_out)

@@ -24,7 +24,11 @@ from django.shortcuts import redirect
 from django.utils.translation import gettext_lazy as _
 
 from events.models import Event
-from users.discord_rights import sync_discord_rights
+from users.discord_rights import (
+    give_admin_flags,
+    sync_discord_rights,
+    take_back_admin_flags,
+)
 from users.merge import absorb_account
 from users.models import EventAccessGrant, grant_event_access
 from users.pending_access import clear_login_access
@@ -70,12 +74,12 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
     - ``DISCORD_ADMIN_ROLES``: grants ``is_superuser = True`` and ``is_staff = True``
     - all others / empty lists: no elevated permissions
 
-    This is additive: it only ever promotes. Existing ``is_superuser``/``is_staff`` flags are never
-    cleared by Discord roles, so admin rights granted manually (or by a prior login) are preserved.
-    Subsequent logins of an already-linked Discord account do not re-apply them.
+    Flags that an admin role switched on go away again at the first Discord login without such a
+    role, and when the Discord account is removed. Flags set by hand stay. Later logins of an
+    already-linked Discord account never switch flags on: an administrator may have removed them.
 
-    Rights at one event (volunteer, moderate, edit talks) are different: they follow the roles at
-    every login, as set on the event's admin page. See ``users.discord_rights``.
+    Rights at one event (volunteer, moderate, edit talks) follow the roles both ways at every login,
+    as set on the event's admin page. See ``users.discord_rights`` for both.
 
     Required settings::
 
@@ -133,7 +137,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
             )
         except _DiscordNotInGuildError:
             logger.warning("Discord login rejected: user not in guild")
-            self._take_back_event_rights(request, sociallogin)
+            self._take_back_rights(request, sociallogin)
             raise ImmediateHttpResponse(
                 redirect("/accounts/login/?error=not_in_server"),
             ) from None
@@ -146,7 +150,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         matched_names = self._match_allowed_roles(member_role_ids)
         if not matched_names:
             logger.warning("Discord login rejected: no allowed roles")
-            self._take_back_event_rights(request, sociallogin)
+            self._take_back_rights(request, sociallogin)
             raise ImmediateHttpResponse(redirect("/accounts/login/?error=missing_role"))
 
         logger.info("Discord login authorised", matched_roles=sorted(matched_names))
@@ -180,6 +184,8 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
             owner = cast("CustomUser", sociallogin.user)
             self._add_default_event(owner)
             sync_discord_rights(owner, matched_names)
+            if not matched_names & self._admin_roles:
+                take_back_admin_flags(owner)
             return
 
         # Step 3: new social login, connect to an existing email account if possible. Not when a
@@ -190,7 +196,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
             self._connect_to_existing_account(request, sociallogin)
 
     @staticmethod
-    def _take_back_event_rights(request: HttpRequest, sociallogin: SocialLogin) -> None:
+    def _take_back_rights(request: HttpRequest, sociallogin: SocialLogin) -> None:
         """
         Take back what the Discord roles gave to someone who no longer has any of them.
 
@@ -206,6 +212,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         if is_connecting and getattr(request, "user", None) != owner:
             return
         sync_discord_rights(owner, set())
+        take_back_admin_flags(owner)
 
     @override
     def save_user(
@@ -354,7 +361,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         sociallogin.account.save(update_fields=["user_id"])
         sociallogin.user = current_user
 
-        # Grant Discord-role permissions to the current user (additive only).
+        # Grant Discord-role permissions to the current user.
         self._grant_role_permissions(current_user, self._matched_roles(sociallogin))
 
         # Delete the orphan user. What cascades now is only what ``move_owned_rows`` left behind:
@@ -444,7 +451,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
             user_pk=existing_user.pk,
         )
         self._add_default_event(existing_user)
-        # Grant Discord-role permissions (additive) before ``connect`` raises and exits.
+        # Grant Discord-role permissions before ``connect`` raises and exits.
         self._grant_role_permissions(existing_user, self._matched_roles(sociallogin))
         sociallogin.connect(request, existing_user)
 
@@ -508,27 +515,11 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         """
         Apply what the Discord roles give: superuser for an admin role, and the event rights.
 
-        Never demotes: admin rights already set on the user (whether granted manually or by a
-        previous Discord login) are preserved. Only flips flags from ``False`` to ``True``.
+        Admin flags the user already has are left alone, and stay when the role goes.
         """
         sync_discord_rights(user, matched_names)
-        grant_superuser = bool(matched_names & self._admin_roles)
-
-        updated_fields: list[str] = []
-        if grant_superuser and not user.is_superuser:
-            user.is_superuser = True
-            updated_fields.append("is_superuser")
-        if grant_superuser and not user.is_staff:
-            user.is_staff = True
-            updated_fields.append("is_staff")
-
-        if updated_fields:
-            user.save(update_fields=updated_fields)
-            logger.info(
-                "Granted Discord role permissions",
-                user_pk=user.pk,
-                granted=updated_fields,
-            )
+        if matched_names & self._admin_roles:
+            give_admin_flags(user)
 
     @staticmethod
     def _fetch_member_role_ids(token: str, guild_id: str) -> set[str]:

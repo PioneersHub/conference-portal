@@ -1,5 +1,6 @@
 """Tests for the Discord social account adapter."""
 
+import contextlib
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
@@ -13,6 +14,7 @@ from allauth.socialaccount.adapter import get_adapter as get_social_adapter
 from allauth.socialaccount.internal.flows.login import complete_login
 from allauth.socialaccount.models import SocialAccount, SocialLogin, SocialToken
 from allauth.socialaccount.providers.base.constants import AuthProcess
+from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.middleware import MessageMiddleware
@@ -24,7 +26,8 @@ from model_bakery import baker
 from events.models import DiscordRoleRights, Event
 from users.adapters import AccountAdapter
 from users.adapters_social import SocialAccountAdapter, _DiscordNotInGuildError
-from users.discord_rights import sync_discord_rights
+from users.admin import CustomUserAdmin
+from users.discord_rights import give_admin_flags, sync_discord_rights, take_back_admin_flags
 from users.models import EventAccessGrant
 
 
@@ -1623,3 +1626,72 @@ class TestConnectNewDiscordAccount:
 
         user.refresh_from_db()
         assert user.is_superuser is False
+
+
+class TestAdminFlagsGoWithTheRole:
+    """What an admin role gave goes away with it, and what an administrator gave stays."""
+
+    @pytest.mark.parametrize("role_id", ["111", "999"])  # "attendee" is left, or no allowed role.
+    @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
+    def test_only_the_flags_from_the_role_are_taken_back(
+        self,
+        mock_fetch: MagicMock,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+        role_id: str,
+    ) -> None:
+        """The second case is a login that Discord roles no longer allow at all."""
+        by_role = user_model.objects.create_user(email="role@example.com")
+        by_hand = user_model.objects.create_user(email="hand@example.com", is_staff=True)
+        mock_fetch.return_value = {role_id}
+        for user in (by_role, by_hand):
+            adapter._grant_role_permissions(user, {"organiser"})
+            login = _make_sociallogin(is_existing=True, user=user)
+            with contextlib.suppress(ImmediateHttpResponse):
+                adapter.pre_social_login(rf.get("/"), login)
+            user.refresh_from_db()
+        assert (by_role.is_superuser, by_role.is_staff) == (False, False)
+        assert (by_hand.is_superuser, by_hand.is_staff) == (False, True)
+
+    @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
+    def test_flags_stay_while_the_role_does(
+        self,
+        mock_fetch: MagicMock,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+    ) -> None:
+        """An ordinary login of an organizer changes nothing."""
+        user = user_model.objects.create_user(email="role@example.com")
+        adapter._grant_role_permissions(user, {"organiser"})
+        mock_fetch.return_value = {DISCORD_ROLES_MAP["organiser"]}
+        adapter.pre_social_login(rf.get("/"), _make_sociallogin(is_existing=True, user=user))
+        user.refresh_from_db()
+        assert (user.is_superuser, user.is_staff) == (True, True)
+
+    def test_removing_discord_takes_the_flags_back(
+        self, adapter: SocialAccountAdapter, discord_settings: Any, user_model: type[Any]
+    ) -> None:
+        """Without the account no later Discord login could take them."""
+        user = user_model.objects.create_user(email="role@example.com")
+        account = SocialAccount.objects.create(user=user, provider="discord", uid="1")
+        adapter._grant_role_permissions(user, {"organiser"})
+        account.delete()
+        user.refresh_from_db()
+        assert (user.is_superuser, user.is_staff) == (False, False)
+
+    def test_a_flag_set_again_in_the_admin_stays(self, user_model: type[Any]) -> None:
+        """An administrator who switches it off and on again has made the decision their own."""
+        user = user_model.objects.create_user(email="role@example.com")
+        give_admin_flags(user)
+        admin = CustomUserAdmin(user_model, AdminSite())
+        for value in (False, True):
+            user.is_superuser = value
+            form = MagicMock(changed_data=["is_superuser"])
+            admin.save_model(RequestFactory().get("/"), user, form, change=True)
+        take_back_admin_flags(user)
+        user.refresh_from_db()
+        assert (user.is_superuser, user.is_staff) == (True, False)
