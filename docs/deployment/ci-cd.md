@@ -38,8 +38,8 @@ the version label. You can also trigger the workflow from the Actions tab and ch
 The container image holds no site-specific configuration. Each server supplies `DEFAULT_EVENT`,
 `ALLOWED_HOSTS`, `CONTAINER_PREFIX`, branding, and volume paths in its own `.env` file.
 
-Each build publishes two container images to GHCR (GitHub Container Registry) using the same
-12-character git SHA tag:
+Each build publishes two container images to GHCR (GitHub Container Registry) using the same tag,
+the full 40-character git SHA:
 
 - `ghcr.io/pioneershub/conference-portal`: the runtime Django app running under uvicorn.
 - `ghcr.io/pioneershub/conference-portal-static`: a `scratch` image holding only the collected
@@ -115,7 +115,8 @@ the site. Fix the access, then choose "Re-run failed jobs" on the run page and a
     reviewer.
 - Server-side secrets: production `.env` files stay on each server and never enter GitHub.
 - Signed provenance: each build publishes a signed attestation (proof of build origin) tying the
-    image digests to this repository and commit.
+    image digests to this repository and commit. `deploy-event` refuses an image without one. It
+    proves which commit was built, not that somebody reviewed that commit.
 - Vulnerability scan and SBOM (Software Bill of Materials): Trivy scans each image and uploads
     results to the Security tab alongside the deploy so a newly disclosed base-image vulnerability
     never blocks an urgent conference hotfix.
@@ -126,9 +127,10 @@ ______________________________________________________________________
 
 ## One-time setup
 
-Complete steps 1 through 6 once per target site. Replace `<target>` with the site domain,
-`<deploy-user>` with the unprivileged deploy account on that host, and `<server>` with the
-management address of that host.
+Complete steps 1 through 6 once per target site, and
+[set up the provenance check](#verifying-provenance-on-the-server) once per server. Replace
+`<target>` with the site domain, `<deploy-user>` with the deploy account on that host, and
+`<server>` with the management address of that host.
 
 ### 1. Generate a per-target CI deploy key
 
@@ -279,10 +281,12 @@ ______________________________________________________________________
 
 Each build writes a signed
 [build provenance attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds)
-to GitHub and GHCR. `deploy-event` can check it before it deploys an image. This check is optional
-and off by default: deploys work without it.
+to GitHub and GHCR. `deploy-event` checks it before it deploys an image: GitHub built the image,
+with this workflow, from the commit being deployed. A tag in the registry alone proves nothing,
+because everyone who may push packages can move it. Without the setup below, `deploy-event` stops
+before it changes anything.
 
-To turn it on, use an account with `sudo` on `<server>`, except where a step says otherwise:
+Use an account with `sudo` on `<server>`, except where a step says otherwise:
 
 1. Install the GitHub CLI from
     [GitHub's own package repository](https://github.com/cli/cli/blob/trunk/docs/install_linux.md#debian).
@@ -310,26 +314,27 @@ To turn it on, use an account with `sudo` on `<server>`, except where a step say
     It has to be at the top. Ubuntu's `.bashrc` stops early for a connection without a terminal,
     which is what a deploy is, so a line at the end is never reached.
 
-4. Back in the account with `sudo`, check an image that CI has already published. `<image-tag>` is
-    the first 12 characters of its commit SHA. The command runs without a terminal, so it also
-    tests that the token is loaded for a deploy:
+4. Back in the account with `sudo`, check an image that CI has already published. `<image-tag>` and
+    `<commit>` are both on the summary page of its deploy run. The command runs without a terminal,
+    so it also tests that the token is loaded for a deploy:
 
     ```bash
     sudo -u <deploy-user> -H bash -c '. ~/.bashrc; gh attestation verify \
       oci://ghcr.io/pioneershub/conference-portal:<image-tag> \
       --repo PioneersHub/conference-portal \
       --signer-workflow PioneersHub/conference-portal/.github/workflows/deploy.yml \
+      --source-digest <commit> --deny-self-hosted-runners \
       --bundle-from-oci && echo "Verified"'
     ```
 
-5. If it prints `Verified`, turn the check on, also with `sudo`:
+    It must print `Verified`.
 
-    ```bash
-    sudo sed -i 's/VERIFY_ATTESTATION:-false/VERIFY_ATTESTATION:-true/' /usr/local/bin/deploy-event
-    ```
+If a server has to deploy before this is set up, turn the check off there, and on again afterwards.
+Each deploy then logs a warning. Reinstalling `deploy-event` turns the check on:
 
-    Repeat this step whenever you reinstall `deploy-event`. From then on, a deploy stops before it
-    changes anything if the check fails.
+```bash
+sudo sed -i 's/VERIFY_ATTESTATION:-true/VERIFY_ATTESTATION:-false/' /usr/local/bin/deploy-event
+```
 
 Enable immutable tags on the GHCR packages so published SHA tags cannot be overwritten.
 
@@ -401,6 +406,13 @@ If you have direct SSH access with the deploy key, you can trigger the forced co
 ```bash
 ssh -i ci-<target> <user>@<host> "<good-sha>"
 ```
+
+`<good-sha>` is the full commit SHA.
+
+Neither way works for a commit whose `deploy.yml` still sends the first 12 characters of the SHA
+(releases from before December 2026): a tag runs the workflow of the tagged commit, and
+`deploy-event` refuses a short SHA. To go back that far, revert the faulty commits on `main` and
+deploy the result.
 
 Both ways of rolling back by hand download the images again, even if the server still has them. If
 the packages are private, [log in](#public-or-private-packages) first and log out afterwards.

@@ -17,8 +17,9 @@ from django.conf import settings
 
 SCRIPT = Path(settings.BASE_DIR) / "docker" / "deploy" / "deploy-event.sh"
 TARGET = "talks.pycon.de"
-OLD_TAG = "aaaaaaa"
-NEW_TAG = "bbbbbbb"
+# Deployed by an older version of the script, which used the first 12 characters of the commit.
+OLD_TAG = "a" * 12
+NEW_TAG = "b" * 40
 COMPOSE = "services: {}\n"
 
 # The database container exists, and the app container is healthy unless .env names a tag listed in
@@ -32,6 +33,7 @@ case "$*" in
   create*-static:*) [[ $# -ge 3 ]] && echo container-id ;;
   create*) echo container-id ;;
   cp*compose.yaml*) tar -cf - -C "$HOME/release" compose.yaml ;;
+  image*inspect*) echo "${@: -1}" | sed 's/:[^:]*$/@sha256:0000/' ;;
   exec*pg_dump*) echo "dump of the database" ;;
   *State.Running*) echo true ;;
   *State.Health*) [[ " $UNHEALTHY_TAGS " == *" $tag "* ]] && echo starting || echo healthy ;;
@@ -40,6 +42,10 @@ esac
 """
 FAKE_RSYNC = """#!/bin/bash
 echo "rsync $*" >> "$CALLS"
+"""
+FAKE_GH = """#!/bin/bash
+echo "gh $*" >> "$CALLS"
+[[ -z "$NO_PROVENANCE" ]]
 """
 # The script waits three seconds between two health checks.
 FAKE_SLEEP = """#!/bin/bash
@@ -112,7 +118,7 @@ class Server:
 def server(tmp_path: Path) -> Server:
     """Return a server that currently runs ``OLD_TAG``."""
     (tmp_path / "bin").mkdir()
-    stubs = {"docker": FAKE_DOCKER, "rsync": FAKE_RSYNC, "sleep": FAKE_SLEEP}
+    stubs = {"docker": FAKE_DOCKER, "rsync": FAKE_RSYNC, "gh": FAKE_GH, "sleep": FAKE_SLEEP}
     for name, body in stubs.items():
         stub = tmp_path / "bin" / name
         stub.write_text(body)
@@ -199,7 +205,7 @@ def test_only_the_newest_dumps_are_kept(server: Server) -> None:
     assert len(server.dumps) == 2  # noqa: PLR2004
 
 
-@pytest.mark.parametrize("tag", ["", "latest", "bbbbbbb;id", "../evil"])
+@pytest.mark.parametrize("tag", ["", "latest", "b" * 12, f"{NEW_TAG};id", "../evil"])
 def test_anything_but_a_git_sha_is_refused_before_any_command_runs(
     server: Server,
     tag: str,
@@ -223,6 +229,37 @@ def test_an_env_file_with_another_mode_stops_the_deploy(server: Server, mode: in
     assert result.returncode == 1
     assert f"has mode {mode:o}" in result.stderr
     assert server.calls == []
+
+
+def test_both_images_must_come_from_the_deployed_commit(server: Server) -> None:
+    """Whoever may push packages can move a tag, but cannot sign for another commit."""
+    server.deploy()
+
+    checks = [call for call in server.calls if call.startswith("gh attestation verify")]
+    images = [check.split("oci://")[1].split("@")[0].rsplit("/", 1)[1] for check in checks]
+    assert images == ["conference-portal", "conference-portal-static"]
+    for check in checks:
+        assert f"--source-digest {NEW_TAG}" in check
+        assert "--deny-self-hosted-runners" in check
+
+
+def test_a_failed_provenance_check_changes_nothing(server: Server) -> None:
+    """The images are downloaded by then, but nothing runs them."""
+    result = server.deploy(NO_PROVENANCE="1")
+
+    assert result.returncode == 1
+    assert "no valid provenance" in result.stderr
+    assert server.deployed_tag == OLD_TAG
+    assert server.dumps == []
+    assert not [call for call in server.calls if call.startswith("compose")]
+
+
+def test_the_provenance_check_needs_an_explicit_no(server: Server) -> None:
+    """A server without the GitHub CLI can still deploy, and the log says what is missing."""
+    result = server.deploy(VERIFY_ATTESTATION="false", NO_PROVENANCE="1")
+
+    assert result.returncode == 0, result.stderr
+    assert "VERIFY_ATTESTATION is off" in result.stdout
 
 
 def test_an_outdated_compose_file_is_reported(server: Server) -> None:

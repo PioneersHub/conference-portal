@@ -14,8 +14,8 @@
 #
 # What it does, all from the SAME build so the static manifest always matches the assets:
 #   1. validate the target (allowlist) and the tag (a git sha, nothing else)
-#   2. pull the shared app image and the static-assets image at that tag, optionally checking that
-#      CI really built them
+#   2. pull the shared app image and the static-assets image at that tag, and check that CI really
+#      built them from that commit
 #   3. extract the assets and add them to the target's nginx cache dir, keeping the old ones, then
 #      dump the database, since the new container applies its migrations on start
 #   4. point the target's compose at the new tag and roll the container
@@ -41,9 +41,10 @@ ALLOWED_TARGETS=("talks.pycon.de" "videos.pydata-berlin.org")
 # environment variable is a convenience for a manual run, like VERIFY_ATTESTATION below.
 BACKUP_KEEP="${BACKUP_KEEP:-5}"
 # Check each image's signed build provenance before deploying it. Needs the GitHub CLI and a token
-# on the server, so it stays off until that is set up; turn it on here, per server. See
-# docs/deployment/ci-cd.md. The environment variable is a convenience for a manual run.
-VERIFY_ATTESTATION="${VERIFY_ATTESTATION:-false}"
+# on the server: see docs/deployment/ci-cd.md. Without the check, the site runs whatever the tag
+# points at. Set it to false here only for a server where that is acceptable. CI cannot change it:
+# sshd passes no variables on from the client.
+VERIFY_ATTESTATION="${VERIFY_ATTESTATION:-true}"
 ATTESTATION_REPO="PioneersHub/conference-portal"
 ATTESTATION_WORKFLOW="${ATTESTATION_REPO}/.github/workflows/deploy.yml"
 # ---------------------------------------------------------------------------------------
@@ -63,10 +64,11 @@ allowed=false
 for t in "${ALLOWED_TARGETS[@]}"; do [[ "$t" == "$target" ]] && allowed=true; done
 $allowed || die "target not allowed: ${target}"
 
-# 1b. The tag is the only client-supplied value. Accept a hex git sha and nothing else, so a leaked
-#     key cannot point the deploy at an arbitrary image.
+# 1b. The tag is the only client-supplied value. Accept a full git sha and nothing else, so a leaked
+#     key cannot point the deploy at an arbitrary image. The provenance check below compares it with
+#     the commit the image was built from, and that needs all 40 characters.
 tag="$(printf '%s' "${SSH_ORIGINAL_COMMAND:-}" | tr -d '[:space:]')"
-[[ "$tag" =~ ^[0-9a-f]{7,40}$ ]] || die "invalid tag '${tag}' (expected a git sha)"
+[[ "$tag" =~ ^[0-9a-f]{40}$ ]] || die "invalid tag '${tag}' (expected a full git sha)"
 
 # Per-target paths follow the standard server layout.
 COMPOSE_DIR="${HOME}/${target}"
@@ -117,7 +119,8 @@ docker pull "${STATIC_IMAGE}:${tag}"
 
 # 2b. A registry tag is a promise about a name, not about the bytes: anything holding packages:write
 #     on the repository can move it. The attestation is signed over the image digest and names the
-#     workflow that produced it, so this is what actually ties the running image to reviewed code.
+#     workflow and the commit that produced it, so an image of another branch, an older commit or a
+#     self-hosted runner is refused. It does not prove that somebody reviewed the commit.
 verify_attestation() {
   local image="$1"
   local repo="${image%:*}"
@@ -133,10 +136,15 @@ verify_attestation() {
   gh attestation verify "oci://${digest}" \
     --repo "$ATTESTATION_REPO" \
     --signer-workflow "$ATTESTATION_WORKFLOW" \
+    --source-digest "$tag" \
+    --deny-self-hosted-runners \
     --bundle-from-oci
 }
-if [[ "$VERIFY_ATTESTATION" == "true" ]]; then
-  command -v gh >/dev/null || die "VERIFY_ATTESTATION is on but the gh CLI is not installed"
+if [[ "$VERIFY_ATTESTATION" == "false" ]]; then
+  log "WARNING: VERIFY_ATTESTATION is off, so nothing shows who built ${tag}"
+else
+  command -v gh >/dev/null ||
+    die "the gh CLI is needed to verify the build provenance; see docs/deployment/ci-cd.md"
   log "verifying build provenance of ${tag}"
   verify_attestation "${APP_IMAGE}:${tag}" || die "no valid provenance for ${APP_IMAGE}:${tag}"
   verify_attestation "${STATIC_IMAGE}:${tag}" || die "no valid provenance for ${STATIC_IMAGE}:${tag}"

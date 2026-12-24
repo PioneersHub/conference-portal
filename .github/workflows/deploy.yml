@@ -89,7 +89,8 @@ jobs:
             echo "target=${target}"
             echo "version=${version}"
             echo "registry=ghcr.io/${owner_lc}"
-            echo "tag=${GITHUB_SHA::12}"
+            # The whole commit: deploy-event compares it with the one in the build provenance.
+            echo "tag=${GITHUB_SHA}"
           } >> "$GITHUB_OUTPUT"
           echo "Deploying ${target} (version ${version}) at ${GITHUB_SHA::12}"
           # The approver only sees this run page, so put what they are approving on it.
@@ -101,7 +102,7 @@ jobs:
             echo "| Target | \`${target}\` |"
             echo "| Version | \`${version}\` |"
             echo "| Commit | \`${GITHUB_SHA}\` |"
-            echo "| Image tag | \`${GITHUB_SHA::12}\` |"
+            echo "| Image tag | \`${GITHUB_SHA}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Require the commit to be on main
@@ -172,7 +173,7 @@ jobs:
           REGISTRY: ${{ needs.setup.outputs.registry }}
           IMAGE_TAG: ${{ needs.setup.outputs.tag }}
           # Both end up as OCI labels, so a pulled image says which commit and which deploy tag
-          # produced it. IMAGE_TAG holds only the short sha.
+          # produced it.
           REVISION: ${{ github.sha }}
           VERSION: ${{ needs.setup.outputs.version }}
         run: |
