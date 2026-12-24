@@ -13,6 +13,7 @@ from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
 from django.contrib.messages import get_messages
 from django.core import mail as django_mail
+from django.db import connection
 from django.urls import reverse
 from django.utils import timezone
 from model_bakery import baker
@@ -1130,3 +1131,39 @@ def test_connections_view_no_n_plus_one(
     with assert_no_n_plus_one():
         response = client.get(reverse("socialaccount_connections"))
     assert response.status_code == HTTPStatus.OK
+
+
+class TestTicketCheckLimit:
+    """Reloading the account pages must not flood the ticket shop, nor wait inside a transaction."""
+
+    @pytest.mark.django_db(transaction=True)
+    def test_account_pages_limit_the_calls_and_hold_no_transaction(
+        self,
+        client: Any,
+        email_user: CustomUser,
+        email_user_with_discord: SocialAccount,
+        monkeypatch: Any,
+    ) -> None:
+        """Three APIs that say no, asked by both pages and by the form that removes Discord."""
+        for number in range(3):
+            api = f"https://tickets-{number}.example.com/"
+            baker.make(Event, slug=f"e{number}", is_active=True, validation_api_url=api)
+        in_transaction: list[bool] = []
+
+        def no_ticket(*_args: Any) -> dict[str, bool]:
+            in_transaction.append(connection.in_atomic_block)
+            return {"valid": False}
+
+        monkeypatch.setattr(AccountAdapter, "_call_validation_api", staticmethod(no_ticket))
+        monkeypatch.setitem(connection.settings_dict, "ATOMIC_REQUESTS", value=True)
+        client.force_login(email_user)
+        connections = reverse("socialaccount_connections")
+        for _load in range(10):
+            client.get(connections)
+            client.get(reverse("add_email"))
+            client.post(connections, {"account": email_user_with_discord.pk})
+
+        # Two minutes at most, ten rounds in each, three APIs.
+        assert len(in_transaction) <= 2 * 10 * 3
+        assert not any(in_transaction)
+        assert SocialAccount.objects.filter(pk=email_user_with_discord.pk).exists()

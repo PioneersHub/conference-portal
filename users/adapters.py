@@ -18,7 +18,7 @@ from allauth.account.adapter import (
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db import DatabaseError
+from django.db import DatabaseError, connection
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import translation
@@ -482,6 +482,10 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         context_msg: str,
     ) -> dict[str, Any] | None:
         """Call the validation API, returning ``None`` (and logging) on any error."""
+        # Do not keep a database connection while another server takes its time. Django opens a new
+        # one for the next query. Inside a transaction the connection cannot be given back.
+        if not connection.in_atomic_block:
+            connection.close()
         try:
             return self._call_validation_api(email, api_url)
         except httpx2.TimeoutException:  # pragma: no cover

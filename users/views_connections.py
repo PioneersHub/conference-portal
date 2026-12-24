@@ -38,7 +38,7 @@ from django.views.decorators.http import require_http_methods
 from events.models import Event
 from users.adapters import public_access_suffices
 from users.adapters_social import DISCORD_PROVIDER
-from users.display_auth_cache import remember_authorized, was_authorized
+from users.display_auth_cache import may_ask_ticket_apis, remember_authorized, was_authorized
 from users.emails import promote_primary_email
 from users.merge import absorb_unclaimed, is_unclaimed
 from users.pending_access import PendingAccess
@@ -89,6 +89,8 @@ def _email_authorized_for_display(request: HttpRequest, email: str) -> bool:
     allow_public = public_access_suffices()
     if was_authorized(email, allow_public=allow_public):
         return True
+    if not may_ask_ticket_apis(cast("CustomUser", request.user).pk):
+        return False  # Shown like a no. A minute later the page asks again.
     adapter = cast("AccountAdapter", get_adapter(request))
     authorized = adapter.can_login_by_email(email, allow_public=allow_public)
     if authorized:
@@ -120,6 +122,7 @@ def _connection_status(request: HttpRequest, user: CustomUser) -> _ConnectionSta
 # ---------------------------------------------------------------------------
 
 
+@transaction.non_atomic_requests
 @require_http_methods(["GET", "POST"])
 def connections_view(request: HttpRequest) -> HttpResponse:
     """
@@ -128,6 +131,9 @@ def connections_view(request: HttpRequest) -> HttpResponse:
     Disconnect is only allowed when the user has a verified email that is also recognized by the
     validation API (i.e. associated with a ticket purchase). This prevents Discord-only staff users
     from disconnecting, changing their Discord email, and reconnecting to create unlimited accounts.
+
+    Opts out of ``ATOMIC_REQUESTS``, or a slow ticket API would keep a database transaction open.
+    Django still deletes a connection and what hangs on it in one transaction.
     """
     view = ConnectionsView.as_view()
     status = _connection_status(request, cast("CustomUser", request.user))

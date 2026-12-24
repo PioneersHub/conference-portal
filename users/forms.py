@@ -25,7 +25,7 @@ from utils.email_utils import is_same_address
 
 from .adapters import public_access_suffices
 from .adapters_social import DISCORD_PROVIDER
-from .display_auth_cache import forget_authorized
+from .display_auth_cache import forget_authorized, may_ask_ticket_apis
 from .models import RIGHT_RELATIONS, CustomUser
 
 
@@ -347,7 +347,9 @@ class PasswordlessDisconnectForm(DisconnectForm):  # type: ignore[misc]
         # The email exists but must also pass the validation API when any ticket-gated event is
         # active (an archived public event does not prove a ticket for the running conference).
         adapter = cast("AccountAdapter", get_account_adapter())
-        if not adapter.can_login_by_email(verified_email, allow_public=public_access_suffices()):
+        if not may_ask_ticket_apis(account.user_id) or not adapter.can_login_by_email(
+            verified_email, allow_public=public_access_suffices()
+        ):
             self._show_disconnect_refused(account, verified_email)
             error_key = "email_not_authorized"
             raise social_adapter.validation_error(error_key)
