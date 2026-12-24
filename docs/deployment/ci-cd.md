@@ -49,8 +49,9 @@ Because both images share one build and one tag, the `staticfiles.json` manifest
 image always matches the files that Nginx serves. Each site pins its own `IMAGE_TAG=<sha>` in
 `.env`, so different sites can run different commits at the same time.
 
-The build job pushes both images in one `docker buildx bake` call using GitHub Actions layer caching
-and the built-in `GITHUB_TOKEN` (`packages: write`).
+The build job pushes both images in one `docker buildx bake` call with the built-in `GITHUB_TOKEN`
+(`packages: write`). It builds every layer afresh: every job on `main` can write to the GitHub
+Actions cache, so a release must not take layers from it.
 
 ### Public or private packages
 

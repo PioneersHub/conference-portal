@@ -40,3 +40,9 @@ def test_every_workflow_uses_the_uv_of_the_docker_image() -> None:
 
     assert actions
     assert versions == [pinned[1]] * actions
+
+
+def test_a_release_takes_no_layers_from_the_shared_cache() -> None:
+    """Every job on main can write to that cache, also the ones that run third-party tools."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
+    assert "--set '*.cache" not in str(workflow["jobs"]["build"])

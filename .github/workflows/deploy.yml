@@ -154,11 +154,6 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Exposes ACTIONS_* tokens so the raw `docker buildx bake` below can use the
-      # GitHub Actions layer cache (type=gha).
-      - name: Expose GitHub Actions cache tokens
-        uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
-
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -178,11 +173,11 @@ jobs:
           VERSION: ${{ needs.setup.outputs.version }}
         run: |
           set -euo pipefail
+          # No GitHub Actions cache (type=gha): every job on main can write to it, also those that run
+          # third-party tools, and a planted layer would end up in the signed image.
           docker buildx bake --allow=fs.read=.. \
             --metadata-file /tmp/bake-metadata.json \
-            --set '*.output=type=registry' \
-            --set '*.cache-from=type=gha' \
-            --set '*.cache-to=type=gha,mode=max'
+            --set '*.output=type=registry'
           # Read back what was actually pushed, rather than restating the image names the bake file
           # already owns. The digest is the subject of the attestation below: a tag can be moved by
           # anything holding packages:write, a digest cannot. "%:*" drops the tag.
