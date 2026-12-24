@@ -181,9 +181,9 @@ It includes:
 ### Rating summary visibility
 
 Whether the aggregate star rating shows on the detail and list pages is controlled per event by
-`Event.show_rating_summary`, with moderators always allowed to see it. When the "all events" scope
-is selected there is no single event to read the flag from, so the summary defaults to hidden rather
-than silently bypassing a per-event opt-out.
+`Event.show_rating_summary`, with moderators always allowed to see it. Visitors who are not signed
+in never see it. When the "all events" scope is selected there is no single event to read the flag
+from, so the summary defaults to hidden rather than silently bypassing a per-event opt-out.
 
 ### ID or Pretalx redirect
 

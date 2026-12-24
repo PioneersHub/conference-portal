@@ -81,6 +81,9 @@ def _can_see_rating_summary(user: Any, event: Event | None) -> bool:
     """Return True if the user may see aggregate rating stats for this event."""
     if is_moderator(user, event):
         return True
+    if not user.is_authenticated:
+        # Every event asks for a login here, also a public one: docs/features/event-visibility.md.
+        return False
     if event is None:
         # No event context (e.g. "all events" filter): default to hidden so per-event
         # show_rating_summary=False is not silently bypassed.

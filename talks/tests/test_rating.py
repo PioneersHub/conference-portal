@@ -1080,3 +1080,20 @@ class TestRatingVisibilityStatsEndpoint:
         data = response.json()
         assert data["average_rating"] == pytest.approx(4.0)
         assert data["rating_count"] == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("visibility", [Event.Visibility.SCHEDULE_ONLY, Event.Visibility.PUBLIC])
+def test_the_average_needs_a_login(client: Client, visibility: str) -> None:
+    """A public event shows its talks to everybody, but not how people rated them."""
+    event = baker.make(Event, slug="conf", is_active=True, visibility=visibility)
+    talk = baker.make(Talk, event=event)
+    baker.make(Rating, talk=talk, score=2)
+    pages = (reverse("talk_detail", args=[talk.pk]), reverse("talk_list"))
+
+    assert not [url for url in pages if "2.0 (1)" in client.get(url).content.decode()]
+
+    member = CustomUser.objects.create_user(email="member@example.com")
+    member.events.add(event)
+    client.force_login(member)
+    assert [url for url in pages if "2.0 (1)" in client.get(url).content.decode()] == list(pages)
