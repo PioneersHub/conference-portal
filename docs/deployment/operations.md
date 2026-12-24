@@ -216,11 +216,12 @@ workers never overwrite rotated archives.
 
 Each request log line includes `request_id` and `user_id` so you can trace one request across log
 entries. Client IP addresses are omitted from general app logs. `auth.log` is the one exception, on
-purpose: each login, logout, and failed login records the client IP, and the file keeps 90 days.
-Finding and blocking a credential-stuffing or code-guessing attack needs the IP, which is a
-legitimate interest under GDPR Art. 6(1)(f). Name this in the privacy notice. Keep
-`LOG_EMAIL_HASH=True` (the default) in production so log files store keyed HMAC hashes rather than
-clear-text email addresses.
+purpose: each login and logout records the client IP, and so does a wrong password while
+`ADMIN_PASSWORD_LOGIN` is on. The file keeps 90 days. A wrong login code leaves no line there; the
+nginx access log has those requests with their IP. Finding and blocking an attack on the sign-in
+needs the IP, which is a legitimate interest under GDPR Art. 6(1)(f). Name this in the privacy
+notice. Keep `LOG_EMAIL_HASH=True` (the default) in production so log files store keyed HMAC hashes
+rather than clear-text email addresses.
 
 The iCalendar feed URLs carry a secret token in the path. The app logs write `<token>` in its place,
 and so does the nginx access log. uvicorn writes no access log of its own (`--no-access-log`), so
@@ -228,7 +229,7 @@ the token does not reach `docker logs` either.
 
 When `SENTRY_DSN` is set, errors go to Sentry, with earlier warnings as context. Sentry Logs are
 off. Query strings, the client IP, the referring page, email addresses, and feed tokens are removed
-first, so `auth.log` stays the only place that keeps the IP.
+first, so `auth.log` and the nginx access log stay the only places that keep the IP.
 
 If `DJANGO_LOGS_DIR` is not writable by UID 65532, the container still starts, prints
 `WARNING: log files disabled`, and sends all log events to `docker logs`. To restore file logging,

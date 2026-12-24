@@ -967,10 +967,11 @@ structlog.configure(
 
 # django-structlog's request middleware (see MIDDLEWARE). Client IP addresses are personal data and
 # stay out of the request logs, like email addresses (see LOG_EMAIL_HASH). The one deliberate
-# exception is auth.log (users/signals.py): logins, logouts and failed logins keep the client IP for
-# 90 days, because finding and blocking a credential-stuffing or code-guessing attack needs it, a
-# legitimate interest under GDPR Art. 6(1)(f). A 4xx is an ordinary answer, a 404 or a failed form,
-# so it logs at INFO, below the root logger's WARNING, like a 2xx.
+# exception is auth.log (users/signals.py): logins, logouts and wrong passwords (only possible with
+# ADMIN_PASSWORD_LOGIN, a wrong login code is not logged there) keep the client IP for 90 days,
+# because finding and blocking an attack on the sign-in needs it, a legitimate interest under GDPR
+# Art. 6(1)(f). A 4xx is an ordinary answer, a 404 or a failed form, so it logs at INFO, below the
+# root logger's WARNING, like a 2xx.
 DJANGO_STRUCTLOG_IP_LOGGING_ENABLED = False
 DJANGO_STRUCTLOG_STATUS_4XX_LOG_LEVEL = logging.INFO
 
