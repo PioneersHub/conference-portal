@@ -454,7 +454,7 @@ class DiscordRightGrant(models.Model):
     """
 
     user = models.ForeignKey(
-        "users.CustomUser", on_delete=models.CASCADE, related_name="discord_right_grants"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="discord_right_grants"
     )
     event = models.ForeignKey(
         _EVENT_MODEL, on_delete=models.CASCADE, related_name="discord_right_grants"
@@ -505,7 +505,7 @@ class EventAccessGrant(models.Model):
         PRIVILEGED = "privileged", _("Privileged access (superuser or whitelist)")
 
     user = models.ForeignKey(
-        "users.CustomUser",
+        settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="event_access_grants",
     )
@@ -591,7 +591,7 @@ class Ticket(models.Model):
     """Links a user to an event via a unique ticket identifier."""
 
     user = models.ForeignKey(
-        "users.CustomUser",
+        settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="tickets",
     )
