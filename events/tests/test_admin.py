@@ -294,6 +294,27 @@ class TestDiscordRoleRights:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("fallback", "own", "warned"),
+    [("https://api.test/", "", 1), ("https://api.test/", "https://own.test/", 0), ("", "", 0)],
+)
+def test_warns_when_the_fallback_api_opens_the_event(
+    client: Client, superuser: CustomUser, settings: Settings, fallback: str, own: str, warned: int
+) -> None:
+    """An empty address does not close the event while a fallback is configured."""
+    settings.EMAIL_VALIDATION_API_URL_FALLBACK = fallback
+    client.force_login(superuser)
+    data = {"name": "Next", "slug": "next", "year": 2027, "is_active": True}
+    data |= {"visibility": "hidden", "qa_mode": "open", "theme_color": DEFAULT_THEME_COLOR}
+    data |= {"validation_api_url": own}
+    page = client.post(reverse("admin:events_event_add"), data, follow=True)
+
+    assert Event.objects.filter(slug="next").exists()
+    texts = [str(message) for message in page.context["messages"]]
+    assert sum("fallback ticket API" in text for text in texts) == warned
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("right", ["add_event", "change_event", "view_event"])
 def test_the_picker_is_only_for_those_who_may_see_users(client: Client, right: str) -> None:
     """Event staff read no address of other people, and saving keeps the event's members."""

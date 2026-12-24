@@ -83,8 +83,9 @@ Key fields:
     events default to `hidden`. See [Event visibility](../features/event-visibility.md).
 - `qa_mode` - whether attendees can post questions and whether new ones appear immediately: `open`
     (the default), `moderated`, `frozen`, or `disabled`.
-- `validation_api_url` - external API that confirms a user bought a ticket for this event; blank
-    disables API validation. Skipped entirely for a `public` event, which accepts any email.
+- `validation_api_url` - external API that confirms a user bought a ticket for this event. Blank
+    uses `EMAIL_VALIDATION_API_URL_FALLBACK`; without one, no ticket opens the event. Skipped
+    entirely for a `public` event, which accepts any email.
 - `show_rating_summary` - whether regular users see the average rating and count. The event's
     moderators always see summaries.
 - `open_spaces_enabled` - opt-in flag enabling the attendee Open Spaces, BoF, and Lightning Talk

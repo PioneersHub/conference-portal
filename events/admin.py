@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from django import forms
 from django.conf import settings
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.utils.translation import gettext_lazy as _
 
@@ -254,6 +254,21 @@ class EventAdmin(admin.ModelAdmin[Event]):
         if not self._may_pick_users(request, obj):
             del form.base_fields["users"]
         return form
+
+    def save_model(self, request: HttpRequest, obj: Event, form: Any, change: Any) -> None:
+        """Say so when tickets of other events open this one."""
+        super().save_model(request, obj, form, change)
+        if (
+            settings.EMAIL_VALIDATION_API_URL_FALLBACK
+            and obj.is_active
+            and obj.visibility != Event.Visibility.PUBLIC
+            and not obj.validation_api_url
+        ):
+            text = _(
+                "This event has no ticket API of its own, so every ticket that the fallback ticket "
+                "API knows opens it. Enter an address, or keep the event inactive until it has one."
+            )
+            messages.warning(request, text)
 
     @admin.display(boolean=True, description=_("API configured"))
     def validation_api_url_set(self, obj: Event) -> bool:

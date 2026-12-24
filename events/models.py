@@ -112,7 +112,8 @@ class Event(models.Model):
         default="",
         help_text=_(
             "URL of the external API used to validate if a user bought a ticket for this event. "
-            "Leave blank to disable API validation for this event.",
+            "Leave blank to use the fallback ticket API of the server, if it has one. Every ticket "
+            "that the fallback knows then opens this event. Without one, no ticket opens it.",
         ),
     )
 
