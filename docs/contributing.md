@@ -13,6 +13,14 @@ Follow [Getting started](getting-started/index.md). The short version: run `scri
 (or open the project in a Dev Container) and you get a virtual environment, migrations, test users,
 fake data, Mailpit, and a running dev server.
 
+## Security problems
+
+Please do not open a public issue or pull request for a vulnerability.
+[Report it privately](https://github.com/PioneersHub/conference-portal/security/advisories/new)
+instead. The
+[security policy](https://github.com/PioneersHub/conference-portal/blob/main/SECURITY.md) has the
+details.
+
 ## Code style
 
 - **Python 3.14.** Use modern syntax and features. No need to support older versions.
