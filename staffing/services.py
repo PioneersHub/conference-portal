@@ -24,7 +24,13 @@ from events.models import Event
 from users.models import CustomUser
 
 from . import notices, preferences
-from .access import is_volunteer_for, staffable_shifts, staffable_talks, staffing_events
+from .access import (
+    is_staffing_admin,
+    is_volunteer_for,
+    staffable_shifts,
+    staffable_talks,
+    staffing_events,
+)
 from .duties import Duty, duty_of, overlapping, sort_duties, with_duty
 from .models import (
     Assignment,
@@ -305,19 +311,31 @@ def find_tight_transitions(user: CustomUser, duty: Duty) -> list[Duty]:
     return sort_duties(found.values())
 
 
-def _duty_list(duties: list[Duty]) -> tuple[str, str]:
+def label_for(viewer: CustomUser, duty: Duty) -> str:
+    """
+    Name *duty* to *viewer*, without the title of a hidden talk they cannot open.
+
+    A hidden talk still counts for the checks, since the person really is busy then. *viewer* is who
+    reads the message, not who it is about: an administrator has to know which talk is in the way.
+    """
+    if duty.talk is not None and duty.talk.hide and not is_staffing_admin(viewer):
+        return _("a duty that is not public")
+    return duty.label
+
+
+def _duty_list(viewer: CustomUser, duties: list[Duty]) -> tuple[str, str]:
     """Return the first few duties as "Title (Room), ..." and a suffix for the rest."""
-    parts = [duty.label for duty in duties[:_MAX_LISTED_DUTIES]]
+    parts = [label_for(viewer, duty) for duty in duties[:_MAX_LISTED_DUTIES]]
     suffix = _(" and more") if len(duties) > _MAX_LISTED_DUTIES else ""
     return ", ".join(parts), suffix
 
 
-def _conflict_error(user: CustomUser, duty: Duty) -> str | None:
+def _conflict_error(viewer: CustomUser, user: CustomUser, duty: Duty) -> str | None:
     """Return the message for a time conflict, or None when *user* is free during *duty*."""
     conflicts = find_conflicts(user, duty)
     if not conflicts:
         return None
-    duties, suffix = _duty_list(conflicts)
+    duties, suffix = _duty_list(viewer, conflicts)
     return _("%(label)s is already on duty at the same time: %(talks)s%(suffix)s") % {
         "label": user.label(),
         "talks": duties,
@@ -346,12 +364,12 @@ def _combination_error(user: CustomUser, duty: Duty, role: StaffRole) -> str | N
     }
 
 
-def _transition_warning(user: CustomUser, duty: Duty) -> str | None:
+def _transition_warning(viewer: CustomUser, user: CustomUser, duty: Duty) -> str | None:
     """Return a warning when *user* now has a tight change of place around *duty*, else None."""
     tight = find_tight_transitions(user, duty)
     if not tight:
         return None
-    duties, suffix = _duty_list(tight)
+    duties, suffix = _duty_list(viewer, tight)
     return _(
         "%(label)s will have %(minutes)s minutes or less to change places: %(talks)s%(suffix)s",
     ) % {
@@ -406,10 +424,10 @@ def _preference_warnings(user: CustomUser, duty: Duty, role: StaffRole) -> list[
     return found
 
 
-def _warnings(user: CustomUser, duty: Duty, role: StaffRole) -> str | None:
+def _warnings(viewer: CustomUser, user: CustomUser, duty: Duty, role: StaffRole) -> str | None:
     """Return every warning about *user* now being in *duty* as one text, or None."""
     found = _preference_warnings(user, duty, role)
-    transition = _transition_warning(user, duty)
+    transition = _transition_warning(viewer, user, duty)
     if transition:
         found.append(transition)
     return " ".join(found) or None
@@ -418,8 +436,14 @@ def _warnings(user: CustomUser, duty: Duty, role: StaffRole) -> str | None:
 # --------------------------------------------------------------------------------------------------
 # Changes by an administrator
 # --------------------------------------------------------------------------------------------------
-def assign_refusal(target: CustomUser, duty: Duty, role: StaffRole) -> str | None:
-    """Return why *target* cannot be given *role* in *duty*, or None when they can."""
+def assign_refusal(
+    actor: CustomUser, target: CustomUser, duty: Duty, role: StaffRole
+) -> str | None:
+    """
+    Return why *target* cannot be given *role* in *duty*, or None when they can.
+
+    *actor* is who tries it, and reads the answer.
+    """
     if not is_volunteer_for(target, duty.event):
         if not target.volunteers_at_any_event:
             # Never offered by the picker, so naming them is a forged request.
@@ -429,7 +453,7 @@ def assign_refusal(target: CustomUser, duty: Duty, role: StaffRole) -> str | Non
         return _("%(label)s is not staff for this event.") % {"label": target.label()}
     if Assignment.objects.filter(role=role, user=target, **duty.filter()).exists():  # type: ignore[misc]
         return _("%(label)s already holds this role here.") % {"label": target.label()}
-    return _conflict_error(target, duty) or _combination_error(target, duty, role)
+    return _conflict_error(actor, target, duty) or _combination_error(target, duty, role)
 
 
 def clear_given_up(duty: Duty, role_id: int, slot_index: int) -> None:
@@ -468,7 +492,7 @@ def _assign(
         return Outcome()
     if current is None and slot_index >= slot_count(duty, role):
         return Outcome(error=_("This slot does not exist any more."))
-    error = assign_refusal(target, duty, role)
+    error = assign_refusal(actor, target, duty, role)
     if error:
         return Outcome(error=error)
     if current is not None:
@@ -482,7 +506,7 @@ def _assign(
         created_by=actor,
         **duty.filter(),  # type: ignore[arg-type]
     )
-    return Outcome(warning=_warnings(target, duty, role))
+    return Outcome(warning=_warnings(actor, target, duty, role))
 
 
 def lock_staffing(event_id: int) -> None:
@@ -619,7 +643,7 @@ def take(user: CustomUser, duty: Duty, role: StaffRole, slot_index: int) -> Outc
             return Outcome(error=_("Someone took this spot a moment ago."))
         if slot_index >= slot_count(duty, role):
             return Outcome(error=_("This slot does not exist any more."))
-        error = assign_refusal(user, duty, role)
+        error = assign_refusal(user, user, duty, role)
         if error:
             return Outcome(error=error)
         clear_given_up(duty, role.pk, slot_index)
@@ -751,7 +775,7 @@ def wish_conflict(user: CustomUser, duty: Duty) -> str | None:
     conflicts = find_conflicts(user, duty)
     if not conflicts:
         return None
-    duties, suffix = _duty_list(conflicts)
+    duties, suffix = _duty_list(user, conflicts)
     return _(
         "You are on duty at that time: %(talks)s%(suffix)s. Ask an organizer to change it.",
     ) % {"talks": duties, "suffix": suffix}
@@ -760,12 +784,12 @@ def wish_conflict(user: CustomUser, duty: Duty) -> str | None:
 # --------------------------------------------------------------------------------------------------
 # A volunteer's asks and audience plans, from the grid
 # --------------------------------------------------------------------------------------------------
-def _replaced_warning(replaced: list[Duty]) -> str | None:
+def _replaced_warning(viewer: CustomUser, replaced: list[Duty]) -> str | None:
     """Return the note that a wish replaced the volunteer's wishes at the same time, or None."""
     if not replaced:
         return None
     return _("This replaces your wish for something at the same time: %(talks)s") % {
-        "talks": ", ".join(other.label for other in sort_duties(replaced)),
+        "talks": ", ".join(label_for(viewer, other) for other in sort_duties(replaced)),
     }
 
 
@@ -798,7 +822,7 @@ def ask(user: CustomUser, duty: Duty, role: StaffRole) -> Outcome:
     if refusal:
         return Outcome(error=refusal)
     profile = preferences.get_or_create_profile(user, duty.event)
-    notes = [_replaced_warning(preferences.add_ask(profile, duty, role))]
+    notes = [_replaced_warning(user, preferences.add_ask(profile, duty, role))]
     given = preferences.ranges_of([profile.pk]).get(profile.pk, [])
     if given and not preferences.covers(given, duty.start, duty.end):
         notes.append(_("This is outside the free time you gave. Your ask still counts."))
@@ -836,7 +860,7 @@ def watch(user: CustomUser, duty: Duty) -> Outcome:
         return Outcome(error=refusal)
     profile = preferences.get_or_create_profile(user, duty.event)
     return Outcome(
-        warning=_replaced_warning(preferences.set_wish(profile, duty, Wish.Kind.ATTEND)),
+        warning=_replaced_warning(user, preferences.set_wish(profile, duty, Wish.Kind.ATTEND)),
     )
 
 

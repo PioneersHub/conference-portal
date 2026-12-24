@@ -143,7 +143,7 @@ def accept_swap(user: CustomUser, offer: SwapOffer) -> services.Outcome:
             locked.save(update_fields=["status", "resolved_at"])
             return services.Outcome(error=_("This spot has already changed hands."))
 
-        error = services.assign_refusal(user, duty, assignment.role)
+        error = services.assign_refusal(user, user, duty, assignment.role)
         if error:
             return services.Outcome(error=error)
 

@@ -29,7 +29,7 @@ from talks.models import Room
 from talks.utils import parse_iso_date, wants_htmx_fragment
 from utils.params import parse_id, parse_int
 
-from . import preferences
+from . import preferences, services
 from .access import (
     is_staffing_admin,
     require_volunteer,
@@ -393,7 +393,7 @@ def day_view(request: HttpRequest) -> HttpResponse:
     # Every change saves at once with nothing else to show, so say that it did.
     message = _("Saved.")
     if flagged:
-        names = ", ".join(duty_of(a).label for a in flagged)
+        names = ", ".join(services.label_for(user, duty_of(a)) for a in flagged)
         message = _(
             "You have a duty outside your free time: %(duties)s. The organizers will see it.",
         ) % {"duties": names}

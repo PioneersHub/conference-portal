@@ -839,3 +839,47 @@ class TestOutsideFreeTime:
 
         assert response.context["staffing_warning"] is None
         assert "Outside the free time you gave" not in response.content.decode()
+
+
+@pytest.mark.django_db
+class TestAHiddenTalkIsNotNamed:
+    """The checks count a talk that was hidden, but their message must not give away its title."""
+
+    @pytest.fixture
+    def seen(
+        self, moderator: CustomUser, make_talk: TalkFactory, chair_role: StaffRole, other_room: Room
+    ) -> Talk:
+        """Give the volunteer a talk that was hidden and renamed, and return one at that time."""
+        hidden = make_talk("Old title")
+        Assignment.objects.create(talk=hidden, role=chair_role, user=moderator)
+        Talk.objects.filter(pk=hidden.pk).update(hide=True, title="Secret keynote")
+        return make_talk("Public talk", room=other_room, offset=10)
+
+    def test_a_volunteer_reads_no_title(
+        self, client: Client, moderator: CustomUser, seen: Talk, chair_role: StaffRole
+    ) -> None:
+        """Asking for a spot at that time is refused without the title."""
+        client.force_login(moderator)
+        error = _ask(client, seen, chair_role).context["staffing_error"]
+
+        assert "You are on duty at that time: a duty that is not public." in error
+
+    def test_no_check_names_it_to_a_volunteer(
+        self, moderator: CustomUser, seen: Talk, chair_role: StaffRole
+    ) -> None:
+        """Taking a spot, a change of place, and replacing a wish use the same words."""
+        duty, hidden = Duty(seen), Duty(Talk.objects.get(title="Secret keynote"))
+        messages = [
+            services.assign_refusal(moderator, moderator, duty, chair_role),
+            services._replaced_warning(moderator, [hidden]),
+            services._duty_list(moderator, [hidden])[0],
+        ]
+        assert all("a duty that is not public" in str(message) for message in messages)
+
+    def test_an_administrator_reads_the_title(
+        self, admin_user: CustomUser, moderator: CustomUser, seen: Talk, chair_role: StaffRole
+    ) -> None:
+        """Whoever assigns the volunteer has to know which talk is in the way."""
+        outcome = services.assign(admin_user, Duty(seen), chair_role, 0, moderator)
+
+        assert "Secret keynote" in str(outcome.error)
