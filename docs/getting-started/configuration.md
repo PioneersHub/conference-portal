@@ -65,21 +65,22 @@ development.
 
 ## Core Django
 
-| Variable                      | Default             | Purpose                                                                                                   |
-| ----------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------- |
-| `DJANGO_DEBUG`                | `False`             | Debug mode. `django-vars.env` sets `True` for local development.                                          |
-| `DJANGO_SECRET_KEY`           | `unsafe-secret-key` | Cryptographic signing key. Must be replaced when `DJANGO_DEBUG` is off.                                   |
-| `DJANGO_SECRET_KEY_FALLBACKS` | empty               | Comma-separated old keys. Django still accepts sessions and links they signed. Set when rotating the key. |
-| `DJANGO_ALLOWED_HOSTS`        | empty               | Comma-separated hosts Django will serve. Dev file sets `localhost,...`.                                   |
-| `SITE_ID`                     | `1`                 | `django.contrib.sites` site id.                                                                           |
-| `LANGUAGE_CODE`               | `en`                | Default/source language. One of `settings.LANGUAGES` (`en`, `pt-br`, `de`, `es`).                         |
-| `TIME_ZONE`                   | `Europe/Berlin`     | Project time zone.                                                                                        |
-| `USE_I18N`                    | `True`              | Enable Django translation machinery.                                                                      |
-| `USE_TZ`                      | `True`              | Store datetimes as timezone-aware UTC.                                                                    |
-| `LANGUAGE_COOKIE_SECURE`      | `True`              | Mark the `django_language` cookie Secure. Set `False` for local dev (no HTTPS).                           |
-| `DJANGO_ADMIN_URL`            | `admin/`            | Path prefix for the Django admin site.                                                                    |
-| `ADMIN_NAMES`                 | `Admin`             | Comma-separated admin display names, paired positionally with `ADMIN_EMAILS`.                             |
-| `ADMIN_EMAILS`                | `admin@example.com` | Comma-separated admin emails. Used as `ADMINS` / `MANAGERS`.                                              |
+| Variable                      | Default             | Purpose                                                                                                           |
+| ----------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `DJANGO_DEBUG`                | `False`             | Debug mode. `django-vars.env` sets `True` for local development.                                                  |
+| `DJANGO_SECRET_KEY`           | `unsafe-secret-key` | Cryptographic signing key. Must be replaced when `DJANGO_DEBUG` is off.                                           |
+| `DJANGO_SECRET_KEY_FALLBACKS` | empty               | Comma-separated old keys. Django still accepts sessions and links they signed. Set when rotating the key.         |
+| `DJANGO_ALLOWED_HOSTS`        | empty               | Comma-separated hosts Django will serve. Dev file sets `localhost,...`.                                           |
+| `SITE_ID`                     | `1`                 | `django.contrib.sites` site id.                                                                                   |
+| `LANGUAGE_CODE`               | `en`                | Default/source language. One of `settings.LANGUAGES` (`en`, `pt-br`, `de`, `es`).                                 |
+| `TIME_ZONE`                   | `Europe/Berlin`     | Project time zone.                                                                                                |
+| `USE_I18N`                    | `True`              | Enable Django translation machinery.                                                                              |
+| `USE_TZ`                      | `True`              | Store datetimes as timezone-aware UTC.                                                                            |
+| `LANGUAGE_COOKIE_SECURE`      | `True`              | Mark the `django_language` cookie Secure. Set `False` for local dev (no HTTPS).                                   |
+| `DJANGO_ADMIN_URL`            | `admin/`            | Path prefix for the Django admin site.                                                                            |
+| `ADMIN_PASSWORD_LOGIN`        | `False`             | Bring back the password form of the admin site. Only for [emergencies](authentication.md#when-no-email-gets-out). |
+| `ADMIN_NAMES`                 | `Admin`             | Comma-separated admin display names, paired positionally with `ADMIN_EMAILS`.                                     |
+| `ADMIN_EMAILS`                | `admin@example.com` | Comma-separated admin emails. Used as `ADMINS` / `MANAGERS`.                                                      |
 
 Keep the two admin lists the same length: they are paired by position. An address with no matching
 name still becomes an admin, with an empty display name, and startup warns about the mismatch. A

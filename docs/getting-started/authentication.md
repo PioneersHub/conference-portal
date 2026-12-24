@@ -4,16 +4,18 @@ icon: lucide/shield
 
 # Authentication
 
-The portal supports three sign-in methods built on [django-allauth] and a custom user model:
+The portal supports two sign-in methods built on [django-allauth] and a custom user model:
 
-- Passwordless email codes for regular attendees and event staff.
+- Passwordless email codes for everyone, administrators included.
 - Optional Discord OAuth (Open Authorization) login with server role mapping.
-- Password login for superusers on the Django Admin site.
+
+The Django Admin site has no login of its own. It sends visitors to the portal's login.
 
 The custom user model in
 [`users/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/users/models.py) uses
 the email address as the login identifier. `CustomUser.save()` enforces that regular accounts carry
-an unusable password and only superusers hold a real password.
+an unusable password and only superusers hold a real password, for
+[emergencies](#when-no-email-gets-out).
 
 ## Passwordless email login
 
@@ -104,7 +106,6 @@ Older APIs that ignore `include` return `valid` alone and copy no extra fields.
 | Code validity      | `ACCOUNT_LOGIN_BY_CODE_TIMEOUT` (default 300 seconds)                                    |
 | Code attempts      | `ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS` (3 attempts)                                        |
 | Code requests      | 5 per 5 minutes per email, plus `LOGIN_CODE_IP_RATE_LIMIT` per IP (default 60 per 5 min) |
-| Failed logins      | 5 per 5 minutes per account                                                              |
 | Email confirmation | 3 per 3 minutes per account                                                              |
 
 Most rate limits count per account because venue attendees share one public IP address. Code
@@ -198,16 +199,35 @@ validation API. Discord-only users can add and verify a ticket email first on th
 page
 ([`users/views_connections.py`](https://github.com/PioneersHub/conference-portal/blob/main/users/views_connections.py)).
 
-## Admin login with a password
+## Admin login
 
-Superusers sign in with a password at `/<DJANGO_ADMIN_URL>` (default `/admin/`). Passwords hash with
-Argon2 (`PASSWORD_HASHERS`).
+Administrators open `/<DJANGO_ADMIN_URL>` (default `/admin/`) and sign in on the portal's login,
+with an emailed code or with Discord. Active superusers need no ticket and no event access for that,
+but their address has to receive email.
+
+The portal sends at most 5 codes in 5 minutes to one address, and requests by strangers count too.
+So someone who knows the address of an administrator can keep them from getting a code. Connect a
+Discord account to have a second way in, or use the switch below.
+
+### When no email gets out
+
+Superusers have a password too, which counts only while the emergency switch is on:
+
+1. On the server, set `ADMIN_PASSWORD_LOGIN=true` in the `.env` file.
+2. Restart the web container: `docker compose up -d`.
+3. Open `/<DJANGO_ADMIN_URL>login/` and sign in with email address and password.
+4. Set the variable back to `false`, and restart again.
+
+Nothing limits how often someone may guess a password on that form, so do not leave the switch on.
+Passwords hash with Argon2 (`PASSWORD_HASHERS`).
+
+### Account types
 
 The Django Admin user creation form offers three account types:
 
 - Regular user: attendee with no password and no admin access.
 - Team member: volunteer, Q&A moderator, or talk editor of some events, with no password.
-- Superuser: organizer with a password, `is_superuser`, and `is_staff`.
+- Superuser: organizer with an emergency password, `is_superuser`, and `is_staff`.
 
 ### Rights at one event
 
@@ -258,14 +278,15 @@ To protect personal email addresses:
 
 `scripts/dev-setup.sh` creates four local accounts (see [Getting started](index.md)):
 
-| Email               | Login method       | Notes                                       |
-| ------------------- | ------------------ | ------------------------------------------- |
-| `user1@example.com` | Email code         | Regular attendee. Read the code in Mailpit. |
-| `user2@example.com` | Email code         | Regular attendee.                           |
-| `mod@example.com`   | Email code         | Volunteer and moderator of one event.       |
-| `admin@example.com` | Password (`admin`) | Superuser for `/admin/`.                    |
+| Email               | Login method | Notes                                       |
+| ------------------- | ------------ | ------------------------------------------- |
+| `user1@example.com` | Email code   | Regular attendee. Read the code in Mailpit. |
+| `user2@example.com` | Email code   | Regular attendee.                           |
+| `mod@example.com`   | Email code   | Volunteer and moderator of one event.       |
+| `admin@example.com` | Email code   | Superuser for `/admin/`.                    |
 
-In local development, Mailpit captures every outgoing email at <http://localhost:8025>. Never use
-the local `admin`/`admin` credentials or the development secret key in production.
+In local development, Mailpit captures every outgoing email at <http://localhost:8025>. The
+superuser's emergency password is `admin`. Never use the local `admin`/`admin` credentials or the
+development secret key in production.
 
 [django-allauth]: https://docs.allauth.org/

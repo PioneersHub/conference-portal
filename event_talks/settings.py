@@ -349,6 +349,8 @@ DATA_UPLOAD_MAX_NUMBER_FIELDS = env.int("DATA_UPLOAD_MAX_NUMBER_FIELDS", default
 # --------------------------------------------------------------------------------------------------
 # Django Admin URL
 ADMIN_URL = env("DJANGO_ADMIN_URL", default="admin/")
+# Emergency switch for when no email gets out. See PortalAdminSite.login.
+ADMIN_PASSWORD_LOGIN = env.bool("ADMIN_PASSWORD_LOGIN", default=False)
 
 # https://docs.djangoproject.com/en/dev/ref/settings/#admins
 ADMIN_NAMES = env.list("ADMIN_NAMES", default=["Admin"])
@@ -457,7 +459,8 @@ ALLAUTH_TRUSTED_PROXY_COUNT = env.int("ALLAUTH_TRUSTED_PROXY_COUNT", default=0)
 # so we override them. login/signup are disabled (None): they are anonymous actions with no
 # per-account key, and brute force is already bounded without an IP limit. Login is passwordless
 # email-code, so an attacker never sees the emailed code; ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS caps
-# code guesses; and nginx applies a coarse per-connection request limit on top.
+# code guesses; and nginx applies a coarse per-connection request limit on top. The admin site has
+# no password form either, unless ADMIN_PASSWORD_LOGIN is on: no limit below covers that form.
 #
 # The per-email limit alone stopped being enough once public events opened registration. It
 # bounds requests for any ONE address, but a script walking a list of addresses never repeats a
@@ -487,7 +490,8 @@ if _LOGIN_CODE_IP_RATE_LIMIT and not _LOGIN_CODE_IP_RATE_LIMIT_RE.fullmatch(
     )
     raise ImproperlyConfigured(msg)
 ACCOUNT_RATE_LIMITS = {
-    # 5 wrong code entries per account / 5 min (key = the targeted account).
+    # 5 wrong passwords per account / 5 min in allauth's own password form, which has no address
+    # here. Wrong codes are counted by ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS instead.
     "login_failed": "5/5m/key",
     # 5 login-code requests per email / 5 min, plus a coarse per-IP ceiling (see above).
     "request_login_code": ",".join(filter(None, ["5/5m/key", _LOGIN_CODE_IP_RATE_LIMIT])),

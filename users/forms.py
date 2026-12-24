@@ -2,8 +2,8 @@
 Custom forms for user management.
 
 These forms are used for creating and updating users in the admin interface. Regular users do not
-have password fields, as they authenticate via email codes only. Admins can login via email and
-password, so they have password fields.
+have password fields. Everyone signs in with an emailed code, but a superuser also has a password
+for the day no email gets out (``ADMIN_PASSWORD_LOGIN``), so their form has the fields.
 """
 
 from typing import TYPE_CHECKING, Any, ClassVar, Final, cast

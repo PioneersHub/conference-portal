@@ -207,8 +207,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
                 "fields": ("is_staff", "groups", "user_permissions"),
                 "description": _(
                     "Rarely needed. Staff status only opens the admin site, which stays empty "
-                    "without a group or permissions, and those count for every event. Someone "
-                    "without a password signs in on the normal site first.",
+                    "without a group or permissions, and those count for every event.",
                 ),
             },
         ),
@@ -268,8 +267,9 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
                     "is_active",
                 ),
                 "description": _(
-                    "Creating a superuser account with password authentication and full access "
-                    "to the admin site.",
+                    "Creating a superuser account with full access to the admin site. Superusers "
+                    "sign in with a code sent by email too: the password only counts in an "
+                    "emergency.",
                 ),
             },
         ),

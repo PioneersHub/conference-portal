@@ -36,7 +36,7 @@ The script creates these dev users (the passwordless login codes land in Mailpit
 
 - `user1@example.com` / `user2@example.com` - passwordless login
 - `mod@example.com` - volunteer and moderator, also passwordless
-- `admin@example.com` / `admin` - superuser with password login
+- `admin@example.com` - superuser, signs in with a code like everyone else
 
 ### Test with a production backup
 

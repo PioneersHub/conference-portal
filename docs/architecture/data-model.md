@@ -500,7 +500,7 @@ Source:
 ### CustomUser
 
 An email-based user. There is no username field. Login is passwordless for regular users (emailed
-one-time codes); only superusers carry a real password.
+one-time codes); only superusers carry a real password, for emergencies.
 
 Key fields:
 

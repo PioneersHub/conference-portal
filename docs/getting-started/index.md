@@ -166,15 +166,16 @@ SKIP_STEPS="deps tailwind" GEN_FAKE_DATA=true scripts/dev-setup.sh
 
 ### Test users created
 
-| Email               | Login method       | Role                                   |
-| ------------------- | ------------------ | -------------------------------------- |
-| `user1@example.com` | Email code         | Regular attendee.                      |
-| `user2@example.com` | Email code         | Regular attendee.                      |
-| `mod@example.com`   | Email code         | Volunteer and moderator of one event.  |
-| `admin@example.com` | Password (`admin`) | Superuser with admin and staff access. |
+| Email               | Login method | Role                                   |
+| ------------------- | ------------ | -------------------------------------- |
+| `user1@example.com` | Email code   | Regular attendee.                      |
+| `user2@example.com` | Email code   | Regular attendee.                      |
+| `mod@example.com`   | Email code   | Volunteer and moderator of one event.  |
+| `admin@example.com` | Email code   | Superuser with admin and staff access. |
 
-Regular and staff users are passwordless: they sign in with a one-time code emailed to them. Only
-the superuser has a password. See [Authentication](authentication.md) for the full picture.
+Everybody signs in with a one-time code sent by email. The superuser has a password too (`admin`),
+which counts only in an [emergency](authentication.md#when-no-email-gets-out). See
+[Authentication](authentication.md) for the full picture.
 
 ## First login walkthrough
 
@@ -189,7 +190,7 @@ Once setup has finished and the server is running:
 To reach the Django admin instead:
 
 1. Open <http://127.0.0.1:8000/admin/>.
-2. Sign in with `admin@example.com` and password `admin`.
+2. The portal's login opens. Sign in as `admin@example.com` with the code from Mailpit.
 
 !!! warning "Login code emails go to Mailpit, not a real inbox"
 

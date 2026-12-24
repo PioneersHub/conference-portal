@@ -212,6 +212,12 @@ The `/ht/` endpoint is the django-health-check status page; the container's own 
 the same URL, so `dcl ps` should show the `django` service as `healthy` after about a minute
 (`start_period` covers the entrypoint migrations).
 
+This stack has no mail server. To sign in, set
+`DJANGO_EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend` in `docker/.env`, run
+`dcl up -d django`, request a code on the login page, and read it with `dcl logs django`. Section 7
+has the command that creates a superuser. Never do this on a public server: the codes and addresses
+of everyone who signs in would be in the container log.
+
 `/ht/` is public, so it leaves out the checks with side effects. Log in as staff and open
 `/ht/storage/` to run the same checks plus a storage write, read, and delete.
 

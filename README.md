@@ -141,17 +141,15 @@ This script will:
 
 ### Authentication in development
 
-Regular users log in with email codes (passwordless):
+Everyone logs in with email codes (passwordless):
 
 1. Open http://127.0.0.1:8000
 2. Enter `user1@example.com` or `user2@example.com`
 3. Open http://localhost:8025 (Mailpit) and copy the login code
 4. Paste the code into the form
 
-Admin users can also log in with a password:
-
-1. Open http://127.0.0.1:8000/admin/
-2. Email: `admin@example.com`, password: `admin`
+For the admin site, open http://127.0.0.1:8000/admin/ and log in as `admin@example.com` the same
+way.
 
 ### Management commands
 
