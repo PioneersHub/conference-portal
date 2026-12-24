@@ -18,6 +18,7 @@ from allauth.socialaccount.models import SocialAccount
 from allauth.socialaccount.providers.base.constants import AuthProcess
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.shortcuts import redirect
 from django.utils.translation import gettext_lazy as _
@@ -403,6 +404,14 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
 
         existing_email = self._address_to_connect(email)
         if existing_email is None:
+            # allauth signs up nobody whose address is on another account, verified or not. It then
+            # sends people to a page this project does not route, which ended in a server error.
+            UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
+            rows = EmailAddress.objects.filter(email__iexact=email).values_list("email", flat=True)
+            taken = any(is_same_address(address, email) for address in rows)
+            if taken or UserModel.objects.for_login_email(email) is not None:
+                logger.warning("Discord email is on another account that it cannot open; refused")
+                raise ImmediateHttpResponse(redirect("/accounts/login/?error=email_unverified"))
             return  # No existing account, so allauth will call save_user for a new signup
 
         existing_user = existing_email.user

@@ -1515,20 +1515,23 @@ class TestUnverifiedStub:
         assert "error=email_unverified" in response.headers["Location"]
         assert not user_model.objects.exists()
 
+    @patch.object(
+        SocialAccountAdapter, "_fetch_member_role_ids", new=staticmethod(lambda **_: {"111"})
+    )
     def test_unverified_secondary_address_is_not_claimed(
-        self,
-        adapter: SocialAccountAdapter,
-        rf: RequestFactory,
-        user_model: type[Any],
+        self, rf: RequestFactory, discord_settings: Any, user_model: type[Any]
     ) -> None:
-        """An unproven extra address of another account does not hand that account over."""
+        """An unproven extra address does not hand the account over, nor end in a server error."""
         other = user_model.objects.create_user(email="other@example.com")
         EmailAddress.objects.create(user=other, email="extra@example.com", verified=False)
-        sl = _make_sociallogin(email="extra@example.com", verified=True)
+        request = _anonymous_request(rf)
 
-        adapter._connect_to_existing_account(rf.get("/"), sl)
+        with request_context(request):
+            response = complete_login(request, _real_sociallogin(request, "extra@example.com"))
 
-        sl.connect.assert_not_called()
+        assert response is not None
+        assert "error=email_unverified" in response.headers["Location"]
+        assert not SocialAccount.objects.exists()
         assert EmailAddress.objects.get(email="extra@example.com").verified is False
 
 
