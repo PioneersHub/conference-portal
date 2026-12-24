@@ -122,6 +122,7 @@
                       hx-swap="outerHTML"
                       class="mt-2 space-y-2">
                   {% csrf_token %}
+                  <input type="hidden" name="seen" value="{{ question.content_digest }}" />
                   <label for="qa-answer-{{ question.id }}" class="sr-only">{% translate "Official answer" %}</label>
                   {% translate "Write an official answer (Markdown supported)..." as answer_placeholder %}
                   <textarea id="qa-answer-{{ question.id }}"

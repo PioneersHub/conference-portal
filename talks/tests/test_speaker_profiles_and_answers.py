@@ -229,7 +229,11 @@ class TestOfficialAnswersFlow:
 
         response = client.post(
             reverse("question_answer", kwargs={"question_id": question.pk}),
-            {"content": "Yes, tested on **3.14**.", "next": detail_url},
+            {
+                "content": "Yes, tested on **3.14**.",
+                "next": detail_url,
+                "seen": question.content_digest,
+            },
         )
         assert response.status_code == HTTPStatus.FOUND
         assert response["Location"] == detail_url
@@ -274,7 +278,7 @@ class TestOfficialAnswersFlow:
         # HTMX post on own talk succeeds and returns updated fragment containing the answer.
         ok = client.post(
             reverse("question_answer", kwargs={"question_id": own_q.pk}),
-            {"content": "Speaker reply here!"},
+            {"content": "Speaker reply here!", "seen": own_q.content_digest},
             headers={"HX-Request": "true"},
         )
         assert ok.status_code == HTTPStatus.OK
@@ -334,10 +338,11 @@ class TestOfficialAnswersFlow:
         # Pending question -> 409 on HTMX
         pending_resp = client.post(
             reverse("question_answer", kwargs={"question_id": pending_q.pk}),
-            {"content": "Too early"},
+            {"content": "Too early", "seen": pending_q.content_digest},
             headers={"HX-Request": "true"},
         )
         assert pending_resp.status_code == HTTPStatus.CONFLICT
+        assert "Only published questions can receive" in pending_resp.content.decode()
 
         # Blank content -> 422 on HTMX
         blank_resp = client.post(
@@ -350,7 +355,11 @@ class TestOfficialAnswersFlow:
         # Unsafe external next URL is ignored, falling back to talk_questions.
         redirect_resp = client.post(
             reverse("question_answer", kwargs={"question_id": approved_q.pk}),
-            {"content": "Good answer", "next": "https://evil.example.com/phish"},
+            {
+                "content": "Good answer",
+                "next": "https://evil.example.com/phish",
+                "seen": approved_q.content_digest,
+            },
         )
         assert redirect_resp.status_code == HTTPStatus.FOUND
         assert redirect_resp["Location"] == reverse("talk_questions", kwargs={"talk_id": talk.pk})

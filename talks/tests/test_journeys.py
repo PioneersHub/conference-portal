@@ -170,7 +170,7 @@ class TestAttendeeAndOrganizerJourneys:
         ans_text = "CPython uses incremental cyclic GC alongside reference counting."
         ans_resp = speaker_client.post(
             reverse("question_answer", args=[question.pk]),
-            {"content": ans_text},
+            {"content": ans_text, "seen": question.content_digest},
             HTTP_HX_REQUEST="true",
         )
         assert ans_resp.status_code == HTTPStatus.OK

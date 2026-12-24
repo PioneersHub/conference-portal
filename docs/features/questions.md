@@ -60,9 +60,10 @@ for the event, or an event open to anyone. If the author lost their ticket, an e
 403 as a new question. One account may edit 20 times in 10 minutes (`QA_EDIT_RATE_LIMIT`).
 
 A moderator's click applies only to the wording on the moderator's screen. If the author changed the
-question meanwhile, nothing happens and the moderator is asked to read it again. In Django Admin,
-the actions that approve or mark as answered leave out questions that changed after the page was
-opened.
+question meanwhile, nothing happens and the moderator is asked to read it again. The same holds for
+an official answer: it is not saved, and the message repeats its text so that it can be copied. In
+Django Admin, the actions that approve or mark as answered leave out questions that changed after
+the page was opened.
 
 A user can delete their own question; moderators can delete any question.
 

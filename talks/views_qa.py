@@ -897,6 +897,19 @@ def moderates_any_event(user: AbstractBaseUser | AnonymousUser) -> bool:
     return bool(getattr(user, "moderates_any_event", False))
 
 
+def _lock_question(question: Question) -> Question:
+    """Read *question* again under a row lock, so nobody can change it until the commit."""
+    return get_object_or_404(
+        Question.objects.select_for_update(of=("self",)).select_related("talk__event"),
+        pk=question.pk,
+    )
+
+
+def _saw_current_wording(request: HttpRequest, question: Question) -> bool:
+    """Return whether the page that sent this form (``seen``) showed the current wording."""
+    return constant_time_compare(request.POST.get("seen", ""), question.content_digest)
+
+
 def _moderate_question(
     request: HttpRequest,
     question_id: int,
@@ -919,12 +932,8 @@ def _moderate_question(
         # a 403 here would confirm a held question to someone who is not shown it.
         raise Http404
     with transaction.atomic():
-        # Locked and read again: the author may edit the question until the decision is stored.
-        question = get_object_or_404(
-            Question.objects.select_for_update(of=("self",)).select_related("talk__event"),
-            pk=question.pk,
-        )
-        if not constant_time_compare(request.POST.get("seen", ""), question.content_digest):
+        question = _lock_question(question)
+        if not _saw_current_wording(request, question):
             return _qa_error_response(
                 request,
                 _("This question was changed. Please read it again before you decide."),
@@ -979,6 +988,23 @@ def approve_question(request: HttpRequest, question_id: int) -> HttpResponse:
     )
 
 
+def _answer_refusal(request: HttpRequest, question: Question) -> StrOrPromise | None:
+    """Return why the locked *question* cannot take this official answer, or None if it can."""
+    # The wording first: an edit can also send the question back to moderation, and then the edit
+    # is the reason to tell. Someone who is not shown the question gets this answer in any case:
+    # another one for the right wording would let a speaker test guesses of a held text.
+    if not (
+        _question_is_visible_to(question, request.user) and _saw_current_wording(request, question)
+    ):
+        return _(
+            "This question was changed, so your answer was not saved. Copy your text, reload the "
+            "page and read the question again."
+        )
+    if question.status not in _PUBLIC_STATUSES:
+        return _("Only published questions can receive an official answer.")
+    return None
+
+
 @login_required
 @require_POST
 def create_answer(request: HttpRequest, question_id: int) -> HttpResponse:
@@ -988,17 +1014,18 @@ def create_answer(request: HttpRequest, question_id: int) -> HttpResponse:
     Restricted to event moderators and speakers linked to the talk via ``Speaker.user``. Pending
     and rejected questions cannot be answered here: answering one would either bypass moderation or
     attach an official reply to a hidden question.
+
+    Like a moderator's decision, the answer applies only to the wording on the screen. The author
+    can edit a published question while somebody writes the answer to it.
     """
-    question = _get_accessible_question(request.user, question_id, visible_only=True)
+    # Not ``visible_only``: a question can go back to moderation while a speaker writes the answer,
+    # and a 404 would lose the text without a reason. So speakers can learn that a held question
+    # exists on their own talk, but not what it says. Everyone else still gets the 404.
+    question = _get_accessible_question(request.user, question_id)
     if not can_answer_officially(request.user, question.talk):
+        if not _question_is_visible_to(question, request.user):
+            raise Http404
         raise PermissionDenied
-    if question.status not in _PUBLIC_STATUSES:
-        return _qa_error_response(
-            request,
-            _("Only published questions can receive an official answer."),
-            HTTPStatus.CONFLICT,
-            question.talk_id,
-        )
 
     form = AnswerForm(request.POST)
     if not form.is_valid():
@@ -1011,12 +1038,24 @@ def create_answer(request: HttpRequest, question_id: int) -> HttpResponse:
             question.talk_id,
         )
 
-    Answer.objects.create(
-        question=question,
-        user=cast("CustomUser", request.user),
-        content=form.cleaned_data["content"],
-        is_official=True,
-    )
+    content = form.cleaned_data["content"]
+    with transaction.atomic():
+        question = _lock_question(question)
+        refusal = _answer_refusal(request, question)
+        if refusal is not None:
+            # The message repeats the answer, because the redirect from the talk page loses it.
+            return _qa_error_response(
+                request,
+                f"{refusal}\n\n{_('Your text:')}\n{content}",
+                HTTPStatus.CONFLICT,
+                question.talk_id,
+            )
+        Answer.objects.create(
+            question=question,
+            user=cast("CustomUser", request.user),
+            content=content,
+            is_official=True,
+        )
     _flash(request, messages.SUCCESS, _("Official answer posted."))
 
     if wants_htmx_fragment(request):

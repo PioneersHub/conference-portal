@@ -13,7 +13,7 @@ from django.urls import reverse
 from model_bakery import baker
 
 from events.models import Event
-from talks.models import Talk
+from talks.models import Speaker, Talk
 from talks.models_qa import Answer, Question, QuestionVote
 from users.models import CustomUser
 
@@ -565,3 +565,89 @@ def test_a_decision_applies_only_to_the_wording_shown(client: Client, route: str
     assert question.status == "pending"
     data = {"seen": question.content_digest}
     assert client.post(url, data, headers=htmx).status_code == HTTPStatus.OK
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", ["moderator", "speaker"])
+class TestAnswerAppliesToTheWordingShown:
+    """The author may edit a published question while somebody writes the official answer."""
+
+    ANSWER = "Yes,\n- <b>always</b>"
+
+    def _question(self, client: Client, role: str) -> Question:
+        """Return a published question, with *client* signed in as someone who may answer it."""
+        user = baker.make(CustomUser, email="a@example.com")
+        talk = baker.make(Talk, event=baker.make(Event, visibility=Event.Visibility.PUBLIC))
+        if role == "moderator":
+            user.moderated_events.add(talk.event)
+        else:
+            talk.speakers.add(baker.make(Speaker, user=user, event=talk.event))
+        client.force_login(user)
+        return baker.make(Question, talk=talk, content="First", status="approved")
+
+    @pytest.mark.parametrize("page", ["talk_questions", "talk_detail"])
+    def test_both_forms_send_the_wording(self, client: Client, role: str, page: str) -> None:
+        """The view refuses an answer without it, so a form that forgets it would not work."""
+        question = self._question(client, role)
+
+        content = client.get(reverse(page, args=[question.talk_id])).content.decode()
+
+        assert f'name="seen" value="{question.content_digest}"' in content
+
+    @pytest.mark.parametrize("htmx", [True, False], ids=["htmx", "plain"])
+    @pytest.mark.parametrize(
+        "change",
+        [{"content": "Second"}, {"content": "Second", "status": "pending"}, {"status": "rejected"}],
+        ids=["edited", "edited-and-held", "rejected"],
+    )
+    def test_a_late_answer_is_refused_and_handed_back(
+        self, client: Client, role: str, change: dict[str, str], *, htmx: bool
+    ) -> None:
+        """Nothing is stored, and the message holds the typed text with its line breaks."""
+        question = self._question(client, role)
+        data = {"content": self.ANSWER, "seen": question.content_digest}
+        Question.objects.update(**change)
+
+        url = reverse("question_answer", args=[question.pk])
+        if htmx:
+            response = client.post(url, data, headers={"HX-Request": "true"})
+            assert response.status_code == HTTPStatus.CONFLICT
+        else:
+            response = client.post(url, data, follow=True)
+
+        assert not question.answers.exists()
+        content = response.content.decode()
+        # A speaker is not shown a rejected question, so its status is not the reason they get.
+        by_status = role == "moderator" and "content" not in change
+        reason = "Only published questions can" if by_status else "This question was changed"
+        assert reason in content
+        assert "Your text:\nYes,\n- &lt;b&gt;always&lt;/b&gt;</p>" in content
+        assert "whitespace-pre-wrap" in content
+
+    def test_an_answer_to_the_current_wording_is_stored(self, client: Client, role: str) -> None:
+        """After reading the new wording, the same person can answer."""
+        question = self._question(client, role)
+        Question.objects.update(content="Second")
+        question.refresh_from_db()
+
+        response = client.post(
+            reverse("question_answer", args=[question.pk]),
+            {"content": self.ANSWER, "seen": question.content_digest},
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        assert question.answers.count() == 1
+
+
+@pytest.mark.django_db
+def test_an_attendee_cannot_find_a_held_question_by_answering(client: Client) -> None:
+    """A 403 would confirm that a question exists at this id."""
+    event = baker.make(Event, visibility=Event.Visibility.PUBLIC)
+    question = baker.make(Question, talk=baker.make(Talk, event=event), status="pending")
+    client.force_login(baker.make(CustomUser, email="a@example.com"))
+
+    data = {"content": "Yes", "seen": question.content_digest}
+    response = client.post(reverse("question_answer", args=[question.pk]), data)
+
+    assert response.status_code == HTTPStatus.NOT_FOUND

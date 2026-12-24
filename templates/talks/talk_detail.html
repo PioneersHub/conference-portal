@@ -442,6 +442,7 @@
                             class="mt-2 space-y-2">
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{{ request.path }}" />
+                        <input type="hidden" name="seen" value="{{ question.content_digest }}" />
                         <label for="detail-answer-{{ question.id }}" class="sr-only">
                           {% trans "Official answer" %}
                         </label>
