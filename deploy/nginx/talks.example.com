@@ -59,14 +59,26 @@ limit_conn_zone $limit_key zone=files_conn:10m;
 
 # Access log without secrets.
 # The iCalendar feed URLs carry a bearer token in the path (calendar clients cannot log in), so the
-# log line shows <token> in its place. The format is "combined" with that one substitution.
+# log line shows <token> in its place. A query string can hold the code of a Discord sign-in or the
+# name of a person someone searched for, so <query> stands for it, in the referrer too. The path is
+# enough to find a request, and the app's own logs leave the query out as well.
+# Otherwise the format is "combined".
 map $request_uri $talks_masked_uri {
+    "~^(?<feed_head>/(?:talks/saved/feed|staffing/calendar)/)[^/?]+\.ics(?<feed_mid>[^?]*)\?" "${feed_head}<token>.ics${feed_mid}?<query>";
     "~^(?<feed_path>/(?:talks/saved/feed|staffing/calendar)/)[^/?]+\.ics(?<feed_rest>.*)$" "${feed_path}<token>.ics${feed_rest}";
+    "~^(?<plain_path>[^?]*)\?" "${plain_path}?<query>";
     default $request_uri;
+}
+map $http_referer $talks_masked_referer {
+    "" "-";
+    "~^(?<referer_head>[^?]*/(?:talks/saved/feed|staffing/calendar)/)[^/?]+\.ics(?<referer_mid>[^?]*)\?" "${referer_head}<token>.ics${referer_mid}?<query>";
+    "~^(?<referer_feed>[^?]*/(?:talks/saved/feed|staffing/calendar)/)[^/?]+\.ics(?<referer_rest>.*)$" "${referer_feed}<token>.ics${referer_rest}";
+    "~^(?<referer_path>[^?]*)\?" "${referer_path}?<query>";
+    default $http_referer;
 }
 log_format talks_masked '$remote_addr - $remote_user [$time_local] '
                         '"$request_method $talks_masked_uri $server_protocol" $status $body_bytes_sent '
-                        '"$http_referer" "$http_user_agent"';
+                        '"$talks_masked_referer" "$http_user_agent"';
 
 # Drop requests with an empty User-Agent.
 # All real browsers and the Let's Encrypt ACME client send one.

@@ -134,16 +134,22 @@ auth middleware and a DB session lookup):
 The static and media locations use the `^~` prefix match so legitimate asset URLs win over the regex
 exploit-path patterns and are never tested against them.
 
-### Access log without feed tokens
+### Access log without secrets
 
-Calendar clients cannot log in, so the iCalendar feed URLs (`/talks/saved/feed/{token}.ics` and
-`/staffing/calendar/{token}.ics`) carry a secret token in the path. Both server blocks write the
-access log in the `talks_masked` format. It is the standard `combined` format, but it shows
-`<token>` in place of the feed token. The `log_format` and its `map` live in the `http{}` context,
-next to the rate-limit zones.
+Both server blocks write the access log in the `talks_masked` format. It is the standard `combined`
+format with two changes:
 
-The nginx error log can still show the full request line when the upstream fails. Restrict who can
-read `/var/log/nginx/`.
+- `<token>` stands for the secret token in the iCalendar feed URLs (`/talks/saved/feed/{token}.ics`
+    and `/staffing/calendar/{token}.ics`). Calendar clients cannot log in, so these URLs carry the
+    token in the path.
+- `<query>` stands for every query string, in the request and in the referrer. It can hold the code
+    of a Discord sign-in, or the name of a person someone searched for in the admin.
+
+The `log_format` and its `map` blocks live in the `http{}` context, next to the rate-limit zones.
+
+The nginx error log cannot be masked this way. It shows the full request line when the upstream
+fails or a limit is reached. Restrict who can read `/var/log/nginx/` and keep the error log for a
+short time only.
 
 ### Compression
 
