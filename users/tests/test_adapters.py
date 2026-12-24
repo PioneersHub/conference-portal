@@ -13,7 +13,12 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from events.models import Event
-from users.adapters import OAUTH_BEARER_CACHE_KEY, AccountAdapter
+from users.adapters import (
+    OAUTH_BEARER_CACHE_KEY,
+    AccountAdapter,
+    _is_whitelisted,
+    _may_receive_token,
+)
 from users.models import CustomUser
 from users.ticket_details import VALIDATION_API_INCLUDE
 
@@ -708,3 +713,19 @@ def test_only_a_json_true_counts_as_a_ticket(
     details = adapter._validate_email_for_event("a@example.com", "hash", event)
     assert (details is not None) is admitted
     assert adapter.can_login_by_email("a@example.com") is admitted
+
+
+@pytest.mark.parametrize("host", ["other-api.example.com", "api.example.com.evil.example"])
+def test_the_token_goes_to_the_exact_host_only(settings: Settings, host: str) -> None:
+    """A similar host name does not get the ticket API token."""
+    settings.EMAIL_VALIDATION_API_OAUTH2_HOSTS = ["api.example.com"]
+    assert not _may_receive_token(f"https://{host}/validate")
+    assert _may_receive_token("https://api.example.com/validate")
+
+
+@pytest.mark.parametrize("email", ["xada@example.com", "ada@example.com.evil.example", "ada"])
+def test_the_whitelist_wants_the_whole_address(settings: Settings, email: str) -> None:
+    """An address that only contains a listed one is not listed."""
+    settings.AUTHORIZED_EMAILS_WHITELIST = ["ada@example.com"]
+    assert not _is_whitelisted(email, "")
+    assert _is_whitelisted("ada@example.com", "")
