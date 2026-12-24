@@ -76,7 +76,7 @@ tests whenever you change behavior.
 Reports are written under `reports/`:
 
 - `reports/lcov.info` - LCOV, picked up by editor coverage gutters and other tooling
-- `reports/coverage.xml` - Cobertura XML, uploaded to SonarCloud by the CI/SonarQube pipeline
+- `reports/coverage.xml` - Cobertura XML, which a local SonarQube upload reads (CI uploads nothing)
 
 The terminal report (`--cov-report=term`) gives you the per-file summary at the end of a run. For a
 browsable HTML report, add the flag yourself:

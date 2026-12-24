@@ -110,7 +110,7 @@ jobs:
   # max_length, makes select_for_update a no-op, and differs on constraints, time zone casts and
   # regex behavior, so a bug of that kind passes "quality" above and only fails in production.
   #
-  # No coverage here: "quality" owns the coverage numbers and the SonarQube upload.
+  # No coverage here: "quality" owns the coverage numbers.
   tests-postgres:
     runs-on: ubuntu-latest
     # The suite takes about a minute; a hung database connection must not hold a runner for 6 hours.
