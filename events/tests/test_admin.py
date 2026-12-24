@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from django.contrib.admin import AdminSite
+from django.contrib.auth.models import Permission
 from django.urls import reverse
 from model_bakery import baker
 
@@ -290,3 +291,25 @@ class TestDiscordRoleRights:
         assert response.status_code == HTTPStatus.FOUND, response.context["errors"]
         row = DiscordRoleRights.objects.get(event=event)
         assert (row.role, row.rights()) == ("video", {"edit_talks"})
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("right", ["add_event", "change_event", "view_event"])
+def test_the_picker_is_only_for_those_who_may_see_users(client: Client, right: str) -> None:
+    """Event staff read no address of other people, and saving keeps the event's members."""
+    staff = CustomUser.objects.create_user(email="staff@example.com", is_staff=True)
+    staff.user_permissions.add(Permission.objects.get(codename=right))
+    event = baker.make(Event, slug="branding", year=2026, theme_color=DEFAULT_THEME_COLOR)
+    member = CustomUser.objects.create_user(email="member@example.com")
+    event.users.add(member)
+    client.force_login(staff)
+    change = reverse("admin:events_event_change", args=[event.pk])
+    page = client.get(reverse("admin:events_event_add") if right == "add_event" else change)
+
+    assert page.status_code == HTTPStatus.OK
+    assert "member@example.com" not in page.content.decode()
+    if right == "change_event":
+        data = {"name": "Renamed", "slug": event.slug, "year": 2026, "visibility": "hidden"}
+        client.post(change, data | {"qa_mode": "open", "theme_color": DEFAULT_THEME_COLOR})
+        assert Event.objects.get(pk=event.pk).name == "Renamed"
+        assert list(event.users.all()) == [member]

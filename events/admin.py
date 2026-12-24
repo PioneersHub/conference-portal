@@ -1,6 +1,6 @@
 """Admin interface for events."""
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from django import forms
 from django.conf import settings
@@ -72,13 +72,15 @@ class EventAdminForm(KeepConcurrentChangesMixin, forms.ModelForm[Event]):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         """Pre-populate the users field with the event's current users."""
         super().__init__(*args, **kwargs)
-        if self.instance.pk:
+        if self.instance.pk and "users" in self.fields:
             self.fields["users"].initial = self.instance.users.all()
 
     def _save_m2m(self) -> None:
         """Persist the reverse users relation alongside the standard M2M save."""
         super()._save_m2m()  # type: ignore[misc]
-        self.instance.users.set(self.cleaned_data.get("users", []))
+        # Someone who may not see the users has no such field. Their save must keep every member.
+        if "users" in self.cleaned_data:
+            self.instance.users.set(self.cleaned_data["users"])
 
 
 class SocialCardTemplateInline(admin.TabularInline[SocialCardTemplate, Event]):
@@ -231,6 +233,27 @@ class EventAdmin(admin.ModelAdmin[Event]):
             if obj
             else []
         )
+
+    def _may_pick_users(self, request: HttpRequest, obj: Event | None) -> bool:
+        """Return whether this person may see the users and change who has access."""
+        may_save = self.has_change_permission(request, obj) if obj else True
+        return may_save and cast("CustomUser", request.user).has_perm("users.view_customuser")
+
+    def get_fieldsets(self, request: HttpRequest, obj: Event | None = None) -> Any:
+        """Leave out the user picker for those who may not see users: it lists every address."""
+        fieldsets = super().get_fieldsets(request, obj)
+        if self._may_pick_users(request, obj):
+            return fieldsets
+        return [entry for entry in fieldsets if "users" not in entry[1]["fields"]]
+
+    def get_form(  # type: ignore[override]
+        self, request: HttpRequest, obj: Event | None = None, **kwargs: Any
+    ) -> Any:
+        """Remove the field as well: left in, it would arrive empty and remove every member."""
+        form = super().get_form(request, obj, **kwargs)
+        if not self._may_pick_users(request, obj):
+            del form.base_fields["users"]
+        return form
 
     @admin.display(boolean=True, description=_("API configured"))
     def validation_api_url_set(self, obj: Event) -> bool:
