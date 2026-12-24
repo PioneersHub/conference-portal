@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Self, cast
 
 import httpx2
 from django.conf import settings
+from django.core.management import CommandError
 from pydantic import ValidationError
 from tenacity import (
     RetryCallState,
@@ -105,6 +106,22 @@ def throttle[**P, R](calls: int, seconds: int = 1) -> Callable[[Callable[P, R]],
     return decorator
 
 
+def _refuse_untrusted_host(url: httpx2.URL) -> None:
+    """
+    Raise ``CommandError`` unless the API token may be sent to *url*.
+
+    One token serves the whole site, but each event's Pretalx URL is typed into the admin. Without a
+    check, anyone allowed to edit an event could collect the token on a server of their own.
+    """
+    trusted = {host.strip().lower() for host in settings.PRETALX_API_HOSTS}
+    if url.scheme != "https" or url.host.lower() not in trusted:
+        msg = (
+            f"The Pretalx token is not sent to {url.scheme}://{url.host}. "
+            "Use https and a host listed in PRETALX_API_HOSTS."
+        )
+        raise CommandError(msg)
+
+
 class PretalxClient:
     """
     Minimal synchronous client for the Pretalx REST API.
@@ -167,11 +184,12 @@ class PretalxClient:
         params: httpx2.QueryParams | dict[str, Any] | None = None,
     ) -> httpx2.Response:
         """Issue a single GET against *endpoint* (a path, joined onto the configured base URL)."""
+        url = httpx2.URL(self._api_base_url).join(endpoint).copy_merge_params(params or {})
         headers = {"Pretalx-Version": self._api_version}
         if self._api_token:
+            _refuse_untrusted_host(url)
             headers["Authorization"] = f"Token {self._api_token}"
 
-        url = httpx2.URL(self._api_base_url).join(endpoint).copy_merge_params(params or {})
         logger.debug("GET %s", url)
         return self._http.get(url, headers=headers)
 

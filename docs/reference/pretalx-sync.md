@@ -230,6 +230,8 @@ them at different minutes: a job that finds the lock taken exits with an error.
 Set these environment variables in `django-vars.env` or `docker/.env`:
 
 - `PRETALX_API_TOKEN`: required Pretalx API bearer token.
+- `PRETALX_API_HOSTS`: hosts that may receive the token, `pretalx.com` by default. Add the host of
+    your own Pretalx server, or the import stops with an error that names this setting.
 - `DEFAULT_EVENT`: default event slug used when `--event-slug` is omitted and by Check Pretalx now.
 - `PRETALX_DIGEST_RECIPIENTS`: digest email recipient list, empty for `ADMINS`, or `-` to disable.
 - `ADMIN_NAMES` and `ADMIN_EMAILS`: populate Django `ADMINS` for default digest delivery.

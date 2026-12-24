@@ -313,6 +313,7 @@ importer modes and workflow.
 | Variable                    | Default                | Purpose                                                                        |
 | --------------------------- | ---------------------- | ------------------------------------------------------------------------------ |
 | `PRETALX_API_TOKEN`         | empty                  | API token used by `import_pretalx_talks`.                                      |
+| `PRETALX_API_HOSTS`         | `pretalx.com`          | Hosts that may receive the token, comma-separated. Always over https.          |
 | `PICKLE_PRETALX_TALKS`      | `False`                | Cache fetched Pretalx data to disk to speed up repeated imports.               |
 | `PRETALX_DIGEST_RECIPIENTS` | falls back to `ADMINS` | Recipients of the detect-only summary email. Set to `-` to disable the digest. |
 

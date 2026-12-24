@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 import httpx2
 import pytest
+from django.core.management import CommandError
 
 from talks.management.commands._pretalx import client as client_mod
 from talks.management.commands._pretalx.client import (
@@ -33,6 +34,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import respx
+    from pytest_django import Settings
 
 
 _HOST = "pretalx.com"
@@ -477,3 +479,44 @@ def test_retries_stop_when_the_time_budget_is_spent(
         client.submissions("evt")
 
     assert len(httpx2_mock.calls) == 1
+
+
+@pytest.mark.httpx2(assert_all_called=False)
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.example/",
+        "http://pretalx.com/",
+        "https://pretalx.com@evil.example/",
+        "https://pretalx.com.evil.example/",
+    ],
+)
+def test_the_token_stays_away_from_other_hosts(url: str, httpx2_mock: respx.Router) -> None:
+    """The client refuses before any request leaves."""
+    httpx2_mock.get().respond(json=_page([]))
+    with pytest.raises(CommandError, match="PRETALX_API_HOSTS"):
+        PretalxClient("tok", url).submissions("evt")
+    assert not httpx2_mock.calls
+
+
+@pytest.mark.httpx2(assert_all_called=False)
+def test_a_next_link_cannot_lead_the_token_away(httpx2_mock: respx.Router) -> None:
+    """Of the link to the next page only the path and the parameters are used, not the host."""
+    elsewhere = httpx2_mock.get(host="evil.example").respond(json=_page([]))
+    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(
+        json=_page([_sub("AAA")], "https://evil.example/page2")
+    )
+    httpx2_mock.get(host=_HOST, path="/page2").respond(json=_page([]))
+
+    _client().submissions("evt")
+
+    assert not elsewhere.called
+
+
+def test_another_host_works_once_it_is_listed(
+    httpx2_mock: respx.Router, settings: Settings
+) -> None:
+    """A site with its own Pretalx server names it in the setting."""
+    settings.PRETALX_API_HOSTS = ["Talks.example.com"]
+    httpx2_mock.get(host="talks.example.com").respond(json=_page([]))
+    assert PretalxClient("tok", "https://talks.example.com/").submissions("evt") == []

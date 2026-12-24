@@ -978,6 +978,8 @@ DJANGO_STRUCTLOG_STATUS_4XX_LOG_LEVEL = logging.INFO
 # Pretalx
 # --------------------------------------------------------------------------------------------------
 PRETALX_API_TOKEN = env("PRETALX_API_TOKEN", default="")
+# The only hosts that may receive the token. Each event's Pretalx URL is typed into the admin.
+PRETALX_API_HOSTS = env.list("PRETALX_API_HOSTS", default=["pretalx.com"])
 
 # Default event slug shown pre-selected on the login page
 DEFAULT_EVENT = env("DEFAULT_EVENT", default="")
