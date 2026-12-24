@@ -31,6 +31,7 @@ from events.models import Event
 from users.models import EventAccessGrant, access_source_for
 from users.pending_access import PendingAccess
 from users.ticket_details import VALIDATION_API_INCLUDE, TicketDetails
+from users.ticket_recheck import proven_addresses, recheck_tickets
 from utils.durations import minutes_for_display
 from utils.email_utils import MAIL_ERRORS, email_for_log
 
@@ -499,6 +500,39 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
             logger.exception("Unexpected error %s", context_msg, email=email_hash)
         return None
 
+    @staticmethod
+    def _ticket_api_for(event: Event | None) -> str:
+        """Return the address of the event's own ticket API, or else of the fallback."""
+        if event and event.validation_api_url:
+            return event.validation_api_url
+        return str(getattr(settings, "EMAIL_VALIDATION_API_URL_FALLBACK", ""))
+
+    def _still_has_ticket(self, email: str, event: Event) -> bool | None:
+        """
+        Return whether *email* has a ticket for *event*, or None when nobody can say.
+
+        Only a literal ``false`` is a no here. A timeout or a broken answer must not cost anyone the
+        access they already have.
+        """
+        api_url = self._ticket_api_for(event)
+        if not api_url:
+            return None
+        email_hash = email_for_log(email)
+        data = self._safe_call_validation_api(email, api_url, email_hash, "checking a ticket again")
+        if _holds_ticket(data):
+            return True
+        return False if data and data.get("valid") is False else None
+
+    def recheck_tickets(self, user: CustomUser) -> list[Event]:
+        """
+        Ask again about the tickets of *user* where events want it, and return the events lost.
+
+        An account with a whitelisted address needs no ticket, whichever of its addresses was used.
+        """
+        if _whitelisted_emails().intersection(proven_addresses(user)):
+            return []
+        return recheck_tickets(user, self._still_has_ticket)
+
     def _validate_email_for_event(
         self,
         email: str,
@@ -511,11 +545,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         Returns the parsed :class:`TicketDetails` when valid, or ``None`` when rejected.
         """
         own_api = bool(event and event.validation_api_url)
-        if event and own_api:
-            api_url = event.validation_api_url
-        else:
-            api_url = getattr(settings, "EMAIL_VALIDATION_API_URL_FALLBACK", "")
-
+        api_url = self._ticket_api_for(event)
         if not api_url:
             logger.info(
                 "No validation API configured; denying non-privileged auth",

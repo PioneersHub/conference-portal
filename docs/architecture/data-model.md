@@ -86,6 +86,9 @@ Key fields:
 - `validation_api_url` - external API that confirms a user bought a ticket for this event. Blank
     uses `EMAIL_VALIDATION_API_URL_FALLBACK`; without one, no ticket opens the event. Skipped
     entirely for a `public` event, which accepts any email.
+- `recheck_tickets` - ask the ticket API again at each sign-in, and end the access with the ticket.
+    Off by default. See
+    [Checking tickets again](../getting-started/authentication.md#checking-tickets-again).
 - `show_rating_summary` - whether regular users see the average rating and count. The event's
     moderators always see summaries.
 - `open_spaces_enabled` - opt-in flag enabling the attendee Open Spaces, BoF, and Lightning Talk

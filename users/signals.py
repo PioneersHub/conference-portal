@@ -11,6 +11,7 @@ import ipaddress
 from typing import TYPE_CHECKING, Any, cast
 
 import structlog
+from allauth.account.adapter import get_adapter
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.adapter import get_adapter as get_social_adapter
 from allauth.socialaccount.models import SocialAccount
@@ -25,6 +26,7 @@ from django.contrib.auth.signals import (
 )
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
+from django.db import transaction
 from django.db.models import Q
 from django.db.models.signals import post_delete, pre_delete
 from django.dispatch import receiver
@@ -33,10 +35,12 @@ from users.adapters_social import DISCORD_PROVIDER
 from users.discord_rights import sync_discord_rights, take_back_admin_flags
 from users.models import CustomUser
 from users.pending_access import apply_pending_login_access
+from users.templatetags.access_tags import ENDED_ACCESS_KEY
 from utils.email_utils import email_for_log
 
 
 if TYPE_CHECKING:
+    from users.adapters import AccountAdapter
     from users.adapters_social import SocialAccountAdapter
 
 
@@ -116,6 +120,27 @@ def on_user_logged_in_grant_access(
     """Apply the event access the login form earned, now that the login code proved the email."""
     del sender, _kwargs
     apply_pending_login_access(request, user)
+
+
+@receiver(user_logged_in)
+def on_user_logged_in_check_tickets(
+    sender: type[Any],
+    request: Any,
+    user: Any,
+    **_kwargs: Any,
+) -> None:
+    """Ask the ticket API again, for the events that want it at every sign-in."""
+    del sender, _kwargs
+
+    def check() -> None:
+        adapter = cast("AccountAdapter", get_adapter(request))
+        if ended := adapter.recheck_tickets(user):
+            # The next page tells them.
+            request.session[ENDED_ACCESS_KEY] = [event.name for event in ended]
+
+    # After the commit, so that a slow API does not keep a transaction open. Robust, because the
+    # sign-in is done by then: an error here must not turn it into an error page.
+    transaction.on_commit(check, robust=True)
 
 
 @receiver(social_account_added)

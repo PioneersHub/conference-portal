@@ -58,7 +58,8 @@ decide whether an email address can request a code in this order:
 
 1. Whitelist or superuser: addresses in `AUTHORIZED_EMAILS_WHITELIST` (case-insensitive, whitespace
     trimmed) and active superusers always pass.
-2. Existing event membership: active users already linked to the selected event pass right away.
+2. Existing event membership: active users already linked to the selected event pass right away. An
+    event can [check their tickets again](#checking-tickets-again) once they have signed in.
 3. Public event: if the selected event visibility is `PUBLIC`, any valid email passes without
     calling an API.
 4. Validation API: the app calls the event's `validation_api_url` (or
@@ -100,6 +101,28 @@ fields once the login code is entered:
 
 A later ticket check never takes these rights away, because administrators also give them by hand.
 Older APIs that ignore `include` return `valid` alone and copy no extra fields.
+
+### Checking tickets again
+
+One successful ticket check is enough. People who have access to an event keep it, also when the
+ticket is cancelled or passed on later. This keeps the load on the ticket API low.
+
+To check again, switch on "Check tickets again" (`Event.recheck_tickets`) on the event's admin page.
+Each time a ticket holder signs in, with an email code or with Discord, the app then asks the ticket
+API about all their verified addresses. If the API answers `"valid": false` (or 404) for every one
+of them, the app removes the access and the stored ticket, and tells the person. This also counts
+when they picked another event on the form. Their other open sessions lose the access at the same
+moment. The next time they ask for a code for this event, they get none.
+
+- No clear answer, such as a timeout or a server error, changes nothing.
+- Only access that came from a ticket can end this way. Superusers, accounts with a whitelisted
+    address, people with a right at the event, and access given by an administrator, a Discord role
+    or a merged account are not checked.
+- The check runs after the sign-in, so typing somebody's address on the form does not start it. A
+    person who stays signed in is not checked.
+- After an API answered "no" by mistake, people get their access back with the next sign-in for the
+    event.
+- A Discord role that may sign in still opens the `DEFAULT_EVENT`, with or without a ticket.
 
 ### Code lifetime and rate limits
 

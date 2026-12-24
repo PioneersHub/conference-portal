@@ -30,7 +30,7 @@ from users.adapters import AccountAdapter
 from users.adapters_social import SocialAccountAdapter, _DiscordNotInGuildError
 from users.admin import CustomUserAdmin
 from users.discord_rights import give_admin_flags, sync_discord_rights, take_back_admin_flags
-from users.models import EventAccessGrant
+from users.models import EventAccessGrant, grant_event_access
 
 
 if TYPE_CHECKING:
@@ -975,6 +975,23 @@ class TestTryMergeAccounts:
         # The per-event staff role moves with the membership, or the merge would demote them.
         assert current_user.staff_events.filter(pk=event.pk).exists()
 
+    def test_after_a_merge_the_role_gives_the_default_event(
+        self, settings: Any, user_model: type[Any]
+    ) -> None:
+        """As after any other way to connect Discord, a ticket check no longer ends the access."""
+        event = Event.objects.create(slug="pycon-2026", name="PyCon", recheck_tickets=True)
+        settings.DEFAULT_EVENT = "pycon-2026"
+        user = user_model.objects.create_user(email="ada@example.com")
+        grant_event_access(user, event, EventAccessGrant.Source.TICKET)
+        orphan = user_model.objects.create_user(email="orphan@example.com")
+        account = SocialAccount.objects.create(user=orphan, provider="discord", uid="42")
+        sociallogin = SocialLogin(user=orphan, account=account)
+
+        SocialAccountAdapter()._absorb_orphan(user, orphan, sociallogin)
+
+        grant = EventAccessGrant.objects.get(event=event)
+        assert (grant.user, grant.source) == (user, EventAccessGrant.Source.DISCORD_ROLE)
+
     @patch("users.adapters_social.get_account_adapter")
     def test_no_merge_when_no_verified_email(
         self,
@@ -1306,6 +1323,24 @@ class TestAddDefaultEvent:
         user.events.add(event)
         SocialAccountAdapter._add_default_event(user)
         assert user.events.count() == 1
+
+    @pytest.mark.parametrize(
+        ("recheck", "expected"),
+        [
+            (True, EventAccessGrant.Source.DISCORD_ROLE),
+            (False, EventAccessGrant.Source.TICKET),
+        ],
+    )
+    def test_the_role_takes_over_from_the_ticket(
+        self, settings: Any, user_model: type[Any], *, recheck: bool, expected: str
+    ) -> None:
+        """Otherwise the ticket check after this sign-in ends an access that the role gives."""
+        event = Event.objects.create(slug="pycon-2026", name="PyCon", recheck_tickets=recheck)
+        settings.DEFAULT_EVENT = "pycon-2026"
+        user = user_model.objects.create_user(email="test@example.com")
+        grant_event_access(user, event, EventAccessGrant.Source.TICKET)
+        SocialAccountAdapter._add_default_event(user)
+        assert EventAccessGrant.objects.get(user=user, event=event).source == expected
 
     def test_no_op_when_setting_empty(self, settings: Any, user_model: type[Any]) -> None:
         """No error when DEFAULT_EVENT is empty."""

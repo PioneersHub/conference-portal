@@ -361,8 +361,9 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         sociallogin.account.save(update_fields=["user_id"])
         sociallogin.user = current_user
 
-        # Grant Discord-role permissions to the current user.
+        # Grant what the Discord roles give. A merge never reaches ``on_account_added``.
         self._grant_role_permissions(current_user, self._matched_roles(sociallogin))
+        self._add_default_event(current_user)
 
         # Delete the orphan user. What cascades now is only what ``move_owned_rows`` left behind:
         # rows the kept account already had, and email addresses nobody verified.
@@ -505,6 +506,12 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         if not user.events.filter(pk=event.pk).exists():
             grant_event_access(user, event, EventAccessGrant.Source.DISCORD_ROLE)
             logger.info("Associated user with default event", user_pk=user.pk, event_slug=slug)
+        elif event.recheck_tickets:
+            # From now on the role opens the event for them. The check that follows this sign-in
+            # would otherwise end their access when the ticket is gone.
+            EventAccessGrant.objects.filter(
+                user=user, event=event, source=EventAccessGrant.Source.TICKET
+            ).update(source=EventAccessGrant.Source.DISCORD_ROLE)
 
     @staticmethod
     def _matched_roles(sociallogin: SocialLogin) -> set[str]:

@@ -3,6 +3,7 @@
 {% load i18n %}
 {% load nav_tags %}
 {% load staffing_tags %}
+{% load access_tags %}
 {% get_current_language as LANGUAGE_CODE %}
 <!DOCTYPE html>
 <html lang="{{ LANGUAGE_CODE }}">
@@ -221,6 +222,17 @@
       </div>
     {% endif %}
     <main class="app-main">
+      {% if user.is_authenticated %}
+        {# What a sign-in changed, on whichever page it leads to. #}
+        {% pop_ended_access as ended_access %}
+        {% for event in ended_access %}
+          <output class="block alert-warning mx-4 mt-4">
+            {% blocktranslate trimmed %}
+              Your ticket for {{ event }} is no longer valid, so your access has ended.
+            {% endblocktranslate %}
+          </output>
+        {% endfor %}
+      {% endif %}
       {% block content %}
       {% endblock content %}
     </main>

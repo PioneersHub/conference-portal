@@ -117,6 +117,19 @@ class Event(models.Model):
         ),
     )
 
+    # The default is also in the database, so the previous release can still add an event after this
+    # column is there.
+    recheck_tickets = models.BooleanField(
+        _("Check tickets again"),
+        default=False,
+        db_default=False,
+        help_text=_(
+            "Ask the ticket API again each time a ticket holder signs in, and take the access away "
+            "when the ticket is no longer valid. Normally off: one successful check is enough, and "
+            "the API gets fewer requests.",
+        ),
+    )
+
     is_active = models.BooleanField(
         default=True,
         help_text=_("Whether this event is currently active and visible on the site"),
