@@ -246,6 +246,7 @@ refuse_hooks_in_work_tree() {
     bd hooks install    # only if you use beads
 and then this script again."
             ;;
+        *) ;; # Outside the work tree, where no branch reaches.
     esac
     return 0
 }
