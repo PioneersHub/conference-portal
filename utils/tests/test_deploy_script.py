@@ -19,15 +19,19 @@ SCRIPT = Path(settings.BASE_DIR) / "docker" / "deploy" / "deploy-event.sh"
 TARGET = "talks.pycon.de"
 OLD_TAG = "aaaaaaa"
 NEW_TAG = "bbbbbbb"
+COMPOSE = "services: {}\n"
 
 # The database container exists, and the app container is healthy unless .env names a tag listed in
 # UNHEALTHY_TAGS. ``compose up`` fails for a tag listed in UP_FAILS_TAGS. ``create`` needs a command
-# after the image, as the real one does for the static image, which has none of its own.
+# after the static image, as the real one does, because that image has none of its own. ``cp`` to
+# standard output sends a tar archive.
 FAKE_DOCKER = """#!/bin/bash
 echo "$*" >> "$CALLS"
 tag="$(sed -n 's/^IMAGE_TAG=//p' "$HOME/talks.pycon.de/.env")"
 case "$*" in
-  create*) [[ $# -ge 3 ]] && echo container-id ;;
+  create*-static:*) [[ $# -ge 3 ]] && echo container-id ;;
+  create*) echo container-id ;;
+  cp*compose.yaml*) tar -cf - -C "$HOME/release" compose.yaml ;;
   exec*pg_dump*) echo "dump of the database" ;;
   *State.Running*) echo true ;;
   *State.Health*) [[ " $UNHEALTHY_TAGS " == *" $tag "* ]] && echo starting || echo healthy ;;
@@ -118,6 +122,9 @@ def server(tmp_path: Path) -> Server:
     env_file = tmp_path / TARGET / ".env"
     env_file.write_text(f"CONTAINER_PREFIX=talks # note\nIMAGE_TAG={OLD_TAG}\n")
     env_file.chmod(0o600)
+    (tmp_path / "release").mkdir()
+    for folder in ("release", TARGET):
+        (tmp_path / folder / "compose.yaml").write_text(COMPOSE)
     return Server(tmp_path)
 
 
@@ -216,3 +223,16 @@ def test_an_env_file_with_another_mode_stops_the_deploy(server: Server, mode: in
     assert result.returncode == 1
     assert f"has mode {mode:o}" in result.stderr
     assert server.calls == []
+
+
+def test_an_outdated_compose_file_is_reported(server: Server) -> None:
+    """New PostgreSQL and Redis images reach the server only with a new ``compose.yaml``."""
+    assert "::warning::" not in server.deploy().stdout
+    (server.compose_dir / "compose.yaml").write_text("services: {}  # last year's\n")
+
+    result = server.deploy()
+
+    assert result.returncode == 0, result.stderr
+    assert (
+        "::warning::talks.pycon.de: the compose.yaml on the server is not the one" in result.stdout
+    )

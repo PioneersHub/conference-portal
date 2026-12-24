@@ -72,6 +72,8 @@ Thumbs.db
 .dockerignore
 deploy/
 docker/compose*.yaml
+# Shipped in the image, for deploy-event to compare with the server's copy.
+!docker/compose.yaml
 docker/docker-bake.hcl
 docker/staticfiles/
 staticfiles/

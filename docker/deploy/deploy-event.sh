@@ -105,6 +105,12 @@ prev_tag="$(read_env_var IMAGE_TAG)"
 
 log "deploying ${target} -> ${tag} (previous: ${prev_tag:-none})"
 
+tmp="$(mktemp -d)"
+cid=""
+# shellcheck disable=SC2329  # invoked indirectly via the EXIT trap below
+cleanup() { [[ -z "$cid" ]] || docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$tmp"; }
+trap cleanup EXIT
+
 # 2. Pull both images at this exact tag.
 docker pull "${APP_IMAGE}:${tag}"
 docker pull "${STATIC_IMAGE}:${tag}"
@@ -136,6 +142,26 @@ if [[ "$VERIFY_ATTESTATION" == "true" ]]; then
   verify_attestation "${STATIC_IMAGE}:${tag}" || die "no valid provenance for ${STATIC_IMAGE}:${tag}"
 fi
 
+# 2c. This script changes only the image of the app. New PostgreSQL and Redis images, and any other
+#     change to compose.yaml, reach the server only when someone copies that file, so say when the two
+#     differ. Only a warning: a rollback to an older release always differs, and so does a hotfix that
+#     cannot wait for a new database container. "::warning::" makes GitHub show it on the run page.
+check_compose_file() {
+  local released
+  # Two containers are never open at once: this one is gone before the one for the static files.
+  cid="$(docker create "${APP_IMAGE}:${tag}")"
+  released="$(docker cp "${cid}:/app/compose.yaml" - 2>/dev/null | tar -xO 2>/dev/null)" || released=""
+  docker rm -f "$cid" >/dev/null
+  cid=""
+  if [[ -z "$released" ]]; then
+    log "${tag} holds no compose.yaml to compare with"
+  elif [[ "$released" != "$(cat "${COMPOSE_DIR}/compose.yaml")" ]]; then
+    printf '::warning::%s\n' "${target}: the compose.yaml on the server is not the one of ${tag}.\
+ Copy it to the server when you can restart the database; see docs/deployment/ci-cd.md."
+  fi
+}
+check_compose_file
+
 # 3. Extract the collected static assets from the static image and add them to the target's nginx
 #    cache dir. --chmod keeps files world-readable, so nginx can read them whichever user it
 #    runs as, without trying to preserve the root ownership baked into the image.
@@ -147,11 +173,6 @@ fi
 #
 #    The static image holds files and no command, and "docker create" refuses an image without one.
 #    "unused" stands in for it: the container is only copied from, never started.
-tmp="$(mktemp -d)"
-cid=""
-# shellcheck disable=SC2329  # invoked indirectly via the EXIT trap below
-cleanup() { [[ -z "$cid" ]] || docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$tmp"; }
-trap cleanup EXIT
 cid="$(docker create "${STATIC_IMAGE}:${tag}" unused)"
 docker cp "${cid}:/staticfiles/." "${tmp}/"
 rsync -rlpt --chmod=D755,F644 "${tmp}/" "${STATIC_DIR}/"

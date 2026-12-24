@@ -220,6 +220,10 @@ RUN python -c "\
     from ortools.sat.python import cp_model; cp_model.CpSolver(); \
     print('native import + TLS smoke test: OK')"
 
+# The Compose file of this release. The app does not read it: deploy-event compares it with the one on
+# the server, and warns when the database or Redis there still runs an older definition.
+COPY --chown=root:root --chmod=0444 ./docker/compose.yaml /app/compose.yaml
+
 # Run entrypoint script
 COPY --chown=root:root --chmod=0555 ./docker/docker-entrypoint.sh /usr/local/bin/
 

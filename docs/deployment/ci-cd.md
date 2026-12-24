@@ -242,7 +242,10 @@ chmod 600 ~/<target>/.env
 ```
 
 When a release changes `docker/compose.yaml` or needs a new setting, update the server by hand
-before you deploy it.
+before you deploy it. New PostgreSQL and Redis images reach a server only this way. If the file on
+the server differs from the one of the release, the deploy goes on and the run page shows a warning.
+Keep settings of one server out of `compose.yaml`: put them into a `compose.override.yaml` next to
+it, which Docker Compose reads too.
 
 A failed deploy rolls back to the `IMAGE_TAG` in `.env`, but only if that looks like a commit SHA.
 If the site already runs an image that was deployed by hand, with a tag such as `latest`, the first
