@@ -7,6 +7,7 @@ import socket
 from io import BytesIO
 from typing import TYPE_CHECKING, Any
 
+import httpx
 import httpx2
 import pytest
 from PIL import Image
@@ -15,6 +16,7 @@ from talks.management.commands._pretalx import avatars
 
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
     from pathlib import Path
 
     import respx
@@ -371,3 +373,19 @@ class TestPrefetchAvatarUrls:
         assert len(list(tmp_path.iterdir())) == len(urls)
         assert peak == 2  # noqa: PLR2004
         assert pool_timeouts == {None}
+
+
+def test_a_body_without_a_declared_length_is_counted(
+    httpx2_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A chunked response names no length, so only the counter stops it."""
+    monkeypatch.setattr(avatars, "_MAX_AVATAR_BYTES", 4)
+
+    async def _chunks() -> AsyncIterator[bytes]:
+        for _ in range(3):
+            yield b"abc"
+
+    httpx2_mock.get(_URL_SENT).mock(
+        side_effect=lambda _request: httpx.Response(200, content=_chunks())
+    )
+    assert avatars.download_avatar_bytes_sync(_URL) is None
