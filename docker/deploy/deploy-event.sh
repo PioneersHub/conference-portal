@@ -52,6 +52,11 @@ ATTESTATION_WORKFLOW="${ATTESTATION_REPO}/.github/workflows/deploy.yml"
 log() { printf '>> %s\n' "$*"; }
 die() { printf 'deploy-event: %s\n' "$*" >&2; exit 1; }
 
+# CI does not install this script, so the workflow compares this line with the script of the commit it
+# deploys and warns when the server has another version. It comes before everything that can stop the
+# script, or a deploy refused here would look like an outdated script.
+log "deploy-event $(sha256sum "${BASH_SOURCE[0]}" | cut -d' ' -f1)"
+
 # 0 would make the prune below delete every dump, the new one included.
 [[ "$BACKUP_KEEP" =~ ^[1-9][0-9]*$ ]] || die "BACKUP_KEEP must be a whole number of 1 or more"
 [[ "$HEALTH_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "HEALTH_TIMEOUT must be a whole number of 1 or more"

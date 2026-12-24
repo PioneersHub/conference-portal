@@ -50,6 +50,7 @@ jobs:
       version: ${{ steps.parse.outputs.version }}
       registry: ${{ steps.parse.outputs.registry }}
       tag: ${{ steps.parse.outputs.tag }}
+      script_sha256: ${{ steps.script.outputs.sha256 }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,6 +121,14 @@ jobs:
             exit 1
           fi
           echo "${GITHUB_SHA} is on main"
+
+      # The deploy job has no checkout, so it gets the hash of the script from here.
+      - name: Hash the deploy script of this commit
+        id: script
+        run: |
+          set -euo pipefail
+          sha256="$(sha256sum docker/deploy/deploy-event.sh | cut -d' ' -f1)"
+          echo "sha256=${sha256}" >> "$GITHUB_OUTPUT"
 
   checks:
     needs: setup # fail a bad target before spending a full test run on it
@@ -348,11 +357,14 @@ jobs:
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
           DEPLOY_TAG: ${{ needs.setup.outputs.tag }}
+          SCRIPT_SHA256: ${{ needs.setup.outputs.script_sha256 }}
         # StrictHostKeyChecking is set explicitly: ssh's default ("ask") happens to fail closed on
         # a runner with no tty, so an empty SSH_KNOWN_HOSTS is already refused, but that is a side
         # effect of the environment rather than a guarantee. The timeouts keep a silent server or a
         # dropped connection from hanging the job instead of failing it.
         run: |
+          set -euo pipefail
+          status=0
           ssh -i ~/.ssh/id_deploy \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
@@ -361,4 +373,14 @@ jobs:
             -o ConnectTimeout=15 \
             -o ServerAliveInterval=30 \
             -o ServerAliveCountMax=6 \
-            "${SSH_USER}@${SSH_HOST}" "${DEPLOY_TAG}"
+            "${SSH_USER}@${SSH_HOST}" "${DEPLOY_TAG}" | tee "${RUNNER_TEMP}/deploy.log" || status=$?
+          # Only a warning, because a rollback deploys a commit with an older script. It also comes
+          # after a failed deploy, since an outdated script can be the reason. 255 is ssh's own exit
+          # status: the connection failed, so a missing line says nothing about the script.
+          if [ "$status" -ne 255 ] &&
+            ! grep -qxF ">> deploy-event ${SCRIPT_SHA256}" "${RUNNER_TEMP}/deploy.log"; then
+            echo "::warning::The deploy-event script on the server is not the one of this commit." \
+              "That is normal when you go back to an older release. Otherwise install the current" \
+              "script: docs/deployment/ci-cd.md, step 3."
+          fi
+          exit "$status"

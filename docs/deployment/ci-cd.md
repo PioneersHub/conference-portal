@@ -168,7 +168,8 @@ Inspect `REGISTRY` and `ALLOWED_TARGETS` in
 [`docker/deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh).
 The script derives `COMPOSE_DIR=~/<target>` and `STATIC_DIR=/var/cache/<target>/staticfiles` from
 the target name. CI does not install it, so repeat this step whenever the script changes in the
-repository.
+repository. If the server has another version than the deployed commit, the run page shows a
+warning. After a rollback to an older release that is normal: keep the newer script.
 
 Copy and install the script on `<server>`:
 

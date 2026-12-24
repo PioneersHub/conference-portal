@@ -5,6 +5,7 @@ The script runs unattended on the production server, and the paths that matter m
 and its rollback, are the ones nobody exercises by hand.
 """
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+import yaml
 from django.conf import settings
 
 
@@ -273,6 +275,62 @@ def test_an_outdated_compose_file_is_reported(server: Server) -> None:
     assert (
         "::warning::talks.pycon.de: the compose.yaml on the server is not the one" in result.stdout
     )
+
+
+@pytest.mark.parametrize("tag", [NEW_TAG, "latest"], ids=["deployed", "refused"])
+def test_the_log_names_the_version_of_the_script(server: Server, tag: str) -> None:
+    """The workflow finds an outdated script by this line, also when the deploy is refused."""
+    digest = hashlib.sha256(SCRIPT.read_bytes()).hexdigest()
+
+    assert f">> deploy-event {digest}" in server.deploy(tag).stdout.splitlines()
+
+
+@pytest.mark.parametrize(
+    ("version_line", "status", "warns"),
+    [
+        (">> deploy-event current", 0, False),
+        (">> deploy-event current", 1, False),
+        (">> deploy-event older", 0, True),
+        ("", 0, True),
+        ("", 1, True),
+        ("", 255, False),
+    ],
+    ids=["current", "current-failed", "outdated", "no-line", "no-line-failed", "connection-lost"],
+)
+def test_the_workflow_warns_about_an_outdated_script(
+    tmp_path: Path, version_line: str, status: int, *, warns: bool
+) -> None:
+    """The warning stops nothing, and a failed deploy still fails the job."""
+    workflow = yaml.safe_load((settings.BASE_DIR / ".github/workflows/deploy.yml").read_text())
+    [command] = [
+        step["run"]
+        for step in workflow["jobs"]["deploy"]["steps"]
+        if step["name"] == "Trigger remote deploy"
+    ]
+    ssh = tmp_path / "ssh"
+    ssh.write_text(f"#!/bin/bash\necho '{version_line}'\nexit {status}\n")
+    ssh.chmod(0o755)
+
+    # "bash -e" is how GitHub runs a step.
+    result = subprocess.run(  # noqa: S603
+        [str(shutil.which("bash")), "-e", "-c", command],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "HOME": str(tmp_path),
+            "RUNNER_TEMP": str(tmp_path),
+            "SCRIPT_SHA256": "current",
+            "SSH_USER": "user",
+            "SSH_HOST": "host",
+            "DEPLOY_TAG": NEW_TAG,
+        },
+    )
+
+    assert result.returncode == status, result.stderr
+    assert ("::warning::" in result.stdout) is warns
 
 
 def test_dumps_leave_the_sessions_out(server: Server) -> None:
