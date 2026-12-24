@@ -3,8 +3,8 @@
 # NOT inside a server{} block.
 #
 # This file only covers the talks.example.com virtual host.
-# Make sure /etc/nginx/sites-available/default has catch-all default_server blocks for ports 80 and
-# 443 that return 444, otherwise direct-IP and wrong-Host scans still reach Django.
+# Install the file "default" next to this one as well. It is the catch-all for unknown host names;
+# without it, direct-IP and wrong-Host scans still reach Django.
 
 # Who a request counts for: the address, or the /64 network for IPv6. One IPv6 connection owns a
 # whole /64, so a client could otherwise take a fresh address, and a fresh allowance, every time.
@@ -105,7 +105,8 @@ server {
     access_log /var/log/nginx/access.log talks_masked;
 
     location / {
-        return 301 https://$host$request_uri;
+        # Not $host: that is whatever name the client sent.
+        return 301 https://$server_name$request_uri;
     }
 }
 

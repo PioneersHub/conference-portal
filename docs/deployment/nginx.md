@@ -8,7 +8,9 @@ Nginx sits in front of the Django container (uvicorn). It terminates TLS, serves
 media files straight from disk, blocks obvious scanner traffic before it ever reaches Django, and
 proxies everything else to uvicorn. The example virtual host lives at
 [`deploy/nginx/talks.example.com`](https://github.com/PioneersHub/conference-portal/blob/main/deploy/nginx/talks.example.com).
-Copy it per site and substitute the domain.
+Copy it per site and substitute the domain. The file
+[`deploy/nginx/default`](https://github.com/PioneersHub/conference-portal/blob/main/deploy/nginx/default)
+next to it drops requests for unknown host names.
 
 ## What the config does
 
@@ -194,6 +196,7 @@ Media files are served from `/var/opt/talks.example.com/media/` with a matching 
 The example config is a complete virtual host. Install it per site:
 
 ```bash
+sudo cp deploy/nginx/default /etc/nginx/sites-available/default
 sudo cp deploy/nginx/talks.example.com /etc/nginx/sites-available/${APP_DOMAIN}
 sudo ln -s /etc/nginx/sites-available/${APP_DOMAIN} /etc/nginx/sites-enabled/
 sudo certbot --nginx -d ${APP_DOMAIN}
@@ -208,12 +211,15 @@ there, Nginx refused the new files and goes on with the old ones, although `ngin
 reported no error. This happens when a limit zone keeps its name but gets another key or size. A new
 zone name solves it, and so does a restart, which drops the open connections of all sites.
 
-!!! danger "Add a catch-all default server"
+!!! danger "Install the catch-all default server"
 
-    The `limit_req_zone`/`limit_conn_zone`/`map` directives at the top of the file belong in the
-    `http{}` context, not inside a `server{}` block. Also make sure `/etc/nginx/sites-available/default`
-    has catch-all `default_server` blocks for ports 80 and 443 that return `444`. Otherwise direct-IP
-    and wrong-Host scans still reach Django.
+    `deploy/nginx/default` closes the connection for the bare IP address and for unknown host names.
+    Without it, such requests still reach Django. It replaces the file of the distribution, because
+    nginx accepts only one `default_server` per port. On a server with other sites, look at the existing
+    file first.
+
+    The `limit_req_zone`/`limit_conn_zone`/`map`/`geo` directives at the top of the site's file belong
+    in the `http{}` context, not inside a `server{}` block.
 
 ## Domain aliases and typo redirects
 

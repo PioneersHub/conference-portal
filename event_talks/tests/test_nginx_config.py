@@ -92,3 +92,12 @@ def test_the_access_log_hides_feed_tokens(path: str, rest: str, logged: str) -> 
     site = "https://talks.example.com"
     assert _mask("$request_uri $talks_masked_uri", request) == masked
     assert _mask("$http_referer $talks_masked_referer", site + request) == site + masked
+
+
+def test_unknown_hosts_are_refused() -> None:
+    """Without the catch-all, nginx answers them with the first site it finds."""
+    catch_all = (NGINX / "default").read_text(encoding="utf-8")
+    assert "listen 80 default_server;" in catch_all
+    assert "listen 443 ssl default_server;" in catch_all
+    assert "ssl_reject_handshake on;" in catch_all
+    assert "https://$host" not in SITE

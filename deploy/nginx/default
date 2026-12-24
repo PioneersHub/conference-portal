@@ -1,0 +1,15 @@
+# ─── Catch-all virtual host ───────────────────────────────────────────────────────────────────────
+# Install as /etc/nginx/sites-available/default, in place of the file of the distribution: nginx
+# accepts only one default_server per port.
+#
+# Without it, nginx answers a request for an unknown host name, or for the bare IP address, with the
+# first site it finds. This block closes the connection instead. For HTTPS it does so before the
+# certificate is sent, so a scan of the IP address does not learn which sites run here.
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    ssl_reject_handshake on;
+    return 444;
+}
