@@ -145,7 +145,8 @@ The Q&A page is almost entirely HTMX:
 - Vote, edit, delete, and every moderation button target `#question-list` and swap it out.
 - The list polls every 10 seconds (`hx-trigger="every 10s, poll-now"`) using `outerMorph` swap and
     `data-poll-when-visible` + `data-poll-pause-while-editing`, so new questions and votes appear
-    live while pausing automatically when the tab is hidden or an edit form is open.
+    live while pausing automatically when the tab is hidden, an edit form or answer panel is open,
+    or the list holds a typed answer that was not sent.
 - The active `status_filter` is threaded through every request via `hx-vals`, so an action taken
     while viewing "Answered" returns to the same filtered view.
 

@@ -331,12 +331,17 @@
   // poll-now trigger) when the tab is shown again, so a returning reader never waits out a whole
   // interval with stale live badges. Elements marked data-poll-pause-while-editing also skip
   // their poll while an inline edit form, open details panel, or focused text input is inside
-  // them so a periodic outerMorph never wipes unsaved edits or answers.
+  // them so a periodic outerMorph never wipes unsaved edits or answers. A typed text in a closed
+  // panel counts too: the morph would keep it, but change the question above it unnoticed.
   function hasActiveInlineForm(container) {
     if (!container.querySelector) { return false; }
     if (container.querySelector('form[data-editing-form], details[open]')) {
       return true;
     }
+    var hasDraft = Array.from(container.querySelectorAll('textarea')).some(function (field) {
+      return field.value.trim() !== field.defaultValue.trim();
+    });
+    if (hasDraft) { return true; }
     var active = document.activeElement;
     return Boolean(
       active &&
