@@ -39,6 +39,15 @@ def test_active_content_is_removed(markdown_source: str, must_not_contain: str) 
     assert must_not_contain not in rendered.lower()
 
 
+def test_a_link_keeps_only_its_address_and_title() -> None:
+    """A class could make a link look like a button of the portal, and an id could shadow ours."""
+    source = '<a href="https://example.com" title="t" class="btn" id="login" target="x">x</a>'
+    rendered = str(render_markdown(source))
+    assert 'href="https://example.com"' in rendered
+    assert 'title="t"' in rendered
+    assert not any(name in rendered for name in ("class", "id=", "target"))
+
+
 def test_an_ordinary_link_is_kept() -> None:
     """Sanitizing must not be so aggressive that a normal link in an abstract disappears."""
     rendered = str(render_markdown("[docs](https://example.com)"))
