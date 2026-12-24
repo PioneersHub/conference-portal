@@ -265,7 +265,9 @@ chmod 600 ~/<target>/.env
 When a release changes `docker/compose.yaml` or needs a new setting, update the server by hand
 before you deploy it. New PostgreSQL and Redis images reach a server only this way. If the file on
 the server differs from the one of the release, the deploy goes on and the run page shows a warning.
-Copy the folder `docker/postgres` together with it: it creates the database account of the app. Keep
+Copy the folder `docker/postgres` together with it: on a new server, it creates the database account
+of the app. PostgreSQL runs it by itself only for an empty database, so on a server with data follow
+[Update a server that already runs](operations.md#update-a-server-that-already-runs) instead. Keep
 settings of one server out of `compose.yaml`: put them into a `compose.override.yaml` next to it,
 which Docker Compose reads too.
 

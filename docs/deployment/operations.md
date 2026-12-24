@@ -60,6 +60,43 @@ from the crontab of the account that runs the backup:
 A deleted account needs no job: its sessions and its address in the admin history go with it. It
 stays in the backups until they are pruned.
 
+## Update a server that already runs
+
+A deploy changes only the image of the app. When a release changes one of these, update it by hand:
+
+- `compose.yaml` and the folder `docker/postgres`: look at the new file first.
+    - If its volume for PostgreSQL has another name, follow
+        [Upgrade PostgreSQL](#upgrade-postgresql-to-a-new-major-version). If `.env` has no
+        `APP_DB_USER` either, the new file does not work yet. So in step 1 there, between the `cp`
+        commands and the `pull`, copy the folder `docker/postgres` and change `.env` as in step 3 of
+        [the next section](#move-an-older-server-to-its-own-database-account-and-a-redis-password). At
+        the end, change the password of `POSTGRES_USER` as in its step 5.
+    - Otherwise, if `.env` has no `APP_DB_USER`, follow
+        [the next section](#move-an-older-server-to-its-own-database-account-and-a-redis-password).
+    - Otherwise copy both, and run `docker compose up -d --no-build --wait`.
+- `deploy-event`: set up the [provenance check](ci-cd.md#verifying-provenance-on-the-server), run
+    `chmod 600 .env`, and
+    [install the script again](ci-cd.md#3-install-the-deploy-script-once-per-server). Without the
+    first two, it stops every deploy.
+- The Nginx files: follow the [install steps](nginx.md#install-steps) without `ln -s` and `certbot`.
+    Keep the domain, the certificate lines, and the port of this server.
+- `backup_db.sh`: set `BACKUP_KEEP` in the cron job before you copy the script. Its first run
+    deletes all but that many dumps, so move older ones away if you want to keep them.
+- The cron jobs: [remove expired sessions](#remove-expired-sessions) every day.
+
+A value in `.env` wins over a new default. Compare the file with `docker/.env` from the repository,
+above all these settings, whose value in the template was changed in December 2026:
+
+| Setting                    | Old value  | Now          | Why                                                                    |
+| -------------------------- | ---------- | ------------ | ---------------------------------------------------------------------- |
+| `LOGIN_CODE_IP_RATE_LIMIT` | `60/5m/ip` | `1000/5m/ip` | A venue shares one address, so most people there would get no code     |
+| `LOG_EMAIL_HASH`           | `False`    | `True`       | `False` writes email addresses to the logs                             |
+| `DJANGO_CONN_MAX_AGE`      | `60`       | `0`          | Kept connections can use up those of PostgreSQL                        |
+| `SECURE_HSTS_PRELOAD`      | `true`     | `false`      | Browsers may then put the whole domain on a list that is hard to leave |
+
+The app reads `.env` when its container is created, so a change takes effect with the next deploy or
+with `docker compose up -d --no-build`.
+
 ## Move an older server to its own database account and a Redis password
 
 Until December 2026, the app signed in to PostgreSQL as `POSTGRES_USER`, which is a superuser, and
@@ -111,8 +148,9 @@ Run every command in the directory of the site's `compose.yaml`.
     docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\\password"'
     ```
 
-To go back, restore the old `compose.yaml` and the two old URLs. `POSTGRES_USER` can still read and
-change every table.
+To go back, restore the old `compose.yaml` and the two old URLs. After step 5, the password in the
+old `DATABASE_URL` no longer works: put the new one of `POSTGRES_USER` there. This account can still
+read and change every table.
 
 ## Upgrade PostgreSQL to a new major version
 
@@ -223,11 +261,16 @@ way back.
 
 The old volume still holds the data from before the migration. Anything written since Django started
 on the new version is only in the new database, so dump that one first if the site was already open.
+The old `.env` belongs to the old volume: it names the database account that exists there, and the
+image that fits its tables. If you have deployed a newer release since the migration, that deploy
+removed the CSS and JavaScript of the old image. In that case,
+[deploy the old release](ci-cd.md#rollback) again after the commands below.
 
 ```bash
 docker compose stop django
 docker compose rm --stop --force db
 cp -p compose.yaml.old compose.yaml
+cp -p .env.old .env
 docker compose up -d --no-build --wait
 ```
 
