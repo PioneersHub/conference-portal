@@ -219,7 +219,7 @@ Superusers have a password too, which counts only while the emergency switch is 
 4. Set the variable back to `false`, and restart again.
 
 Nothing limits how often someone may guess a password on that form, so do not leave the switch on.
-Passwords hash with Argon2 (`PASSWORD_HASHERS`).
+Passwords hash with Argon2 (`PASSWORD_HASHERS`), and `AUTH_PASSWORD_VALIDATORS` refuses weak ones.
 
 ### Account types
 

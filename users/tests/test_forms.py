@@ -50,6 +50,19 @@ class TestSuperUserCreationForm:
         assert not form.is_valid()
         assert "password2" in form.errors
 
+    @pytest.mark.parametrize("password", ["1", "password", "alexandra.muster"])
+    def test_weak_passwords_are_refused(self, password: str) -> None:
+        """The rules of AUTH_PASSWORD_VALIDATORS hold, the likeness to the email included."""
+        data = {
+            "email": "alexandra.muster@example.com",
+            "password1": password,
+            "password2": password,
+            "is_active": True,
+        }
+        form = SuperUserCreationForm(data=data)
+        assert not form.is_valid()
+        assert "password2" in form.errors
+
     def test_save_sets_superuser(self) -> None:
         """Set is_superuser=True and save a usable password on form save."""
         data = {

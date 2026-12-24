@@ -16,6 +16,7 @@ from allauth.socialaccount.forms import DisconnectForm
 from allauth.socialaccount.models import SocialAccount
 from django import forms
 from django.contrib.auth.forms import ReadOnlyPasswordHashField
+from django.contrib.auth.password_validation import validate_password
 from django.utils.translation import gettext_lazy as _
 
 from utils import turnstile
@@ -141,6 +142,21 @@ class SuperUserCreationForm(_VerifiedEmailIsFreeMixin, forms.ModelForm[CustomUse
             self.add_error("password2", _("The two password fields didn't match."))
 
         return cleaned_data
+
+    def _post_clean(self) -> None:
+        """
+        Apply AUTH_PASSWORD_VALIDATORS, which Django leaves to the form.
+
+        Not in ``clean``: only now does the instance hold the email address and the name, which one
+        of the rules compares the password with.
+        """
+        super()._post_clean()  # type: ignore[misc]
+        password = self.cleaned_data.get("password2")
+        if password:
+            try:
+                validate_password(password, self.instance)
+            except forms.ValidationError as error:
+                self.add_error("password2", error)
 
     def save(self, commit: bool = True) -> CustomUser:  # noqa: FBT001, FBT002
         """Save the superuser with password."""
