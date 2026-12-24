@@ -17,11 +17,10 @@ import structlog
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
 from django.utils.translation import gettext_lazy as _
-from sentry_sdk.integrations.django import DjangoIntegration
-from sentry_sdk.integrations.logging import LoggingIntegration
 
 from event_talks.sentry_options import (
     data_collection as sentry_data_collection,
+    integrations as sentry_integrations,
     scrubber as sentry_scrubber,
 )
 from utils.log_files import fall_back_to_console
@@ -1110,11 +1109,7 @@ if SENTRY_DSN:
         environment=SENTRY_ENVIRONMENT,
         # Errors are always captured; raise this to enable performance tracing.
         traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
-        integrations=[
-            DjangoIntegration(),
-            # Capture warnings+ as breadcrumbs; errors+ are sent as events.
-            LoggingIntegration(level=logging.WARNING, event_level=logging.ERROR),
-        ],
+        integrations=sentry_integrations(),
         # Never include email/user identifiers unless explicitly opted in. Matches the
         # existing LOG_EMAIL_HASH policy elsewhere in the project.
         data_collection=sentry_data_collection(send_pii=SENTRY_SEND_DEFAULT_PII),

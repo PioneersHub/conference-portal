@@ -1,14 +1,19 @@
 """Tests for ``event_talks.sentry_options``, the privacy side of the Sentry setup."""
 
+import asyncio
+import logging
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from unittest import mock
 
 import pytest
 import sentry_sdk
+from asgiref.sync import async_to_sync
+from django.core.handlers.asgi import ASGIHandler
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.transport import Transport
 
-from event_talks.sentry_options import data_collection, scrubber
+from event_talks.sentry_options import data_collection, integrations, scrubber
 from users.models import CustomUser
 
 
@@ -138,3 +143,44 @@ def test_nothing_personal_leaves_the_server_with_pii_off() -> None:
     assert "/talks/saved/feed/<token>.ics" in sent
     assert address not in sent
     assert "s3cr3t" not in sent
+
+
+async def _failing_request() -> None:
+    """Send a feed request with a secret in every place through the real ASGI handler."""
+    messages: asyncio.Queue[Any] = asyncio.Queue()
+    messages.put_nowait({"type": "http.request"})
+    names = [b"x-real-ip", b"x-forwarded-for", b"referer"]
+    scope: Any = {
+        "type": "http",
+        "method": "GET",
+        "path": "/talks/saved/feed/s3cr3t.ics",
+        "query_string": b"code=C0DE&q=ada%40example.com",
+        "headers": [(b"host", b"testserver"), *((name, b"203.0.113.77 ada%40") for name in names)],
+    }
+    with mock.patch.object(ASGIHandler, "resolve_request", side_effect=ValueError("boom")):
+        await ASGIHandler()(scope, messages.get, mock.AsyncMock())
+
+
+@pytest.mark.django_db
+def test_a_failed_login_and_a_failed_request_send_nothing_personal() -> None:
+    """The IP, the OAuth code, an encoded address and the feed token all stay here."""
+    transport = _KeepingTransport()
+    scrub = scrubber(send_pii=False)
+    client = sentry_sdk.Client(
+        dsn="https://key@sentry.example.com/1",
+        transport=transport,
+        integrations=integrations(),
+        data_collection=data_collection(send_pii=False),
+        before_send=scrub,
+        before_send_log=scrub,
+        before_send_span=scrub,
+    )
+    with sentry_sdk.isolation_scope() as scope:
+        scope.set_client(client)
+        logging.getLogger("auth").warning("login_failed ip=203.0.113.77")
+        async_to_sync(_failing_request)()
+        client.flush()
+
+    sent = "\n".join(transport.sent)
+    assert "boom" in sent
+    assert [text for text in ("203.0.113.77", "C0DE", "ada%40", "s3cr3t") if text in sent] == []

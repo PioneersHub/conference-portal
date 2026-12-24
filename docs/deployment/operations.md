@@ -226,6 +226,10 @@ The iCalendar feed URLs carry a secret token in the path. The app logs write `<t
 and so does the nginx access log. uvicorn writes no access log of its own (`--no-access-log`), so
 the token does not reach `docker logs` either.
 
+When `SENTRY_DSN` is set, errors go to Sentry, with earlier warnings as context. Sentry Logs are
+off. Query strings, the client IP, the referring page, email addresses, and feed tokens are removed
+first, so `auth.log` stays the only place that keeps the IP.
+
 If `DJANGO_LOGS_DIR` is not writable by UID 65532, the container still starts, prints
 `WARNING: log files disabled`, and sends all log events to `docker logs`. To restore file logging,
 fix ownership on the host logs directory with `ensure_permissions.sh` and restart the container.

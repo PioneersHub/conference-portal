@@ -312,3 +312,27 @@ def test_a_rate_limit_that_would_break_every_request_stops_the_start(env: dict[s
     with pytest.raises(subprocess.CalledProcessError) as error:
         _settings_in_fresh_process(env, "s.DEBUG")
     assert next(iter(env)) in str(error.value.stderr)
+
+
+@pytest.mark.parametrize("hook", ["before_send", "before_send_log", "before_send_span"])
+def test_sentry_gets_the_privacy_filter(hook: str) -> None:
+    """The Sentry client that settings.py creates masks addresses and feed tokens."""
+    dsn = {"SENTRY_DSN": "https://key@sentry.example.com/1"}
+    text = "Key (email)=(ada@example.com) /talks/saved/feed/s3cr3t.ics"
+    expression = f"s.sentry_sdk.get_client().options[{hook!r}]({{'message': {text!r}}}, {{}})"
+    masked = {"message": "Key (email)=(<email>) /talks/saved/feed/<token>.ics"}
+    assert _settings_in_fresh_process(dsn, expression) == masked
+
+
+def test_sentry_collects_nothing_personal() -> None:
+    """The options that keep identity, cookies, bodies and query strings here are connected."""
+    dsn = {"SENTRY_DSN": "https://key@sentry.example.com/1"}
+    collected = _settings_in_fresh_process(
+        dsn,
+        "{key: s.sentry_sdk.get_client().options['data_collection'][key] for key in "
+        "('user_info', 'stack_frame_variables', 'http_bodies', 'url_query_params')}",
+    )
+    assert isinstance(collected, dict)
+    assert collected["user_info"] is collected["stack_frame_variables"] is False
+    assert collected["http_bodies"] == []
+    assert collected["url_query_params"]["mode"] == "off"
