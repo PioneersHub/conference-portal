@@ -32,7 +32,14 @@ from django.views.generic import CreateView, ListView, UpdateView
 from django_htmx.http import reselect, reswap, retarget
 
 from utils import turnstile
-from utils.ratelimit import RateLimit, claim, question_limits, refund, seconds_until_reset
+from utils.ratelimit import (
+    RateLimit,
+    account_identities,
+    claim,
+    question_limits,
+    refund,
+    seconds_until_reset,
+)
 
 from .forms_qa import AnswerForm, QuestionForm
 from .models import Talk, can_answer_officially, is_qa_moderator, user_can_join_qa
@@ -339,10 +346,13 @@ class QuestionCreateView(LoginRequiredMixin, CreateView[Question, forms.ModelFor
         buckets. Getting that wrong would leak allowance in one direction or the other.
         """
         per_talk, overall = question_limits()
-        user_pk = self.request.user.pk
-        return (
-            (_QA_QUESTION_SCOPE, f"{user_pk}:{self.talk.pk}", per_talk),
-            (_QA_QUESTION_SCOPE, str(user_pk), overall),
+        return tuple(
+            allowance
+            for identity in account_identities(cast("CustomUser", self.request.user))
+            for allowance in (
+                (_QA_QUESTION_SCOPE, f"{identity}:{self.talk.pk}", per_talk),
+                (_QA_QUESTION_SCOPE, identity, overall),
+            )
         )
 
     def form_valid(self, form: forms.ModelForm[Question]) -> HttpResponse:

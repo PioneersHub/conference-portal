@@ -367,3 +367,25 @@ class TestClaimSemantics:
         assert claim("test_scope", "never-claimed", rule) is True
         assert claim("test_scope", "never-claimed", rule) is True
         assert claim("test_scope", "never-claimed", rule) is False
+
+
+@pytest.mark.django_db
+def test_a_new_account_with_the_same_address_has_no_new_allowance(
+    client: Client, settings: Settings
+) -> None:
+    """Deleting the account and signing in again must not reset the counters."""
+    settings.QA_QUESTION_RATE_LIMIT_PER_TALK = 2
+    event = baker.make(Event, visibility=Event.Visibility.PUBLIC)
+    url = reverse("question_create", args=[baker.make(Talk, event=event).pk])
+
+    codes = []
+    for address in ("asker@example.com", "asker@example.com", "other@example.com"):
+        user = CustomUser.objects.create_user(email=address)
+        client.force_login(user)
+        for number in range(3):
+            data = {"content": f"Question {number}"}
+            codes.append(client.post(url, data, headers={"HX-Request": "true"}).status_code)
+        client.post(reverse("delete_account"), {"confirm": "on"})
+        assert not CustomUser.objects.filter(pk=user.pk).exists()
+
+    assert codes == [200, 200, 429, 429, 429, 429, 200, 200, 429]

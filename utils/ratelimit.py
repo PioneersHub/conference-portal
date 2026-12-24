@@ -24,11 +24,17 @@ outage is a much smaller problem than losing the Q&A, which is the same trade-of
 
 import time
 from dataclasses import dataclass
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import structlog
 from django.conf import settings
 from django.core.cache import cache
+
+from utils.email_utils import hash_email
+
+
+if TYPE_CHECKING:
+    from users.models import CustomUser
 
 
 logger = structlog.get_logger(__name__)
@@ -174,3 +180,13 @@ def question_limits() -> tuple[RateLimit, RateLimit]:
             window_seconds=settings.QA_QUESTION_RATE_WINDOW_OVERALL,
         ),
     )
+
+
+def account_identities(user: CustomUser) -> tuple[str, str]:
+    """
+    Return the two keys an account's allowance is counted under: its id and its hashed address.
+
+    The id alone hands a fresh allowance to someone who deletes the account and signs in again. The
+    address alone hands one to someone who changes it.
+    """
+    return str(user.pk), hash_email(user.email)
