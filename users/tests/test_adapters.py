@@ -693,3 +693,18 @@ class TestOlderVerifiedAddress:
         EmailAddress.objects.create(user=user, email="old@example.com", verified=True)
 
         assert AccountAdapter._preferred_language_for("Old@Example.com") == "de"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("valid", "admitted"), [(True, True), ("false", False), (1, False)])
+def test_only_a_json_true_counts_as_a_ticket(
+    rf: Any, monkeypatch: Any, valid: Any, *, admitted: bool
+) -> None:
+    """The text "false" is true in Python, and must not open the event to everybody."""
+    adapter = AccountAdapter(rf.post("/"))
+    monkeypatch.setattr(adapter, "_safe_call_validation_api", lambda *_: {"valid": valid})
+    event = Event.objects.create(slug="c", name="C", validation_api_url="https://api.invalid/")
+
+    details = adapter._validate_email_for_event("a@example.com", "hash", event)
+    assert (details is not None) is admitted
+    assert adapter.can_login_by_email("a@example.com") is admitted

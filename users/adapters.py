@@ -7,7 +7,7 @@ The Discord social-login adapter lives in ``users.adapters_social``.
 from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from json.decoder import JSONDecodeError
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import TYPE_CHECKING, Any, TypeGuard, cast, override
 from urllib.parse import urlparse
 
 import httpx2
@@ -109,6 +109,21 @@ def _post_validation_request(email: str, api_url: str, headers: dict[str, str]) 
         return {"valid": False}
     response.raise_for_status()
     return dict(response.json())
+
+
+def _holds_ticket(data: dict[str, Any] | None) -> TypeGuard[dict[str, Any]]:
+    """
+    Return whether the ticket API said yes, which only a JSON ``true`` does.
+
+    Any other text is true in Python as well, ``"false"`` included. The warning helps with an API
+    that answers with ``1`` or ``"true"``: its ticket holders are refused until it is corrected.
+    """
+    valid = (data or {}).get("valid")
+    if valid and valid is not True:
+        logger.warning(
+            "Validation API must answer with true or false", valid_type=type(valid).__name__
+        )
+    return valid is True
 
 
 def _whitelisted_emails() -> frozenset[str]:
@@ -504,7 +519,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
             return None
 
         data = self._safe_call_validation_api(email, api_url, email_hash, "validating email")
-        if data and data.get("valid", False):
+        if _holds_ticket(data):
             details = TicketDetails.from_validation(data)
             # The fallback API answers for every event without an API of its own, so its organizer
             # and volunteer flags say nothing about the event picked here. Trusting them made a
@@ -607,7 +622,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
                 email_hash,
                 "checking email login viability",
             )
-            if data and data.get("valid", False):
+            if _holds_ticket(data):
                 logger.info("Email validated for independent login", email=email_hash)
                 return True
 

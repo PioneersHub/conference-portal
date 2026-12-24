@@ -86,7 +86,9 @@ check needs JavaScript; a person without it can sign in with Discord. See
 ### Ticket details from the validation API
 
 Each validation request sends `"include": ["name", "ticket_id", "is_organizer", "is_volunteer"]`.
-When the API answers `valid`, the app applies the returned fields once the login code is entered:
+`valid` has to be a JSON `true` or `false`. The app reads anything else, such as `1` or `"true"`, as
+no ticket and logs a warning. When the API answers `"valid": true`, the app applies the returned
+fields once the login code is entered:
 
 - Name fills `display_name` only if `display_name` is blank and passes length and character rules.
     The app never overwrites a name that the user set on their profile.
