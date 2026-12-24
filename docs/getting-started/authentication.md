@@ -115,11 +115,20 @@ requests add a loose per-IP cap so one host cannot flood arbitrary addresses. Se
 `ALLAUTH_TRUSTED_PROXY_COUNT` accurately behind Nginx so rate limits and `auth.log` read the real
 client IP.
 
-!!! warning "Account enumeration note"
+### One answer for every address
 
-    The pre-code authorization check runs before allauth's enumeration guard. An authorized address
-    shows a code-sent screen while an unauthorized address shows an error, so a caller can test whether
-    an email holds a ticket for an event.
+The sign-in form shows the code page for every address, also for one that may not sign in. So nobody
+can use it to find out who holds a ticket or who is an administrator. A refused address gets no
+mail, and no code works for it. The code page tells people what to check when no mail comes: the
+spam folder, the event, and the address of the ticket.
+
+When somebody reports that no code arrives, look for `Unauthorized access attempt` in the log. It
+means that the ticket check said no.
+
+Two differences remain. A request that sends a mail takes a little longer, and while the mail server
+is down only an accepted address gets an error message. The page where a signed-in Discord user adds
+a ticket address still says when an address has no ticket. Only people with an allowed Discord role
+reach it, and `ADD_EMAIL_RATE_LIMIT` limits how often they can ask.
 
 ## Discord OAuth
 

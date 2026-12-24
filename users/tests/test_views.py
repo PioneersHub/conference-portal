@@ -163,8 +163,7 @@ def test_form_valid_unauthorized_email(
     """
     Test form_valid with an unauthorized email.
 
-    Verifies that when an unauthorized email is submitted, the view adds an error to the form and
-    calls form_invalid.
+    Verifies that an unauthorized email gets no code and no error that would give it away.
     """
     # Create form with valid data
     form = mocker.MagicMock()
@@ -183,20 +182,21 @@ def test_form_valid_unauthorized_email(
     # Patch get_adapter to return our mock adapter
     mocker.patch("users.views.get_adapter", return_value=mock_adapter)
 
-    # Mock form_invalid
-    mock_form_invalid = mocker.patch.object(view, "form_invalid")
+    # Nothing may be sent
+    send_code = mocker.patch.object(view, "_send_code")
+    pretend = mocker.patch.object(view, "_pretend_to_send_code")
 
     # Call our view's form_valid method
-    view.form_valid(form)
+    response = view.form_valid(form)
 
     # Check that the adapter's is_email_authorized was called
     mock_adapter.is_email_authorized.assert_called_once_with(login_form_data["email"].lower())
 
-    # Check that the form has an error
-    form.add_error.assert_called_once_with("email", "This email is not authorized for access.")
-
-    # Assert that form_invalid was called with the form
-    mock_form_invalid.assert_called_once_with(form)
+    # The form shows no error, which would tell that this address has no ticket
+    form.add_error.assert_not_called()
+    send_code.assert_not_called()
+    pretend.assert_called_once_with(login_form_data["email"].lower())
+    assert response is pretend.return_value
 
 
 @pytest.mark.django_db

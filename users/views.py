@@ -29,7 +29,7 @@ from events.session import set_selected_event_slug
 from talks.views_ical import signed_saved_feed_url
 from users.adapters_social import DISCORD_PROVIDER
 from users.login_code import account_for_proven_email, send_code_to_new_address
-from users.pending_access import remember_login_access
+from users.pending_access import clear_login_access, remember_login_access
 from users.validators import validate_display_name
 from utils import turnstile
 from utils.durations import minutes_for_display
@@ -102,9 +102,23 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
         success_url = self.get_success_url() or "/"  # type: ignore[no-untyped-call]
         return HttpResponseRedirect(success_url)
 
+    def _pretend_to_send_code(self, email: str) -> HttpResponse:
+        """
+        Answer a refused address like any other, without sending it anything.
+
+        A different answer would tell who holds a ticket and who is an administrator. allauth keeps
+        this login without a user and without a code, so the code page accepts nothing for it. No
+        mail either: anyone could otherwise make the site write to any address.
+        """
+        # An earlier request in this browser may have been accepted. Its access belongs to that one.
+        clear_login_access(self.request)
+        LoginCodeVerificationProcess.initiate(request=self.request, user=None, email=email)
+        success_url = self.get_success_url() or "/"  # type: ignore[no-untyped-call]
+        return HttpResponseRedirect(success_url)
+
     def form_valid(self, form: SignInForm) -> HttpResponse:
         """
-        Check if the email is authorized before proceeding.
+        Send a code to an address that may sign in, and show the code page for every address.
 
         An address without an account gets a code as well. The account is created only when that
         code comes back (see ``users.login_code``), so a typed address alone leaves nothing behind.
@@ -118,26 +132,9 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
         event = self._resolve_event()
         adapter.set_selected_event(event)
 
-        # Check if the email is authorized
-        # OPEN QUESTION (account enumeration), left for the maintainers to decide:
-        #
-        # This answer differs by email. An authorized email gets "check your inbox", any other
-        # email gets the error below. So anyone can type an address and learn whether it holds a
-        # ticket for the selected event (or has an account there). That is an enumeration leak:
-        # it confirms that a person attends, and gives a phishing mail a credible hook. allauth's
-        # ACCOUNT_PREVENT_ENUMERATION does not cover this check, because it runs before allauth.
-        # The rate limits slow it down but do not close it.
-        #
-        # The usual fix is one answer for every email: always say "If this email can sign in, we
-        # sent it a code". An unauthorized email then gets a short mail ("this address has no
-        # ticket for this event; buy one or use the address you bought it with") instead of an error
-        # on the page. The cost: a person who typed the wrong address waits for a mail instead of
-        # seeing the error at once, and every attempt sends a mail. For a public event the leak
-        # is moot, since every address is accepted there.
         if not adapter.is_email_authorized(email):
             logger.warning("Unauthorized access attempt", email=email_hash)
-            form.add_error("email", _("This email is not authorized for access."))
-            return self.form_invalid(form)  # type: ignore[return-value]
+            return self._pretend_to_send_code(email)
 
         try:
             response = self._send_code(form, email)

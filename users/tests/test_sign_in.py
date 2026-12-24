@@ -21,6 +21,7 @@ from django.urls import reverse
 from events.models import Event
 from users.login_code import account_for_proven_email
 from users.models import CustomUser
+from users.pending_access import LOGIN_SESSION_KEY
 
 
 if TYPE_CHECKING:
@@ -321,3 +322,85 @@ def test_an_opening_rush_behind_one_address_gets_its_codes() -> None:
     answers = [_request_code(Client(), f"person{number}@example.com") for number in range(100)]
 
     assert {answer.status_code for answer in answers} == {HTTPStatus.FOUND}
+
+
+class TestOneAnswer:
+    """The form must not tell who holds a ticket or who is an administrator."""
+
+    @pytest.fixture(autouse=True)
+    def _gated(self, settings: Settings) -> None:
+        """Offer an event that needs a ticket, with one member, one admin and one listed address."""
+        settings.AUTHORIZED_EMAILS_WHITELIST = ["listed@example.com"]
+        settings.EMAIL_VALIDATION_API_URL_FALLBACK = ""
+        gated = Event.objects.create(name="Gated", slug="gated", visibility=Event.Visibility.HIDDEN)
+        CustomUser.objects.create_user(email="member@example.com").events.add(gated)
+        CustomUser.objects.create_superuser(email="root@example.com", password="a-test-Value-1")
+
+    @staticmethod
+    def _seen(name: str, slug: str) -> list[tuple[int, str | None, str]]:
+        """Return what a visitor sees who asks for a code and then guesses it wrong."""
+        client = Client()
+        address = f"{name}@example.com"
+        steps = [
+            _request_code(client, address, event=slug),
+            client.get(reverse("account_confirm_login_code")),
+            *(_confirm(client, "WRONG") for _attempt in range(3)),
+            client.get(reverse("account_login")),
+        ]
+        # The page repeats the address that was typed, and every form has its own CSRF token.
+        noise = re.compile(r'csrfmiddlewaretoken" value="[^"]+"|nonce="[^"]+"|X-CSRFToken[^}]+')
+        return [
+            (
+                step.status_code,
+                step.get("Location"),
+                noise.sub("", step.content.decode().replace(address, "ADDRESS")),
+            )
+            for step in steps
+        ]
+
+    @pytest.mark.parametrize("slug", ["gated", "", "no-such-event"])
+    def test_every_address_gets_the_same_answer(self, slug: str) -> None:
+        """Status, redirects and the text of the pages are the same."""
+        stranger = self._seen("stranger", slug)
+        assert stranger[0][0] == HTTPStatus.FOUND
+        for name in ("member", "root", "listed"):
+            assert self._seen(name, slug) == stranger, name
+
+    def test_a_refused_address_gets_no_mail(
+        self, client: Client, mailoutbox: list[EmailMessage]
+    ) -> None:
+        """Anyone can type any address, so a refusal must not write to it."""
+        _request_code(client, "stranger@example.com", event="gated")
+        assert not mailoutbox
+
+    @pytest.mark.parametrize("code", ["-", "", " ", "0", "None"])
+    def test_no_code_works_for_a_refused_address(self, client: Client, code: str) -> None:
+        """No code was made, and one that is empty or only a dash must not match that."""
+        _request_code(client, "stranger@example.com", event="gated")
+        _confirm(client, code)
+        assert "_auth_user_id" not in client.session
+        assert not CustomUser.objects.filter(email="stranger@example.com").exists()
+
+    def test_start_again_with_another_address(
+        self, client: Client, mailoutbox: list[EmailMessage]
+    ) -> None:
+        """
+        The button on the code page leads back to the form, and the first code is worth nothing.
+
+        Without it the form would lead back to the code page, and people who mistyped would be stuck
+        there, because no error tells them any more.
+        """
+        _request_code(client, "ada@example.com")
+        assert client.get(reverse("account_login")).status_code == HTTPStatus.FOUND
+        page = client.get(reverse("account_confirm_login_code"), {"next": "/x/?a=1&b=2"})
+        match = re.search(r'name="next"\s+value="(/accounts/login/\?[^"]*)"', page.content.decode())
+        assert match
+
+        back = client.post(reverse("account_logout"), {"next": match.group(1)})
+        assert back["Location"] == f"{reverse('account_login')}?next=%2Fx%2F%3Fa%3D1%26b%3D2"
+        assert client.get(back["Location"]).status_code == HTTPStatus.OK
+
+        _request_code(client, "stranger@example.com", event="gated")
+        _confirm(client, _code(mailoutbox[0]))
+        assert "_auth_user_id" not in client.session
+        assert LOGIN_SESSION_KEY not in client.session
