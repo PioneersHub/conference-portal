@@ -61,7 +61,8 @@ digest, and scheduling), see [Pretalx sync](pretalx-sync.md).
 - Create new `Talk` and `Speaker` rows for Pretalx submissions not yet in the database.
 - Update existing rows when a field or speaker association changed, writing only the fields that
     actually differ so manual local edits to other fields survive.
-- Delete talks whose submission is no longer confirmed or accepted (for example withdrawn).
+- Delete talks whose submission is no longer confirmed or accepted (for example withdrawn), except
+    hidden talks.
 - Warn about talks whose submission Pretalx no longer returns at all, and record them for review.
     These talks are never deleted automatically.
 - Generate (or refresh) the social-card image for each talk.

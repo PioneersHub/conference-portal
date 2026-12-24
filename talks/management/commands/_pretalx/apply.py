@@ -61,7 +61,8 @@ def apply_change(
 
     Returns the affected :class:`~talks.models.Talk` (or ``None`` for DELETE). Wrapped in a single
     transaction so a partial failure leaves nothing applied and the pending row untouched. A
-    VANISHED row is a warning, not a change, so applying it raises and leaves it open.
+    VANISHED row is a warning, not a change, so applying it raises and leaves it open. So does a
+    DELETE for a talk that was hidden in the meantime.
 
     The row is locked and read again before the check. Two admins applying the same row at once, or
     a detect run refreshing it meanwhile, would otherwise each act on their own stale copy, and a
@@ -197,6 +198,14 @@ def _apply_delete(change: PendingPretalxChange) -> None:
     """Delete the talk referenced by *change* (no-op if it has already been removed)."""
     if change.talk is None:
         return
+    if change.talk.hide:
+        # Detected before somebody hid the talk. The importer keeps hidden talks: once deleted, the
+        # talk would come back visible as soon as Pretalx confirms the submission again.
+        msg = (
+            f"Pending change {change.pk} would delete talk {change.pretalx_code}, which is hidden "
+            "now. Dismiss this change, or delete the talk by hand."
+        )
+        raise ValueError(msg)
     change.talk.delete()
     # The FK is ``on_delete=SET_NULL`` so the DB row now points at NULL, but the
     # in-memory ``change`` still references the (now unsaved) ``Talk`` object.

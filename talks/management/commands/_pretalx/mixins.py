@@ -514,6 +514,9 @@ class ProcessingMixin(LoggingMixin):
         In ``--detect-only`` mode the delete is recorded as a pending change instead, so an admin
         can confirm it before the row disappears. With ``--no-update`` the talk stays, since that
         flag promises to leave existing talks alone.
+
+        A hidden talk stays too. Only administrators see it anyway, and ``hide`` exists nowhere but
+        in this row: once Pretalx confirmed the submission again, the talk would come back visible.
         """
         if not existing_talk:
             return "skipped"
@@ -524,6 +527,17 @@ class ProcessingMixin(LoggingMixin):
                 VerbosityLevel.NORMAL,
                 "WARNING",
             )
+            return "skipped"
+
+        if existing_talk.hide:
+            ctx.log(
+                f"Keeping hidden talk {data.title}, no longer confirmed/accepted",
+                VerbosityLevel.NORMAL,
+                "WARNING",
+            )
+            if not ctx.dry_run:
+                # A DELETE detected before the talk was hidden must not be applied any more.
+                close_open_change(ctx.event_obj, data.code)
             return "skipped"
 
         if ctx.detect_only:

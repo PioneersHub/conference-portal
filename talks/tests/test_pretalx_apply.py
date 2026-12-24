@@ -386,6 +386,29 @@ class TestApplyDelete:
         change.refresh_from_db()
         assert change.is_applied
 
+    def test_a_talk_hidden_since_then_is_kept(self) -> None:
+        """
+        The importer keeps hidden talks, so a row from before the talk was hidden must not win.
+
+        After a delete, the talk would come back visible once Pretalx confirms it again.
+        """
+        event = _make_event()
+        talk = baker.make(Talk, title="Hidden", event=event)
+        change = PendingPretalxChange.objects.create(
+            event=event,
+            pretalx_code="DEL003",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.DELETE,
+        )
+        Talk.objects.filter(pk=talk.pk).update(hide=True)
+
+        with pytest.raises(ValueError, match="hidden now"):
+            apply_change(change)
+
+        assert Talk.objects.filter(pk=talk.pk).exists()
+        change.refresh_from_db()
+        assert change.is_pending
+
     def test_delete_with_missing_talk_is_noop(self) -> None:
         """DELETE for an already-removed Talk still marks the change applied."""
         event = _make_event()

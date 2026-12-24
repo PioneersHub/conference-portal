@@ -69,7 +69,10 @@ failure or bad token stops the run at once, also with a non-zero exit.
 ### Vanished talks
 
 When a speaker withdraws a talk on Pretalx, the API still returns it with a non-accepted state, and
-the importer deletes it together with its generated social card. If Pretalx stops returning a
+the importer deletes it together with its generated social card. The one exception is a talk with
+"Hide" set: it stays, because the portal is the only place that knows it is hidden, and the importer
+logs a warning. For the same reason, a `delete` row found before the talk was hidden cannot be
+applied. Delete such a talk by hand if it is cancelled for good. If Pretalx stops returning a
 submission completely, someone deleted it or moved it to another event.
 
 The importer never deletes or hides vanished talks automatically. At the end of a full fetch, it

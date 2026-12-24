@@ -16,6 +16,7 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError
+from django.urls import reverse
 from model_bakery import baker
 
 from events.models import Event
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import respx
+    from django.test import Client
     from pytest_django import Settings
     from pytest_mock import MockerFixture
 
@@ -2215,3 +2217,31 @@ class TestObsoletePendingChangesAreClosed:
         assert result == "detected"
         change.refresh_from_db()
         assert change.is_pending
+
+
+@pytest.mark.django_db
+def test_a_hidden_talk_stays_hidden_when_it_is_confirmed_again(
+    client: Client, monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    """``hide`` exists only in our row, so an import must not delete and recreate that row."""
+    settings.PRETALX_API_TOKEN = "dummy"
+    event = Event.objects.create(slug="evt", name="Evt", visibility=Event.Visibility.PUBLIC)
+
+    def _sync(state: str, *flags: str) -> None:
+        submission = make_submission(code="ABC123", title="Embargoed", state=state)
+        module = "talks.management.commands.import_pretalx_talks"
+        monkeypatch.setattr(f"{module}.fetch_submissions", lambda *_args, **_kwargs: [submission])
+        call_command("import_pretalx_talks", "--event-slug=evt", "--skip-images", *flags)
+
+    _sync("confirmed", "--no-avatars")
+    _sync("withdrawn", "--detect-only")
+    assert PendingPretalxChange.objects.get().is_pending
+    Talk.objects.update(hide=True)
+    _sync("withdrawn", "--detect-only")
+    assert not PendingPretalxChange.objects.filter(dismissed_at=None).exists()
+    _sync("withdrawn")
+    _sync("confirmed", "--no-avatars")
+
+    assert Talk.objects.get().hide
+    page = client.get(reverse("talk_list"), {"event": event.pk})
+    assert "Embargoed" not in page.content.decode()
