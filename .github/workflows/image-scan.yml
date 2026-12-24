@@ -1,0 +1,51 @@
+# Build the app image from main and scan it for known vulnerabilities, every Monday and whenever a pull
+# request changes what goes into the image.
+#
+# deploy.yml scans each image it publishes, but between two deploys nobody would learn that the base
+# image needs an update. The fix is usually a new digest for WOLFI_BASE in docker/Dockerfile.
+name: image-scan
+
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  pull_request:
+    paths:
+      - ".github/workflows/image-scan.yml"
+      - "docker/**"
+      - "uv.lock"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scan:
+    name: Scan the app image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read # actions/checkout
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the app image
+        working-directory: docker
+        run: docker buildx bake django --allow=fs.read=.. --load
+
+      - name: Scan for known vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: conference-portal:latest
+          severity: HIGH,CRITICAL
+          # As in deploy.yml: nothing can be done yet about one without a fix.
+          ignore-unfixed: true
+          exit-code: "1"
