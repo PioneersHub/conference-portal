@@ -501,3 +501,17 @@ class TestAccessibleToIsActive:
         )
 
         assert user_can_watch_videos(AnonymousUser(), event) is False
+
+
+@pytest.mark.django_db
+def test_the_list_gate_matches_the_single_gate() -> None:
+    """Both forms of the video rule agree for every visitor, visibility and active flag."""
+    combos = [(v, active) for v in Event.Visibility.values for active in (True, False)]
+    talks = [baker.make(Talk, event__visibility=v, event__is_active=a) for v, a in combos]
+    member = baker.make(CustomUser, email="member@example.com")
+    member.events.add(*(talk.event for talk in talks))
+    outsider = baker.make(CustomUser, email="outsider@example.com")
+    for user in (AnonymousUser(), outsider, member):
+        unlock_video_access(talks, user)
+        for talk in talks:
+            assert talk.videos_unlocked is user_can_watch_videos(user, talk.event)

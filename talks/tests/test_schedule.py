@@ -109,6 +109,29 @@ class TestScheduleView:
         for talk in today_talks:
             assert talk.title.encode() not in response.content
 
+    def test_a_public_talk_does_not_bring_hidden_ones_along(
+        self,
+        client: Client,
+        today_talks: list[Talk],
+    ) -> None:
+        """
+        With a public talk on the same day, the page is not empty, and still shows only that one.
+
+        Without it, the day itself is refused, and the filter on the talks is never needed.
+        """
+        start = today_talks[0].start_time
+        hidden_only = start + timedelta(days=1)
+        Talk.objects.filter(pk=today_talks[2].pk).update(start_time=hidden_only)
+        public = Event.objects.create(slug="open", name="Open", visibility="public")
+        baker.make(Talk, title="Open Talk", event=public, room__event=public, start_time=start)
+
+        response = client.get(reverse("schedule"), {"date": start.date().isoformat()})
+
+        content = response.content.decode()
+        assert "Open Talk" in content
+        assert not any(talk.title in content for talk in today_talks)
+        assert response.context["available_dates"] == [start.date()]
+
     def test_empty_schedule(self, client: pytest.fixture, user: CustomUser) -> None:  # type: ignore[type-arg,valid-type]
         """Schedule page renders when there are no talks."""
         client.force_login(user)

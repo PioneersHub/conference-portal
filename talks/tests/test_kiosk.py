@@ -85,6 +85,7 @@ class TestKioskViews:
         null_end_resp = client.get(reverse("kiosk_room", kwargs={"room_id": room.pk}))
         assert "Live Keynote" in null_end_resp.content.decode()
 
+    @time_machine.travel(datetime(2026, 4, 15, 10, 15, tzinfo=UTC), tick=False)
     def test_hidden_event_room_is_not_exposed_to_anonymous_kiosk(self, client: Client) -> None:
         """Rooms belonging only to hidden events return 404 to anonymous visitors."""
         hidden = Event.objects.create(
