@@ -115,7 +115,9 @@ def server(tmp_path: Path) -> Server:
         stub.chmod(0o755)
     (tmp_path / "calls").touch()
     (tmp_path / TARGET).mkdir()
-    (tmp_path / TARGET / ".env").write_text(f"CONTAINER_PREFIX=talks # note\nIMAGE_TAG={OLD_TAG}\n")
+    env_file = tmp_path / TARGET / ".env"
+    env_file.write_text(f"CONTAINER_PREFIX=talks # note\nIMAGE_TAG={OLD_TAG}\n")
+    env_file.chmod(0o600)
     return Server(tmp_path)
 
 
@@ -202,3 +204,15 @@ def test_anything_but_a_git_sha_is_refused_before_any_command_runs(
     assert "invalid tag" in result.stderr
     assert server.calls == []
     assert server.deployed_tag == OLD_TAG
+
+
+@pytest.mark.parametrize("mode", [0o644, 0o640, 0o400])
+def test_an_env_file_with_another_mode_stops_the_deploy(server: Server, mode: int) -> None:
+    """Other accounts must not read the secrets in it, and the deploy itself has to write to it."""
+    (server.compose_dir / ".env").chmod(mode)
+
+    result = server.deploy()
+
+    assert result.returncode == 1
+    assert f"has mode {mode:o}" in result.stderr
+    assert server.calls == []

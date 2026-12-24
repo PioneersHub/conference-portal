@@ -234,8 +234,15 @@ is missing.
 
 `deploy-event` changes only `IMAGE_NAME` and `IMAGE_TAG` in `.env`. It never copies `compose.yaml`
 or other settings to the server, so `~/<target>/compose.yaml` and `~/<target>/.env` must exist (see
-[Production deployment](index.md)). When a release changes `docker/compose.yaml` or needs a new
-setting, update the server by hand before you deploy it.
+[Production deployment](index.md)). The `.env` file holds every production secret, so `deploy-event`
+stops unless only `<deploy-user>` can read it. On `<server>`, as `<deploy-user>`:
+
+```bash
+chmod 600 ~/<target>/.env
+```
+
+When a release changes `docker/compose.yaml` or needs a new setting, update the server by hand
+before you deploy it.
 
 A failed deploy rolls back to the `IMAGE_TAG` in `.env`, but only if that looks like a commit SHA.
 If the site already runs an image that was deployed by hand, with a tag such as `latest`, the first

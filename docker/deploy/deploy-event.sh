@@ -74,6 +74,10 @@ STATIC_DIR="/var/cache/${target}/staticfiles"
 ENV_FILE="${COMPOSE_DIR}/.env"
 BACKUP_DIR="${COMPOSE_DIR}/db-backups"
 [[ -f "$ENV_FILE" ]] || die "env file not found: ${ENV_FILE}"
+# The file holds every production secret, so only its owner may read it. The owner must be able to
+# write it too: the new image tag goes in there.
+env_mode="$(stat -c '%a' "$ENV_FILE")"
+[[ "$env_mode" == 600 ]] || die "${ENV_FILE} has mode ${env_mode}; run: chmod 600 ${ENV_FILE}"
 
 read_env_var() {
   local key="$1"

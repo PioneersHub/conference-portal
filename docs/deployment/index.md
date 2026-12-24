@@ -166,7 +166,8 @@ subdirectory under media.
 `docker/.env` is the Compose environment file. It configures both the containers themselves
 (`CONTAINER_PREFIX`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `IMAGE_NAME`, `IMAGE_TAG`,
 the `MOUNT_MEDIA_ROOT`/`MOUNT_LOGS_DIR` host paths) and the Django app inside, since `compose.yaml`
-passes the whole file to the container via `env_file`.
+passes the whole file to the container via `env_file`. It holds every production secret, so make it
+readable for its owner only: `chmod 600 .env`.
 
 Two variables matter at **build** time as well: `DJANGO_STATIC_ROOT` and
 `DJANGO_STATICFILES_STORAGE` are forwarded as build args, and the storage backend used during
