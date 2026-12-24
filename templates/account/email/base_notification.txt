@@ -1,0 +1,9 @@
+{% load i18n %}{% autoescape off %}{% translate "The sign-in methods of your account have changed:" %}
+
+{% block notification_message %}{% endblock notification_message %}
+
+{% translate "If this was not you, please tell the organizers right away." %}
+
+{% translate "Date" %}: {{ timestamp }}
+{% translate "IP address" %}: {{ ip }}
+{% translate "Browser" %}: {{ user_agent }}{% endautoescape %}

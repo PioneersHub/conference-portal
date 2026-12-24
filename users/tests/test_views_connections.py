@@ -30,7 +30,7 @@ from utils.test_perf import assert_no_n_plus_one
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 
 pytestmark = pytest.mark.django_db
@@ -1205,3 +1205,79 @@ class TestAddEmailMailAndAttempts:
             session.save()
             codes.append(client.post(reverse("confirm_add_email"), {"code": "XXXX"}).status_code)
         assert codes == [200, 200, 200, 302]
+
+
+class TestNoticesAboutSignInMethods:
+    """Whoever adds or removes a sign-in method in an open session must not go unnoticed."""
+
+    @pytest.fixture
+    def confirm(self, client: Any, email_user: CustomUser) -> Callable[..., Any]:
+        """Return a function that enters the right code for a second address."""
+
+        def enter_code(new: str = "new@example.com") -> Any:
+            client.force_login(email_user)
+            session = client.session
+            session[_ADD_EMAIL_SESSION_KEY] = {
+                "email": new,
+                "code": "RPQJ-NBKC",
+                "expires": (timezone.now() + timedelta(minutes=5)).isoformat(),
+            }
+            session.save()
+            return client.post(reverse("confirm_add_email"), {"code": "RPQJ-NBKC"})
+
+        return enter_code
+
+    def test_the_old_address_is_told_about_the_new_one(
+        self, confirm: Callable[..., Any], django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """Only the new address got the code."""
+        with django_capture_on_commit_callbacks(execute=True):
+            confirm()
+
+        assert [mail.to for mail in django_mail.outbox] == [["email-user@example.com"]]
+        body = str(django_mail.outbox[0].body)
+        assert "new@example.com is now the main address" in body
+        assert "email-user@example.com still works" in body
+
+    def test_a_lookalike_does_not_silence_the_notice(
+        self, confirm: Callable[..., Any], django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """PostgreSQL takes the dotless i for an ordinary one, so ``iexact`` skipped the owner."""
+        with django_capture_on_commit_callbacks(execute=True):
+            confirm("ema\u0131l-user@example.com")
+
+        assert [mail.to for mail in django_mail.outbox] == [["email-user@example.com"]]
+
+    def test_a_mail_server_that_is_down_does_not_undo_the_change(
+        self, confirm: Callable[..., Any], django_capture_on_commit_callbacks: Any, caplog: Any
+    ) -> None:
+        """The address is saved, and none of them gets into the log."""
+        refused = SMTPRecipientsRefused({"email-user@example.com": (550, b"no")})
+        with (
+            patch("django.core.mail.EmailMessage.send", side_effect=refused),
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            response = confirm()
+
+        assert response["Location"] == reverse("socialaccount_connections")
+        assert EmailAddress.objects.filter(email="new@example.com", verified=True).exists()
+        assert "Could not send an account notice" in caplog.text
+        assert "email-user@example.com" not in caplog.text
+
+    @pytest.mark.usefixtures("ticket_api")
+    def test_removing_discord_is_announced(
+        self,
+        client: Any,
+        email_user: CustomUser,
+        email_user_with_discord: SocialAccount,
+        django_capture_on_commit_callbacks: Any,
+    ) -> None:
+        """The notice comes from allauth, in the portal's own wording around it."""
+        client.force_login(email_user)
+        with django_capture_on_commit_callbacks(execute=True):
+            client.post(
+                reverse("socialaccount_connections"), {"account": email_user_with_discord.pk}
+            )
+        assert not SocialAccount.objects.filter(user=email_user).exists()
+        assert [mail.to for mail in django_mail.outbox] == [["email-user@example.com"]]
+        assert "sign-in methods of your account" in str(django_mail.outbox[0].body)

@@ -501,6 +501,8 @@ ACCOUNT_RATE_LIMITS = {
     "login": None,
     "signup": None,
 }
+# Mail the owner when a sign-in method is added or removed. An open session is enough to do either.
+ACCOUNT_EMAIL_NOTIFICATIONS = True
 ACCOUNT_EMAIL_SUBJECT_PREFIX = env(
     "ACCOUNT_EMAIL_SUBJECT_PREFIX",
     default="",

@@ -43,7 +43,7 @@ from users.emails import promote_primary_email
 from users.merge import absorb_unclaimed, is_unclaimed
 from users.pending_access import PendingAccess
 from utils.durations import minutes_for_display
-from utils.email_utils import MAIL_ERRORS, email_for_log, obfuscate_email
+from utils.email_utils import MAIL_ERRORS, email_for_log, is_same_address, obfuscate_email
 from utils.ratelimit import RateLimit, claim, seconds_until_reset
 
 
@@ -413,6 +413,8 @@ def _complete_add_email(
     session_data: dict[str, Any],
 ) -> HttpResponse:
     """Save the confirmed address and say how it went, then redirect."""
+    proven = EmailAddress.objects.filter(user=user, verified=True).values_list("email", flat=True)
+    earlier = [address for address in proven if not is_same_address(address, email)]
     try:
         _finalize_add_email(user, email, PendingAccess.from_session(session_data.get("access")))
     except IntegrityError:
@@ -427,6 +429,12 @@ def _complete_add_email(
         )
         return redirect("add_email")
 
+    # Tell every address the account had before: only the new one got the code, so its owner would
+    # not notice what somebody else did in an open session.
+    for address in earlier:
+        get_adapter(request).send_notification_mail(
+            "users/email/address_added", user, {"new_address": email}, email=address
+        )
     messages.success(
         request,
         _("Your email address has been verified successfully."),

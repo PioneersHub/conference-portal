@@ -1,0 +1,3 @@
+{% extends "account/email/base_notification.txt" %}
+{% load i18n %}
+{% block notification_message %}{% blocktranslate %}{{ new_address }} is now the main address of your account. {{ email }} still works for signing in.{% endblocktranslate %}{% endblock notification_message %}

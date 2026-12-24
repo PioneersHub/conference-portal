@@ -296,6 +296,14 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
             target_pk=current_user.pk,
         )
 
+        # allauth sends this from SocialLogin.connect(), which a merge never reaches. Without it,
+        # the owner would not learn what somebody else did in their open session.
+        account = sociallogin.account
+        adapter.send_notification_mail(
+            "socialaccount/email/account_connected",
+            current_user,
+            context={"account": account, "provider": account.get_provider()},
+        )
         messages.success(
             request,
             _("Your Discord account has been linked and the duplicate account removed."),

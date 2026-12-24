@@ -201,6 +201,13 @@ validation API. Discord-only users can add and verify a ticket email first on th
 page
 ([`users/views_connections.py`](https://github.com/PioneersHub/conference-portal/blob/main/users/views_connections.py)).
 
+### Notices about sign-in methods
+
+When someone connects or removes a Discord account, or adds an email address, the app mails the
+owner of the account. A new address is announced to every address the account had before, because
+only the new one received a code. The earlier addresses still work for signing in. To take one away,
+delete it under Email addresses in Django Admin.
+
 ## Admin login
 
 Administrators open `/<DJANGO_ADMIN_URL>` (default `/admin/`) and sign in on the portal's login,

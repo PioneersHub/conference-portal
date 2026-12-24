@@ -17,6 +17,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.middleware import MessageMiddleware
 from django.contrib.sessions.middleware import SessionMiddleware
+from django.core import mail
 from django.test import RequestFactory
 from model_bakery import baker
 
@@ -892,6 +893,40 @@ class TestTryMergeAccounts:
         sa.refresh_from_db()
         assert sa.user == current_user
         assert not user_model.objects.filter(pk=orphan.pk).exists()
+
+    def test_merge_tells_the_owner(
+        self,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        user_model: type[Any],
+        settings: Any,
+        django_capture_on_commit_callbacks: Any,
+    ) -> None:
+        """
+        Somebody else in an open session could add their own Discord account this way.
+
+        allauth mails the owner when an account is connected, but a merge takes another path.
+        """
+        settings.AUTHORIZED_EMAILS_WHITELIST = ["me@test.com"]
+        current_user = user_model.objects.create_user(email="me@test.com")
+        orphan = user_model.objects.create_user(email="orphan@test.com")
+        account = SocialAccount.objects.create(user=orphan, provider="discord", uid="merge-uid")
+        login = _make_sociallogin(is_existing=True, user=orphan, process="connect")
+        login.account = account
+        request = rf.get("/")
+        request.user = current_user
+        _add_session(request)
+
+        with (
+            request_context(request),
+            django_capture_on_commit_callbacks(execute=True),
+            pytest.raises(ImmediateHttpResponse),
+        ):
+            adapter._try_merge_accounts(request, login)
+
+        [notice] = mail.outbox
+        assert notice.to == ["me@test.com"]
+        assert "Discord" in notice.body
 
     @patch("users.adapters_social.get_account_adapter")
     def test_merge_transfers_events(

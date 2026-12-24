@@ -15,10 +15,11 @@ import structlog
 from allauth.account.adapter import (
     DefaultAccountAdapter,
 )
+from allauth.core.context import request_context
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db import DatabaseError, connection
+from django.db import DatabaseError, connection, transaction
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import translation
@@ -31,7 +32,7 @@ from users.models import EventAccessGrant, access_source_for
 from users.pending_access import PendingAccess
 from users.ticket_details import VALIDATION_API_INCLUDE, TicketDetails
 from utils.durations import minutes_for_display
-from utils.email_utils import email_for_log
+from utils.email_utils import MAIL_ERRORS, email_for_log
 
 
 if TYPE_CHECKING:
@@ -631,6 +632,28 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
                 return True
 
         return False
+
+    @override
+    def send_notification_mail(self, *args: Any, **kwargs: Any) -> None:
+        """
+        Tell the owner about a change to the account, once the change is saved.
+
+        A mail server that is down must not undo the change. allauth sends these inside the request,
+        where the error would end it.
+        """
+        send = super().send_notification_mail
+
+        def notify() -> None:  # Not a partial: Django logs the arguments of one that fails.
+            try:
+                with request_context(cast("HttpRequest", self.request)):
+                    send(*args, **kwargs)
+            except MAIL_ERRORS as exc:
+                # The class only: the text of these errors quotes the address.
+                logger.error(  # noqa: TRY400
+                    "Could not send an account notice", error_type=type(exc).__name__
+                )
+
+        transaction.on_commit(notify)
 
     @staticmethod
     def _preferred_language_for(email: str) -> str:
