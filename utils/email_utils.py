@@ -1,7 +1,10 @@
 """Utility functions for handling email addresses."""
 
 import string
+from smtplib import SMTPException
+from typing import Final
 
+from anymail.exceptions import AnymailError
 from django.conf import settings
 from django.utils.crypto import salted_hmac
 
@@ -12,6 +15,10 @@ _HASH_SALT = "utils.email_utils.hash_email"
 #: Lowercases A to Z only. ``str.lower`` also turns some other letters into ASCII, for example the
 #: Kelvin sign into a plain k.
 _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+#: What sending an email can raise. ``UnicodeError`` is an address with a domain that mail servers
+#: cannot be given.
+MAIL_ERRORS: Final = (AnymailError, SMTPException, OSError, UnicodeError)
 
 
 def is_same_address(first: str, second: str) -> bool:

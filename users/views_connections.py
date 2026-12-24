@@ -43,7 +43,7 @@ from users.emails import promote_primary_email
 from users.merge import absorb_unclaimed, is_unclaimed
 from users.pending_access import PendingAccess
 from utils.durations import minutes_for_display
-from utils.email_utils import email_for_log, obfuscate_email
+from utils.email_utils import MAIL_ERRORS, email_for_log, obfuscate_email
 from utils.ratelimit import RateLimit, claim, seconds_until_reset
 
 
@@ -267,6 +267,16 @@ def _start_email_verification(
         return str(_("This email is not authorized for access."))
 
     code = generate_user_code()
+    try:
+        _send_add_email_code(email, code, event.name if event else "")
+    except MAIL_ERRORS as exc:
+        # The class only, as in the login form: the text of these errors quotes the address.
+        logger.error(  # noqa: TRY400
+            "Could not send the add-email code",
+            email=email_for_log(email),
+            error_type=type(exc).__name__,
+        )
+        return str(_("We could not send the verification code. Please try again later."))
     expires_at = (timezone.now() + timedelta(seconds=_ADD_EMAIL_CODE_TIMEOUT)).isoformat()
     request.session[_ADD_EMAIL_SESSION_KEY] = {
         "email": email,
@@ -276,7 +286,6 @@ def _start_email_verification(
         # What the ticket answer earns, applied once the code proves the address belongs to them.
         "access": adapter.pending_access().to_session(),
     }
-    _send_add_email_code(email, code, event.name if event else "")
     logger.info("Add-email verification code sent", email=email_for_log(email))
     return ""
 

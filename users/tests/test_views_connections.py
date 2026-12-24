@@ -5,6 +5,7 @@
 import re
 from datetime import timedelta
 from http import HTTPStatus
+from smtplib import SMTPRecipientsRefused
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
@@ -1167,3 +1168,22 @@ class TestTicketCheckLimit:
         assert len(in_transaction) <= 2 * 10 * 3
         assert not any(in_transaction)
         assert SocialAccount.objects.filter(pk=email_user_with_discord.pk).exists()
+
+
+class TestAddEmailMailErrors:
+    """What happens when the mail does not go out."""
+
+    @patch("users.views_connections.get_adapter")
+    def test_a_refused_address_is_a_form_error(
+        self, get_adapter: Any, client: Any, discord_user: CustomUser, caplog: Any
+    ) -> None:
+        """The page says so, and the address stays out of the logs."""
+        get_adapter.return_value.is_email_authorized.return_value = True
+        client.force_login(discord_user)
+        refused = SMTPRecipientsRefused({"new@example.com": (550, b"no")})
+        with patch("users.views_connections.send_mail", side_effect=refused):
+            response = client.post(reverse("add_email"), {"email": "new@example.com"})
+        assert response.status_code == HTTPStatus.OK
+        assert "could not send" in response.content.decode()
+        assert "new@example.com" not in caplog.text
+        assert _ADD_EMAIL_SESSION_KEY not in client.session

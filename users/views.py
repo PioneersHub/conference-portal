@@ -5,7 +5,6 @@ Connection-management views (social connections wrapper and the "add ticket emai
 only users) live in ``users.views_connections``.
 """
 
-from smtplib import SMTPException
 from typing import TYPE_CHECKING, Any, cast
 
 import structlog
@@ -13,7 +12,6 @@ from allauth.account.adapter import get_adapter
 from allauth.account.internal.flows.login_by_code import LoginCodeVerificationProcess
 from allauth.account.views import ConfirmLoginCodeView, RequestLoginCodeView
 from allauth.socialaccount.models import SocialAccount
-from anymail.exceptions import AnymailError
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, logout
@@ -35,7 +33,7 @@ from users.pending_access import remember_login_access
 from users.validators import validate_display_name
 from utils import turnstile
 from utils.durations import minutes_for_display
-from utils.email_utils import email_for_log, obfuscate_email
+from utils.email_utils import MAIL_ERRORS, email_for_log, obfuscate_email
 
 from .forms import DeleteAccountForm, ProfileForm
 
@@ -143,9 +141,8 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
 
         try:
             response = self._send_code(form, email)
-        except (AnymailError, SMTPException, OSError, UnicodeError) as exc:
+        except MAIL_ERRORS as exc:
             # The class only: the text of these errors, and so the traceback, quotes the address.
-            # UnicodeError is an address with a domain that mail servers cannot be given.
             logger.error(  # noqa: TRY400
                 "Could not send the login code", email=email_hash, error_type=type(exc).__name__
             )
