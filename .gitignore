@@ -76,4 +76,6 @@ site/
 # pull request would run the hooks of that pull request.
 .beads/hooks/
 
+# Claude Code: settings of one person. Shared ones are in .claude/settings.json.
+.claude/settings.local.json
 *.gate.lock*

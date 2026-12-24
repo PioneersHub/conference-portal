@@ -10,6 +10,19 @@
         ],
         "matcher": ""
       }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.venv/bin/ruff check --fix -- \"$(jq -r '.tool_input.file_path')\"",
+            "if": "Edit(*.py)|Write(*.py)",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "Edit|Write"
+      }
     ]
   }
 }
