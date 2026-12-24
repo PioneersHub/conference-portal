@@ -368,3 +368,4 @@ zoneinfo
 zuban
 zubanls
 smhd
+clearsessions

@@ -1,19 +1,17 @@
 """Tests for users.views: CustomRequestLoginCodeView, profile_view, delete_account_view."""
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
+from django.contrib.admin.models import CHANGE, LogEntry
+from django.contrib.sessions.models import Session
+from django.test import Client
 from django.urls import reverse
 from model_bakery import baker
 
 from users.models import CustomUser
-
-
-if TYPE_CHECKING:
-    from django.test.client import Client
 
 
 @pytest.fixture
@@ -137,6 +135,32 @@ class TestDeleteAccountView:
         response = client.post(reverse("delete_account"), {})
         assert response.status_code == HTTPStatus.OK
         assert CustomUser.objects.filter(pk=user.pk).exists()
+
+    @pytest.mark.parametrize("how", ["own page", "admin site"])
+    def test_no_session_and_no_history_entry_keeps_the_address(
+        self, client: Client, admin_client: Client, user: CustomUser, how: str
+    ) -> None:
+        """Sessions, expired ones too, and the admin history are not part of the cascade."""
+        for browser, expiry in ((client, None), (Client(), -60)):
+            browser.force_login(user)
+            session = browser.session
+            session["account_authentication_methods"] = [{"email": user.email}]
+            session.set_expiry(expiry)
+            session.save()
+        root = CustomUser.objects.get(is_superuser=True)
+        LogEntry.objects.log_actions(root.pk, [user], CHANGE)
+        if how == "own page":
+            client.post(reverse("delete_account"), {"confirm": "on"})
+        else:
+            admin_url = reverse("admin:users_customuser_delete", args=[user.pk])
+            admin_client.post(admin_url, {"post": "yes"})
+
+        assert not CustomUser.objects.filter(pk=user.pk).exists()
+        assert not [row for row in Session.objects.all() if user.email in str(row.get_decoded())]
+        assert admin_client.get(reverse("admin:index")).status_code == HTTPStatus.OK
+        assert set(LogEntry.objects.values_list("object_repr", flat=True)) == {
+            f"deleted user {user.pk}"
+        }
 
     def test_post_with_confirm_deletes_account(
         self,

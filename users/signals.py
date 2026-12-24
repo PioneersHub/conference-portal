@@ -4,23 +4,29 @@ Authentication-related signal handlers that log to the dedicated 'auth' logger.
 This module listens to Django's auth signals and emits structured JSON logs to a dedicated log file
 configured via the "auth" logger. It also applies the event access a login earned, once it
 completes, and what the Discord roles earn when a signed-in user connects Discord. What they earned
-goes away again with the Discord account.
+goes away again with the Discord account. When an account is deleted, it removes what would stay.
 """
 
 import ipaddress
 from typing import TYPE_CHECKING, Any, cast
 
 import structlog
+from allauth.account.models import EmailAddress
 from allauth.socialaccount.adapter import get_adapter as get_social_adapter
 from allauth.socialaccount.models import SocialAccount
 from allauth.socialaccount.signals import social_account_added
 from django.conf import settings
+from django.contrib.admin.models import LogEntry
+from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.signals import (
     user_logged_in,
     user_logged_out,
     user_login_failed,
 )
-from django.db.models.signals import post_delete
+from django.contrib.contenttypes.models import ContentType
+from django.contrib.sessions.models import Session
+from django.db.models import Q
+from django.db.models.signals import post_delete, pre_delete
 from django.dispatch import receiver
 
 from users.adapters_social import DISCORD_PROVIDER
@@ -184,3 +190,26 @@ def on_user_login_failed(
         provided=safe_credentials,
         ip=_client_ip(request),
     )
+
+
+@receiver(pre_delete, sender=CustomUser)
+def forget_deleted_user(instance: CustomUser, **_kwargs: Any) -> None:
+    """
+    Remove what the cascade does not reach: the user's sessions and address in the admin history.
+
+    Listens to the deletion, so an account deleted on the admin site is covered as well. The history
+    keeps who changed the account and when. What they changed goes, because that text can quote the
+    address or a ticket id.
+    """
+    # Expired ones too: they hold the address as well, and stay until ``clearsessions`` runs.
+    rows = Session.objects.iterator()
+    own = [row.pk for row in rows if row.get_decoded().get(SESSION_KEY) == str(instance.pk)]
+    Session.objects.filter(pk__in=own).delete()
+
+    addresses = set(EmailAddress.objects.filter(user=instance).values_list("email", flat=True))
+    addresses.add(instance.email)
+    user_type = ContentType.objects.get_for_model(CustomUser)
+    LogEntry.objects.filter(
+        Q(content_type=user_type, object_id=str(instance.pk))
+        | Q(object_repr__in=addresses - {None, ""})
+    ).update(object_repr=f"deleted user {instance.pk}", change_message="")

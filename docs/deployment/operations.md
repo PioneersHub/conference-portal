@@ -44,6 +44,19 @@ into `psql`, and start Django again. See the exact commands in
 [Full stack in Docker](../development/docker-local.md#4-optional-restore-a-database-backup) and
 [Rollback and migrations](ci-cd.md#rollback-and-migrations).
 
+## Remove expired sessions
+
+Sessions live in the database, and Django deletes expired ones only on request. A session can hold
+the email address of someone who started to sign in and never had an account, so run this every day,
+from the crontab of the account that runs the backup:
+
+```text
+17 4 * * * docker exec talks.pycon.de-django python manage.py clearsessions
+```
+
+A deleted account needs no job: its sessions and its address in the admin history go with it. It
+stays in the backups until they are pruned.
+
 ## Upgrade PostgreSQL to a new major version
 
 The data files of one major version do not open in another, so a new major version needs a dump and
