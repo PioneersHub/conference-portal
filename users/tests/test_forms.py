@@ -295,6 +295,17 @@ class TestVerifiedEmailOnAnotherAccount:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("field", ["first_name", "last_name"])
+def test_full_name_follows_the_display_name_rule(field: str) -> None:
+    """The full name is the public author name when the display name is empty."""
+    data = {"first_name": "", "last_name": "", "display_name": ""}
+    user = baker.make(CustomUser)
+    hidden = ProfileForm({**data, field: "Ada\u200bLove"}, instance=user)
+    assert list(hidden.errors) == [field]
+    assert ProfileForm({**data, field: "Zoë O'Neil 山田"}, instance=user).is_valid()
+
+
+@pytest.mark.django_db
 def test_a_lookalike_address_does_not_block_the_user_form() -> None:
     """PostgreSQL's ``iexact`` takes the dotless i of another account for an ordinary one."""
     user = CustomUser.objects.create_user("jim@example.com")

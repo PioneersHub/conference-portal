@@ -23,6 +23,18 @@ def _has_letter_or_digit(value: str) -> bool:
     return any(ch.isalnum() for ch in value)
 
 
+def validate_visible_characters(value: str) -> None:
+    """
+    Refuse invisible characters in a first or last name.
+
+    The full name is public too: the Q&A shows it when the display name is empty.
+    """
+    if value != _strip_invisible(value):
+        raise ValidationError(
+            _("The name must not contain invisible characters."), code="invisible_chars"
+        )
+
+
 def validate_display_name(value: str) -> None:
     """
     Validate a user display name.

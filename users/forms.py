@@ -27,6 +27,7 @@ from .adapters import public_access_suffices
 from .adapters_social import DISCORD_PROVIDER
 from .display_auth_cache import forget_authorized, may_ask_ticket_apis
 from .models import RIGHT_RELATIONS, CustomUser
+from .validators import validate_visible_characters
 
 
 if TYPE_CHECKING:
@@ -289,6 +290,12 @@ class ProfileForm(forms.ModelForm[CustomUser]):
                 "If empty, we'll use your full name or email (masked).",
             ),
         }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Hold the full name to the display name's rule, since it can take its place."""
+        super().__init__(*args, **kwargs)
+        for name in ("first_name", "last_name"):
+            self.fields[name].validators.append(validate_visible_characters)
 
 
 class DeleteAccountForm(forms.Form):
