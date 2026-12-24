@@ -13,6 +13,7 @@ from events.models import Event
 from staffing import preferences
 from staffing.duties import Duty
 from staffing.models import Assignment, Level, StaffRole, VolunteerProfile
+from staffing.tests._helpers import morning
 from users.models import CustomUser
 from utils.test_perf import assert_no_n_plus_one
 
@@ -552,3 +553,19 @@ def test_tab_reaches_every_day_of_the_event(
     assert [d.day for d in days] == sorted(
         {talk.start_time.date() - timedelta(days=1), talk.start_time.date()},
     )
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("talk")
+def test_free_time_is_saved_under_the_event_lock(
+    client: Client, monkeypatch: pytest.MonkeyPatch, event: Event, moderator: CustomUser
+) -> None:
+    """Without the lock, a plan applied at the same moment gives a duty for the time just taken."""
+    calls: list[str] = []
+    monkeypatch.setattr("staffing.services.lock_staffing", lambda _pk: calls.append("lock"))
+    monkeypatch.setattr("staffing.preferences.set_day_ranges", lambda *_args: calls.append("write"))
+    client.force_login(moderator)
+
+    _day(client, event, morning().date().isoformat(), preset="none")
+
+    assert calls == ["lock", "write"]

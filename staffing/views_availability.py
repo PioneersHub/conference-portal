@@ -387,6 +387,8 @@ def day_view(request: HttpRequest) -> HttpResponse:
         if error:
             return _respond(request, event, "when", error, is_error=True)
 
+    # The same lock as every change to assignments, so a plan applied right now cannot miss this.
+    services.lock_staffing(event.pk)
     profile = preferences.get_or_create_profile(user, event)
     preferences.set_day_ranges(profile, day, ranges)
     flagged = preferences.sync_duty_flags(profile)

@@ -668,8 +668,9 @@ def sync_duty_flags(profile: VolunteerProfile) -> list[Assignment]:
     chose that duty and that time, which is a newer and more specific answer than their free time,
     just as an ask counts for the allocation without the time being marked as free.
 
-    The staffing lock is not held here, so each write names the volunteer as well as the row: an
-    assignment cleared or swapped since it was read is left alone.
+    The caller holds the staffing lock, so a plan that is applied at the same moment cannot miss the
+    change. Each write still names the volunteer as well as the row: an assignment cleared or
+    swapped since it was read is left alone.
     """
     ranges = ranges_of([profile.pk]).get(profile.pk, [])
     requested = _requested(profile)
