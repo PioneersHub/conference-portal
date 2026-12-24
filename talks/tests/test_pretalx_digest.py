@@ -218,8 +218,8 @@ class TestRedetectionResetsNotified:
     """``record_pending_change`` decides whether an emailed row counts as new again."""
 
     @staticmethod
-    def _record(event: Event, title_new: str) -> PendingPretalxChange:
-        """Upsert an UPDATE row whose title diff ends in *title_new*."""
+    def _record(event: Event, title_new: str, biography: str = "") -> PendingPretalxChange:
+        """Record an UPDATE whose title diff ends in *title_new*."""
         change, _ = record_pending_change(
             event=event,
             pretalx_code="AAA",
@@ -227,7 +227,7 @@ class TestRedetectionResetsNotified:
             talk=None,
             field_diffs={"title": {"old": "Old", "new": title_new}},
             speaker_diffs={"added": [], "removed": []},
-            pretalx_payload={"title": title_new},
+            pretalx_payload={"title": title_new, "biography": biography},
         )
         return change
 
@@ -242,17 +242,34 @@ class TestRedetectionResetsNotified:
         again.refresh_from_db()
         assert again.notified_at is not None
 
-    def test_changed_diff_resets_notified(self) -> None:
-        """A different diff on the same open row is new information and gets emailed again."""
+    def test_changed_diff_is_a_new_row_and_emailed_again(self) -> None:
+        """
+        A different diff is new information.
+
+        The old row keeps what an admin may be reading.
+        """
         event = Event.objects.create(slug="evt", name="Evt", year=2099)
         change = self._record(event, "New")
         PendingPretalxChange.objects.filter(pk=change.pk).update(notified_at=timezone.now())
 
         again = self._record(event, "Newer")
 
-        again.refresh_from_db()
-        assert again.pk == change.pk
+        change.refresh_from_db()
+        assert change.is_dismissed
+        assert change.field_diffs["title"]["new"] == "New"
+        assert again.pk != change.pk
         assert again.notified_at is None
+
+    def test_a_change_in_the_payload_alone_is_a_new_row_but_no_new_email(self) -> None:
+        """Applying writes the payload, so it is not swapped, but the summary line is the same."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        change = self._record(event, "New")
+        PendingPretalxChange.objects.filter(pk=change.pk).update(notified_at=timezone.now())
+
+        again = self._record(event, "New", biography="Longer")
+
+        assert again.pk != change.pk
+        assert again.notified_at is not None
 
     def test_admin_dismissed_update_reopens_only_when_diff_changes(self) -> None:
         """An admin-dismissed UPDATE stays closed for the same diff, but reopens on a new diff."""

@@ -27,10 +27,10 @@ class PendingPretalxChange(models.Model):
     """
     A diff detected by the Pretalx importer that has not yet been applied locally.
 
-    One row per ``(event, pretalx_code)`` while still pending. Re-detecting the same submission
-    updates the existing row's diff/payload and bumps :attr:`last_detected_at`. Applying or
-    dismissing the row sets the matching timestamp; a fresh detection after that creates a new
-    pending row.
+    One row per ``(event, pretalx_code)`` while still pending. Detecting the same diff again bumps
+    :attr:`last_detected_at`. The content of a row never changes, because an admin may be reading
+    it: a different diff closes the row and creates a new one. Applying or dismissing the row sets
+    the matching timestamp; a fresh detection after that creates a new pending row.
     """
 
     class Kind(models.TextChoices):
@@ -152,8 +152,8 @@ class PendingPretalxChange(models.Model):
         ordering: ClassVar[list[str]] = ["-last_detected_at"]
         constraints: ClassVar[list[models.BaseConstraint]] = [
             # At most one open (neither applied nor dismissed) row per submission per
-            # event. Re-detection of the same diff updates the existing row instead of
-            # creating duplicates.
+            # event. Detecting the same diff again keeps the existing row instead of creating
+            # duplicates.
             models.UniqueConstraint(
                 fields=["event", "pretalx_code"],
                 condition=Q(applied_at__isnull=True, dismissed_at__isnull=True),

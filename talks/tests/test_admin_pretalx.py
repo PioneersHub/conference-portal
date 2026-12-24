@@ -2,13 +2,14 @@
 
 # ruff: noqa: PLR2004
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock, patch
 
 import pytest
 from django.contrib.admin.sites import AdminSite
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core.exceptions import PermissionDenied
+from django.core.management import call_command
 from django.db import connection
 from django.test import Client, RequestFactory
 from django.urls import reverse
@@ -17,6 +18,7 @@ from model_bakery import baker
 from events.models import Event
 from talks.admin_pretalx import PendingPretalxChangeAdmin
 from talks.models import PendingPretalxChange, Talk
+from talks.tests._pretalx_factory import make_submission
 from users.models import CustomUser
 
 
@@ -358,3 +360,36 @@ class TestCheckPretalxNow:
             )
 
         assert response.status_code == 302
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("later", [{"state": "withdrawn"}, {"title": "Unreviewed"}])
+def test_an_old_admin_page_applies_nothing_else(
+    client: Client,
+    admin_user: CustomUser,
+    monkeypatch: pytest.MonkeyPatch,
+    settings: Settings,
+    later: dict[str, str],
+) -> None:
+    """A detect run between opening the page and the click must not change what is applied."""
+    settings.PRETALX_API_TOKEN = "dummy"
+
+    def _sync(*flags: str, **fields: Any) -> None:
+        submission = make_submission(code="ABC123", **fields)
+        module = "talks.management.commands.import_pretalx_talks"
+        monkeypatch.setattr(f"{module}.fetch_submissions", lambda *_args, **_kwargs: [submission])
+        options = ("--event-slug=evt", "--event-name=Evt", "--skip-images", "--no-avatars")
+        call_command("import_pretalx_talks", *options, *flags)
+
+    _sync(title="Old")
+    _sync("--detect-only", title="Reviewed")
+    reviewed = PendingPretalxChange.objects.get()
+    _sync("--detect-only", title="Reviewed")
+    assert PendingPretalxChange.objects.get() == reviewed, "same content, same row"
+    _sync("--detect-only", **({"title": "Reviewed"} | later))
+
+    client.force_login(admin_user)
+    url = reverse("admin:talks_pendingpretalxchange_changelist")
+    client.post(url, {"action": "apply_changes", "_selected_action": [reviewed.pk]})
+
+    assert Talk.objects.get().title == "Old"

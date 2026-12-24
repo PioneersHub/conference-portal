@@ -4,12 +4,18 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from model_bakery import baker
 
 from events.models import Event
 from talks.management.commands._pretalx.apply import apply_change
 from talks.management.commands._pretalx.context import ImportContext
-from talks.management.commands._pretalx.pending import diff_speakers, serialize_field_diffs
+from talks.management.commands._pretalx.pending import (
+    close_open_change,
+    diff_speakers,
+    serialize_field_diffs,
+)
 from talks.management.commands._pretalx.submission import SubmissionData
 from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.models import (
@@ -738,3 +744,20 @@ class TestApplyVanished:
         assert Talk.objects.filter(pk=talk.pk).exists()
         change.refresh_from_db()
         assert change.is_pending
+
+
+def test_closing_an_obsolete_row_locks_it() -> None:
+    """Without the lock, a row an admin applies at that moment ends up dismissed as well."""
+    if not connection.features.has_select_for_update:
+        pytest.skip("SQLite cannot lock rows")
+    event = _make_event()
+    change = PendingPretalxChange.objects.create(
+        event=event, pretalx_code="LOCK01", kind=PendingPretalxChange.Kind.DELETE
+    )
+
+    with CaptureQueriesContext(connection) as queries:
+        close_open_change(event, "LOCK01")
+
+    assert any("FOR UPDATE" in query["sql"] for query in queries)
+    change.refresh_from_db()
+    assert not change.is_pending

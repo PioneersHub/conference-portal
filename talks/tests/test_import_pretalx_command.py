@@ -1532,7 +1532,7 @@ class TestRecordPendingChangeRace:
     """``record_pending_change`` survives a concurrent insert of the same open row."""
 
     def test_recovers_from_concurrent_insert(self) -> None:
-        """An IntegrityError on create falls back to updating the row the other run made."""
+        """An IntegrityError on create falls back to the row the other run made, and keeps it."""
         event = Event.objects.create(slug="evt", name="Evt", year=2099)
         # The row a concurrent detect run committed between our lookup and our insert.
         concurrent = PendingPretalxChange.objects.create(
@@ -1546,29 +1546,48 @@ class TestRecordPendingChangeRace:
 
         # First lookup misses (we haven't seen the row yet); create hits the partial
         # unique constraint; the recovery lookup finds the concurrent row.
-        with (
-            patch.object(pending_mod, "_find_open_change", side_effect=[None, concurrent]),
-            patch.object(
-                PendingPretalxChange.objects,
-                "create",
-                side_effect=IntegrityError("duplicate open row"),
-            ),
-        ):
+        with patch.object(pending_mod, "_find_open_change", side_effect=[None, concurrent]):
             change, created = record_pending_change(
                 event=event,
                 pretalx_code="ABC123",
-                kind=PendingPretalxChange.Kind.UPDATE,
+                kind=PendingPretalxChange.Kind.CREATE,
                 talk=None,
-                field_diffs={"title": {"old": "stale", "new": "fresh"}},
+                field_diffs={},
                 speaker_diffs={"added": [], "removed": []},
-                pretalx_payload={"title": "fresh"},
+                pretalx_payload={"title": "stale"},
             )
 
         assert created is False
         assert change.pk == concurrent.pk
+        assert change.is_pending
+
+    def test_replaces_a_concurrent_row_that_says_something_else(self) -> None:
+        """The other run saw an older state of the submission: its row is closed, not rewritten."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        concurrent = PendingPretalxChange.objects.create(
+            event=event,
+            pretalx_code="ABC123",
+            kind=PendingPretalxChange.Kind.CREATE,
+            speaker_diffs={"added": [], "removed": []},
+            pretalx_payload={"title": "stale"},
+        )
+
+        with patch.object(pending_mod, "_find_open_change", side_effect=[None, concurrent]):
+            change, created = record_pending_change(
+                event=event,
+                pretalx_code="ABC123",
+                kind=PendingPretalxChange.Kind.CREATE,
+                talk=None,
+                field_diffs={},
+                speaker_diffs={"added": [], "removed": []},
+                pretalx_payload={"title": "fresh"},
+            )
+
+        assert created is True
+        assert change.pretalx_payload == {"title": "fresh"}
         concurrent.refresh_from_db()
-        assert concurrent.kind == PendingPretalxChange.Kind.UPDATE
-        assert concurrent.field_diffs == {"title": {"old": "stale", "new": "fresh"}}
+        assert concurrent.is_dismissed
+        assert concurrent.pretalx_payload == {"title": "stale"}
 
     def test_propagates_when_no_conflicting_row(self) -> None:
         """A genuine IntegrityError with no open row to recover propagates."""
@@ -2202,10 +2221,10 @@ class TestObsoletePendingChangesAreClosed:
         change.refresh_from_db()
         assert change.is_pending
 
-    def test_new_detection_keeps_the_row_open(
+    def test_the_same_detection_keeps_the_row_and_another_one_replaces_it(
         self, command: Command, mock_submission: Submission
     ) -> None:
-        """A run that still finds a difference refreshes the row instead of closing it."""
+        """An admin page may still show the row, so it never gets other content."""
         event = self._event()
         baker.make(Talk, title="Old", event=event, pretalx_link=f"{self.PRETALX_URL}/talk/ABC123")
         change = self._open_change(event, mock_submission.code, PendingPretalxChange.Kind.UPDATE)
@@ -2216,7 +2235,15 @@ class TestObsoletePendingChangesAreClosed:
 
         assert result == "detected"
         change.refresh_from_db()
-        assert change.is_pending
+        assert change.is_dismissed, "it had other content"
+        assert change.dismissed_by is None
+        fresh = PendingPretalxChange.objects.get(dismissed_at=None)
+
+        command._process_single_submission(
+            mock_submission, self._ctx(command, event, detect_only=True)
+        )
+
+        assert PendingPretalxChange.objects.get(dismissed_at=None) == fresh
 
 
 @pytest.mark.django_db

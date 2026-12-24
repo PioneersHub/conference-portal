@@ -177,6 +177,10 @@ A partial unique constraint allows at most one open row per `(event, pretalx_cod
 detect on an unchanged diff updates `last_detected_at` on the open row instead of creating a
 duplicate.
 
+The content of a row never changes. If a later run finds something else for the same submission, it
+closes the open row (`dismissed_by = None`) and creates a new one. So a click on an admin page that
+was opened before that run applies nothing. Reload the list and review the new row.
+
 If an admin dismisses a row, the importer records `dismissed_by_admin = True` and ignores the exact
 same diff on later runs. If Pretalx changes the diff, or if the local talk comes back in sync
 (`resynced_at`) and diverges again later, the importer opens a new row.

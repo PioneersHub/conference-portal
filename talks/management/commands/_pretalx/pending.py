@@ -205,8 +205,18 @@ def build_submission_payload(
 #: reviewed diff, and a change there alone would only resend the same summary line.
 _REVIEWED_FIELDS = ("kind", "field_diffs", "speaker_diffs")
 
+#: Everything ``apply_change`` writes. The payload holds the speaker texts and a whole CREATE.
+_APPLIED_FIELDS = (*_REVIEWED_FIELDS, "pretalx_payload")
 
-def _find_open_change(event: Any, pretalx_code: str) -> PendingPretalxChange | None:
+
+def _same(change: PendingPretalxChange, values: dict[str, Any], fields: tuple[str, ...]) -> bool:
+    """Return True if *change* holds the same as *values* in all *fields*."""
+    return all(getattr(change, field) == values[field] for field in fields)
+
+
+def _find_open_change(
+    event: Any, pretalx_code: str, *, lock: bool = False
+) -> PendingPretalxChange | None:
     """
     Return the single open (neither applied nor dismissed) row for the submission.
 
@@ -214,7 +224,10 @@ def _find_open_change(event: Any, pretalx_code: str) -> PendingPretalxChange | N
     VANISHED row stores the code as it appears in the talk's link, which may differ in case from the
     code Pretalx returns, and the row must still be found once the submission comes back.
     """
-    return PendingPretalxChange.objects.filter(
+    changes = PendingPretalxChange.objects.all()
+    if lock:
+        changes = changes.select_for_update()
+    return changes.filter(
         event=event,
         pretalx_code__iexact=pretalx_code,
         applied_at__isnull=True,
@@ -222,6 +235,7 @@ def _find_open_change(event: Any, pretalx_code: str) -> PendingPretalxChange | N
     ).first()
 
 
+@transaction.atomic
 def close_open_change(event: Any, pretalx_code: str) -> PendingPretalxChange | None:
     """
     Dismiss the open row for the submission, if any, because the importer found it obsolete.
@@ -236,7 +250,8 @@ def close_open_change(event: Any, pretalx_code: str) -> PendingPretalxChange | N
     only silences the diff the admin saw while it stays unchanged; once the talk was back in sync,
     the same diff showing up again is a new event and has to alert again.
     """
-    change = _find_open_change(event, pretalx_code)
+    # Locked, so that a row an admin applies right now is not marked as dismissed as well.
+    change = _find_open_change(event, pretalx_code, lock=True)
     if change is not None:
         change.mark_dismissed(user=None)
     PendingPretalxChange.objects.filter(
@@ -248,23 +263,31 @@ def close_open_change(event: Any, pretalx_code: str) -> PendingPretalxChange | N
     return change
 
 
-def _apply_updates(
-    existing: PendingPretalxChange,
-    values: dict[str, Any],
-) -> PendingPretalxChange:
+def _keep_or_close_open_change(
+    event: Any, pretalx_code: str, values: dict[str, Any]
+) -> PendingPretalxChange | None:
     """
-    Refresh an existing open row in place with the latest diff/payload.
+    Return the open row for the submission if it already says what *values* say, or close it.
 
-    When what an admin would review (the kind or the diffs) is different from before, the row is
-    marked as not yet emailed, so the next digest reports it again. A plain re-detection of the same
-    diff keeps its ``notified_at`` and so never triggers another email by itself.
+    An admin page that is still open names the row, and applying uses what the row holds by then. So
+    a row never gets other content: it is closed, and the new content becomes a new row. A click on
+    the old page then does nothing, instead of applying what nobody has reviewed.
+
+    When only the payload differs, the summary line in the digest is the same as before. *values*
+    then takes over ``notified_at``, so the new row is not emailed a second time.
     """
-    if any(getattr(existing, field) != values[field] for field in _REVIEWED_FIELDS):
-        existing.notified_at = None
-    for field, value in values.items():
-        setattr(existing, field, value)
-    existing.save(update_fields=[*values, "notified_at", "last_detected_at"])
-    return existing
+    # Locked: an admin who applies the row right now is either done, or finds it closed.
+    change = _find_open_change(event, pretalx_code, lock=True)
+    if change is None:
+        return None
+    if _same(change, values, _APPLIED_FIELDS):
+        change.talk = values["talk"]
+        change.save(update_fields=["talk", "last_detected_at"])
+        return change
+    change.mark_dismissed(user=None)
+    if _same(change, values, _REVIEWED_FIELDS):
+        values["notified_at"] = change.notified_at
+    return None
 
 
 def _find_matching_dismissed(
@@ -295,12 +318,13 @@ def _find_matching_dismissed(
         and latest.dismissed_at is not None
         and latest.dismissed_by_admin
         and latest.resynced_at is None
-        and all(getattr(latest, field) == values[field] for field in _REVIEWED_FIELDS)
+        and _same(latest, values, _REVIEWED_FIELDS)
     ):
         return latest
     return None
 
 
+@transaction.atomic
 def record_pending_change(  # noqa: PLR0913
     *,
     event: Any,
@@ -312,19 +336,19 @@ def record_pending_change(  # noqa: PLR0913
     pretalx_payload: dict[str, Any],
 ) -> tuple[PendingPretalxChange, bool]:
     """
-    Upsert an open ``PendingPretalxChange`` row for ``(event, pretalx_code)``.
+    Make sure the open ``PendingPretalxChange`` row for ``(event, pretalx_code)`` says this.
 
-    Returns ``(change, created)`` mirroring Django's ``get_or_create`` shape. When an open row
-    already exists the existing record is updated in place. When the latest row was manually
-    dismissed by an admin for the exact same reviewed diff, that dismissed row is returned without
-    creating a duplicate; otherwise a fresh row is created so the audit trail of past decisions is
-    preserved.
+    Returns ``(change, created)`` mirroring Django's ``get_or_create`` shape. An open row with the
+    same content stays; one with other content is closed and replaced by a new row (see
+    :func:`_keep_or_close_open_change`). When the latest row was manually dismissed by an admin for
+    the exact same reviewed diff, that dismissed row is returned without creating a duplicate;
+    otherwise a fresh row is created so the audit trail of past decisions is preserved.
 
     The create is wrapped in a savepoint and guarded against the partial unique constraint: if a
     concurrent detect run (e.g. cron racing the admin "Check Pretalx now" button) inserts the open
     row between our lookup and insert, the ``IntegrityError`` is caught, the savepoint keeps the
-    surrounding request transaction usable, and we fall back to updating the row the other run
-    created.
+    surrounding request transaction usable, and the row of the other run is kept or replaced by the
+    same rule.
     """
     values: dict[str, Any] = {
         "kind": kind,
@@ -334,9 +358,9 @@ def record_pending_change(  # noqa: PLR0913
         "pretalx_payload": pretalx_payload,
     }
 
-    existing = _find_open_change(event, pretalx_code)
+    existing = _keep_or_close_open_change(event, pretalx_code, values)
     if existing is not None:
-        return _apply_updates(existing, values), False
+        return existing, False
 
     dismissed = _find_matching_dismissed(event, pretalx_code, values)
     if dismissed is not None:
@@ -344,18 +368,18 @@ def record_pending_change(  # noqa: PLR0913
 
     try:
         with transaction.atomic():
-            change = PendingPretalxChange.objects.create(
-                event=event,
-                pretalx_code=pretalx_code,
-                **values,
-            )
+            return _create_change(event, pretalx_code, values), True
     except IntegrityError:
-        # Lost the race: another run created the open row first. Update it instead.
-        existing = _find_open_change(event, pretalx_code)
-        if existing is None:
-            raise
-        return _apply_updates(existing, values), False
-    return change, True
+        # Lost the race: another run created the open row first.
+        existing = _keep_or_close_open_change(event, pretalx_code, values)
+        if existing is not None:
+            return existing, False
+        return _create_change(event, pretalx_code, values), True
+
+
+def _create_change(event: Any, pretalx_code: str, values: dict[str, Any]) -> PendingPretalxChange:
+    """Insert a new open row."""
+    return PendingPretalxChange.objects.create(event=event, pretalx_code=pretalx_code, **values)
 
 
 # ------------------------------------------------------------------
