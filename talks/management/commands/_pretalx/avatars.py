@@ -193,48 +193,55 @@ def _all_global(infos: list[tuple[Any, ...]]) -> bool:
         return False
 
 
-def _is_safe_avatar_url(url: str) -> bool:
+async def _public_addresses(url: str) -> list[str]:
     """
-    Return True if *url* is an HTTP(S) URL that does not target a non-public address.
+    Return the addresses of *url*'s host, or nothing when the URL must not be requested.
 
-    Blocks loopback, link-local (cloud metadata), private, and reserved IPs as well as non-HTTP
-    schemes before any outbound request is made. An IP literal needs no DNS, because ``getaddrinfo``
-    returns it as is. A host that does not resolve is refused, since there is nothing to check and
-    the download could not work anyway. This does not stop DNS rebinding, since httpx2 resolves the
-    name again when it connects; it stops a Pretalx profile that simply points at an internal
-    address.
-    """
-    hostname = _checked_hostname(url)
-    if hostname is None:
-        return False
-    try:
-        infos = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
-    except OSError, UnicodeError:
-        # UnicodeError: a host name that cannot be encoded for DNS, such as one with an empty label.
-        return False
-    return _all_global(infos)
-
-
-async def _is_safe_avatar_url_async(url: str) -> bool:
-    """
-    Async counterpart of :func:`_is_safe_avatar_url`.
+    Refuses non-HTTP schemes and hosts with a loopback, link-local (cloud metadata), private, or
+    reserved address before any outbound request is made. An IP literal needs no DNS, because
+    ``getaddrinfo`` returns it as is. A host that does not resolve is refused, since there is
+    nothing to check and the download could not work anyway.
 
     Resolves through the event loop, so concurrent downloads do not wait on each other's lookups.
     """
     hostname = _checked_hostname(url)
     if hostname is None:
-        return False
-    loop = asyncio.get_running_loop()
+        return []
     try:
-        infos = await loop.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
-    except OSError, UnicodeError:
-        return False
-    return _all_global(infos)
+        # The name in the form httpx2 puts on the wire. Python encodes some letters differently, so
+        # a lookup of the plain name could ask for another host than the one in the request.
+        name = httpx2.URL(url).raw_host.decode("ascii")
+        loop = asyncio.get_running_loop()
+        infos = await loop.getaddrinfo(name, None, type=socket.SOCK_STREAM)
+    except OSError, UnicodeError, httpx2.InvalidURL:
+        # UnicodeError: a host name that cannot be encoded for DNS, such as one with an empty label.
+        return []
+    if not _all_global(infos):
+        return []
+    # Without repeats, in the order the system prefers.
+    return list(dict.fromkeys(str(info[4][0]) for info in infos))
 
 
-def _redirect_target(response: httpx2.Response) -> str:
-    """Return the absolute URL a redirect *response* points to."""
-    return str(response.url.join(response.headers["location"]))
+def _pinned_request(url: str, address: str) -> dict[str, Any]:
+    """
+    Return the arguments of a request for *url* that connects to *address*.
+
+    httpx2 would look the name up again when it connects, and a second answer could be an internal
+    address (DNS rebinding). The server still gets the real name, and its certificate is checked
+    against that name.
+    """
+    parts = httpx2.URL(url)
+    return {
+        "url": parts.copy_with(host=address),
+        "headers": {"Host": parts.netloc.decode("ascii")},
+        "extensions": {"sni_hostname": parts.raw_host.decode("ascii")},
+    }
+
+
+def _redirect_target(url: str, response: httpx2.Response) -> str:
+    """Return the absolute URL that the *response* to a request for *url* points to."""
+    # Not joined with response.url: that one holds the address in place of the name.
+    return str(httpx2.URL(url).join(response.headers["location"]))
 
 
 def _declared_too_large(response: httpx2.Response) -> bool:
@@ -245,23 +252,8 @@ def _declared_too_large(response: httpx2.Response) -> bool:
     return int(content_length) > _MAX_AVATAR_BYTES
 
 
-def _read_capped(response: httpx2.Response) -> bytes | None:
+async def _read_capped(response: httpx2.Response) -> bytes | None:
     """Read the body of a successful *response*, or return None once it passes the size cap."""
-    response.raise_for_status()
-    if _declared_too_large(response):
-        return None
-    chunks: list[bytes] = []
-    total = 0
-    for chunk in response.iter_bytes():
-        total += len(chunk)
-        if total > _MAX_AVATAR_BYTES:
-            return None
-        chunks.append(chunk)
-    return b"".join(chunks)
-
-
-async def _read_capped_async(response: httpx2.Response) -> bytes | None:
-    """Async counterpart of :func:`_read_capped`."""
     response.raise_for_status()
     if _declared_too_large(response):
         return None
@@ -275,29 +267,29 @@ async def _read_capped_async(response: httpx2.Response) -> bytes | None:
     return b"".join(chunks)
 
 
+def _new_client(concurrency: int = 1) -> httpx2.AsyncClient:
+    """
+    Return a client for downloads that closes each connection after use.
+
+    The connections are opened to an address, not to a name. A second host at the same address would
+    otherwise reuse the connection of the first, and nobody would check its certificate.
+    """
+    limits = httpx2.Limits(max_connections=concurrency, max_keepalive_connections=0)
+    return httpx2.AsyncClient(limits=limits)
+
+
 def download_avatar_bytes_sync(url: str, request_timeout: float = 15) -> bytes | None:
     """
-    Download *url* synchronously via :mod:`httpx2`, capped at ``_MAX_AVATAR_BYTES``.
+    Download one photo from code that is not async.
 
-    Streams the body so an oversized (or non-image) response is aborted without being fully
-    buffered. Follows up to ``_MAX_REDIRECTS`` redirects, checking each target. Returns ``None`` on
-    any HTTP error, unsafe URL, too many redirects, or when the size cap is exceeded.
-
-    Asks ``has_redirect_location`` rather than ``is_redirect``, which is true for a 3xx without a
-    Location header too. Reading that missing header raised a KeyError no caller catches. A 3xx
-    without one goes to ``_read_capped`` instead, whose ``raise_for_status`` turns it into None.
+    See :func:`_download_avatar_bytes_async`.
     """
-    for _ in range(_MAX_REDIRECTS + 1):
-        if not _is_safe_avatar_url(url):
-            return None
-        try:
-            with httpx2.stream("GET", url, timeout=request_timeout, follow_redirects=False) as resp:
-                if not resp.has_redirect_location:
-                    return _read_capped(resp)
-                url = _redirect_target(resp)
-        except httpx2.HTTPError, httpx2.InvalidURL:
-            return None
-    return None
+
+    async def _download() -> bytes | None:
+        async with _new_client() as client:
+            return await _download_avatar_bytes_async(client, url, request_timeout)
+
+    return asyncio.run(_download())
 
 
 async def _download_avatar_bytes_async(
@@ -306,22 +298,50 @@ async def _download_avatar_bytes_async(
     request_timeout: float = 15,
 ) -> bytes | None:
     """
-    Async counterpart of :func:`download_avatar_bytes_sync`, sharing the given *client*.
+    Download *url* via :mod:`httpx2`, capped at ``_MAX_AVATAR_BYTES``.
+
+    Streams the body so an oversized (or non-image) response is aborted without being fully
+    buffered. Follows up to ``_MAX_REDIRECTS`` redirects, checking each target. Returns ``None`` on
+    any HTTP error, unsafe URL, too many redirects, or when the size cap is exceeded.
+    """
+    try:
+        for _ in range(_MAX_REDIRECTS + 1):
+            answer = await _request(client, url, request_timeout)
+            if not isinstance(answer, str):
+                return answer
+            url = answer
+    except httpx2.HTTPError, httpx2.InvalidURL:
+        return None
+    return None
+
+
+async def _request(
+    client: httpx2.AsyncClient, url: str, request_timeout: float
+) -> bytes | str | None:
+    """
+    Send one request for *url*: return the body, the address of a redirect, or None.
+
+    Tries the next address of the host when it cannot connect to one. A name often has an IPv6 and
+    an IPv4 address, and a container often has no way out over IPv6.
 
     Waiting for a free connection has no timeout. The caller limits how many downloads run at once,
     and time spent queueing says nothing about the server.
+
+    Asks ``has_redirect_location`` rather than ``is_redirect``, which is true for a 3xx without a
+    Location header too. Reading that missing header raised a KeyError no caller catches. A 3xx
+    without one goes to ``_read_capped`` instead, whose ``raise_for_status`` turns it into None.
     """
     limits = httpx2.Timeout(request_timeout, pool=None)
-    for _ in range(_MAX_REDIRECTS + 1):
-        if not await _is_safe_avatar_url_async(url):
-            return None
+    for address in await _public_addresses(url):
         try:
-            async with client.stream("GET", url, timeout=limits, follow_redirects=False) as resp:
-                if not resp.has_redirect_location:
-                    return await _read_capped_async(resp)
-                url = _redirect_target(resp)
-        except httpx2.HTTPError, httpx2.InvalidURL:
-            return None
+            async with client.stream(
+                "GET", **_pinned_request(url, address), timeout=limits, follow_redirects=False
+            ) as response:
+                if response.has_redirect_location:
+                    return _redirect_target(url, response)
+                return await _read_capped(response)
+        except httpx2.ConnectError, httpx2.ConnectTimeout:
+            continue
     return None
 
 
@@ -350,8 +370,7 @@ async def _prefetch_avatar_urls(urls: set[str], cache_dir: Path, concurrency: in
         except Exception as exc:
             warnings.warn(f"Avatar prefetch failed: {exc!s}", stacklevel=2)
 
-    limits = httpx2.Limits(max_connections=concurrency, max_keepalive_connections=concurrency)
-    async with httpx2.AsyncClient(limits=limits) as client:
+    async with _new_client(concurrency) as client:
         await asyncio.gather(*(_fetch(client, u) for u in urls))
 
 

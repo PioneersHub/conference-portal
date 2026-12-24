@@ -25,6 +25,9 @@ pytestmark = pytest.mark.httpx2(assert_all_called=False)
 _URL = "https://cdn.example.com/avatar.png"
 _CDN_URL = "https://media.example.com/avatar.png"
 _INTERNAL_URL = "https://intranet.example.com/avatar.png"
+# Where a request for the URLs above really goes: to the address that was checked.
+_URL_SENT = "https://93.184.215.14/avatar.png"
+_CDN_URL_SENT = "https://93.184.215.15/avatar.png"
 # Fake DNS, so the tests neither depend on the network nor on what example.com resolves to today.
 _FAKE_DNS = {
     "cdn.example.com": "93.184.215.14",
@@ -66,7 +69,7 @@ def _png() -> bytes:
 
 def test_download_returns_bytes_within_cap(httpx2_mock: respx.Router) -> None:
     """A normally-sized image is downloaded and returned."""
-    httpx2_mock.get(_URL).respond(200, content=b"tiny-image-bytes")
+    httpx2_mock.get(_URL_SENT).respond(200, content=b"tiny-image-bytes")
     assert avatars.download_avatar_bytes_sync(_URL) == b"tiny-image-bytes"
 
 
@@ -76,13 +79,13 @@ def test_download_rejects_oversized_body(
 ) -> None:
     """A body larger than the cap is rejected (returns None) instead of being buffered."""
     monkeypatch.setattr(avatars, "_MAX_AVATAR_BYTES", 4)
-    httpx2_mock.get(_URL).respond(200, content=b"way-too-large")
+    httpx2_mock.get(_URL_SENT).respond(200, content=b"way-too-large")
     assert avatars.download_avatar_bytes_sync(_URL) is None
 
 
 def test_download_returns_none_on_http_error(httpx2_mock: respx.Router) -> None:
     """A non-2xx response yields None rather than raising."""
-    httpx2_mock.get(_URL).respond(404)
+    httpx2_mock.get(_URL_SENT).respond(404)
     assert avatars.download_avatar_bytes_sync(_URL) is None
 
 
@@ -115,22 +118,22 @@ def test_download_blocks_unsafe_avatar_urls(httpx2_mock: respx.Router, unsafe_ur
 
 def test_download_follows_a_redirect_to_a_public_host(httpx2_mock: respx.Router) -> None:
     """A redirect to a CDN is followed, so avatars served that way still download."""
-    httpx2_mock.get(_URL).respond(302, headers={"location": _CDN_URL})
-    httpx2_mock.get(_CDN_URL).respond(200, content=b"cdn-bytes")
+    httpx2_mock.get(_URL_SENT).respond(302, headers={"location": _CDN_URL})
+    httpx2_mock.get(_CDN_URL_SENT).respond(200, content=b"cdn-bytes")
     assert avatars.download_avatar_bytes_sync(_URL) == b"cdn-bytes"
 
 
 def test_download_refuses_a_redirect_to_an_internal_host(httpx2_mock: respx.Router) -> None:
     """Each redirect target is checked, so a redirect cannot reach an internal address."""
-    httpx2_mock.get(_URL).respond(302, headers={"location": _INTERNAL_URL})
-    internal = httpx2_mock.get(_INTERNAL_URL).respond(200, content=b"secret")
+    httpx2_mock.get(_URL_SENT).respond(302, headers={"location": _INTERNAL_URL})
+    internal = httpx2_mock.route(host="10.0.0.5").respond(200, content=b"secret")
     assert avatars.download_avatar_bytes_sync(_URL) is None
     assert not internal.called
 
 
 def test_download_gives_up_after_too_many_redirects(httpx2_mock: respx.Router) -> None:
     """A redirect loop ends with None instead of running forever."""
-    httpx2_mock.get(_URL).respond(302, headers={"location": _URL})
+    httpx2_mock.get(_URL_SENT).respond(302, headers={"location": _URL})
     assert avatars.download_avatar_bytes_sync(_URL) is None
 
 
@@ -141,14 +144,14 @@ async def _download_async(url: str) -> bytes | None:
 
 def test_async_download_follows_a_redirect(httpx2_mock: respx.Router) -> None:
     """The async path follows redirects the same way."""
-    httpx2_mock.get(_URL).respond(301, headers={"location": _CDN_URL})
-    httpx2_mock.get(_CDN_URL).respond(200, content=b"cdn-bytes")
+    httpx2_mock.get(_URL_SENT).respond(301, headers={"location": _CDN_URL})
+    httpx2_mock.get(_CDN_URL_SENT).respond(200, content=b"cdn-bytes")
     assert asyncio.run(_download_async(_URL)) == b"cdn-bytes"
 
 
 def test_async_download_blocks_an_internal_host(httpx2_mock: respx.Router) -> None:
     """The async check resolves through the event loop and still refuses internal addresses."""
-    internal = httpx2_mock.get(_INTERNAL_URL).respond(200, content=b"secret")
+    internal = httpx2_mock.route(host="10.0.0.5").respond(200, content=b"secret")
     assert asyncio.run(_download_async(_INTERNAL_URL)) is None
     assert not internal.called
 
@@ -170,7 +173,7 @@ def test_redirect_status_without_location_returns_none(
     httpx2_mock: respx.Router, status: int
 ) -> None:
     """A redirect status with no Location header is a failed download, not a KeyError."""
-    httpx2_mock.get(_URL).respond(status)
+    httpx2_mock.get(_URL_SENT).respond(status)
     assert avatars.download_avatar_bytes_sync(_URL) is None
     assert asyncio.run(_download_async(_URL)) is None
 
@@ -193,15 +196,55 @@ def test_a_redirect_to_an_invalid_url_is_a_failed_download(
 ) -> None:
     """Httpx2 raises InvalidURL outside its HTTPError family, so it needs its own handling."""
 
-    def _invalid(_response: httpx2.Response) -> str:
+    def _invalid(_url: str, _response: httpx2.Response) -> str:
         msg = "bad"
         raise httpx2.InvalidURL(msg)
 
     monkeypatch.setattr(avatars, "_redirect_target", _invalid)
-    httpx2_mock.get(_URL).respond(302, headers={"location": _CDN_URL})
+    httpx2_mock.get(_URL_SENT).respond(302, headers={"location": _CDN_URL})
 
     assert avatars.download_avatar_bytes_sync(_URL) is None
     assert asyncio.run(_download_async(_URL)) is None
+
+
+def test_the_request_goes_to_the_address_that_was_checked(
+    httpx2_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A name whose second lookup gives an internal address (DNS rebinding) gains nothing."""
+    answers = iter(["93.184.215.14"])
+
+    def _rebinding(*_args: Any, **_kwargs: Any) -> list[tuple[Any, ...]]:
+        address = next(answers, "127.0.0.1")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 0))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", _rebinding)
+    route = httpx2_mock.get(_URL_SENT).respond(200, content=b"photo")
+
+    assert avatars.download_avatar_bytes_sync(_URL) == b"photo"
+    request = route.calls.last.request
+    assert request.headers["host"] == "cdn.example.com"
+    assert request.extensions["sni_hostname"] == "cdn.example.com"
+
+
+def test_the_next_address_is_tried_when_one_cannot_be_reached(
+    httpx2_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A container without IPv6 still gets a photo from a host that has both kinds of address."""
+    both = ["2606:4700::1111", "93.184.215.14"]
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *_args, **_kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 0)) for address in both
+        ],
+    )
+    unreachable = httpx2_mock.get("https://[2606:4700::1111]/avatar.png").mock(
+        side_effect=httpx2.ConnectError("Network is unreachable")
+    )
+    httpx2_mock.get(_URL_SENT).respond(200, content=b"photo")
+
+    assert avatars.download_avatar_bytes_sync(_URL) == b"photo"
+    assert unreachable.called
 
 
 def test_forgetting_a_photo_never_raises(
@@ -226,8 +269,8 @@ class TestPrefetchAvatarUrls:
         self, httpx2_mock: respx.Router, tmp_path: Path
     ) -> None:
         """Each URL lands in memory and on disk, so a second run needs no request."""
-        first = httpx2_mock.get(_URL).respond(200, content=_png())
-        second = httpx2_mock.get(_CDN_URL).respond(200, content=_png())
+        first = httpx2_mock.get(_URL_SENT).respond(200, content=_png())
+        second = httpx2_mock.get(_CDN_URL_SENT).respond(200, content=_png())
 
         avatars.prefetch_avatar_urls({_URL, _CDN_URL}, tmp_path)
         avatars.AVATAR_CACHE.clear()
@@ -240,7 +283,7 @@ class TestPrefetchAvatarUrls:
         self, httpx2_mock: respx.Router, tmp_path: Path
     ) -> None:
         """A 200 with HTML leaves no cache entry, so the next run tries again."""
-        httpx2_mock.get(_URL).respond(200, content=b"<html>Please log in</html>")
+        httpx2_mock.get(_URL_SENT).respond(200, content=b"<html>Please log in</html>")
 
         avatars.prefetch_avatar_urls({_URL}, tmp_path)
 
@@ -252,7 +295,7 @@ class TestPrefetchAvatarUrls:
     ) -> None:
         """A bad file already on disk counts as a miss and is overwritten."""
         avatars._url_to_cache_path(tmp_path, _URL).write_bytes(b"<html></html>")
-        httpx2_mock.get(_URL).respond(200, content=_png())
+        httpx2_mock.get(_URL_SENT).respond(200, content=_png())
 
         avatars.prefetch_avatar_urls({_URL}, tmp_path)
 
