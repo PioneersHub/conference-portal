@@ -219,11 +219,13 @@ backup_db() {
   fi
   final="${BACKUP_DIR}/$(date +%Y-%m-%d_%H-%M-%S)-before-${tag}-from-${prev_tag:-none}.sql"
   partial="${final}.partial"
-  # The dump holds attendee data, so only the deploy account may read it. Single quotes: the
-  # variables are resolved inside the container.
+  # The dump holds attendee data, so only the deploy account may read it. The rows of the session
+  # table stay out: each key in them is a working login. A restore therefore signs everyone out.
+  # Single quotes: the variables are resolved inside the container.
   # shellcheck disable=SC2016
   if ! (umask 077 && docker exec "$db_container" \
-      sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$partial"); then
+      sh -c 'pg_dump --exclude-table-data=django_session -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+      > "$partial"); then
     rm -f "$partial"
     die "pre-deploy database backup failed; nothing was changed"
   fi

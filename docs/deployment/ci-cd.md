@@ -440,6 +440,9 @@ retry does not take a new dump. A new dump would hold the migrated schema, and e
 prune the only dump from before the migration. The retry keeps the first dump, and that dump stays
 the restore point.
 
+The dumps leave out the rows of the session table, because each key in them is a working login.
+Restoring one signs everyone out.
+
 If a rollback lands on an incompatible schema, restore the pre-deploy dump as `<deploy-user>`:
 
 ```bash

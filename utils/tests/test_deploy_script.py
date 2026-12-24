@@ -275,7 +275,14 @@ def test_an_outdated_compose_file_is_reported(server: Server) -> None:
     )
 
 
-def test_a_backup_needs_a_limit(tmp_path: Path) -> None:
+def test_dumps_leave_the_sessions_out(server: Server) -> None:
+    """Each key in the session table is a working login."""
+    server.deploy()
+    [dump] = [call for call in server.calls if "pg_dump" in call]
+    assert "--exclude-table-data=django_session" in dump
+
+
+def test_a_backup_needs_a_limit_and_leaves_the_sessions_out(tmp_path: Path) -> None:
     """The stand-in for ``docker`` prints its command line, so the dump holds the command."""
     (tmp_path / "docker").write_text('#!/bin/bash\necho "$*"\n')
     (tmp_path / "docker").chmod(0o755)
@@ -290,5 +297,5 @@ def test_a_backup_needs_a_limit(tmp_path: Path) -> None:
     subprocess.run(command, env={**env, "BACKUP_KEEP": "1"}, check=True)  # noqa: S603
 
     [dump] = folder.iterdir()
-    assert "pg_dump" in dump.read_text()
+    assert "--exclude-table-data=django_session" in dump.read_text()
     assert dump.stat().st_mode & 0o777 == 0o600  # noqa: PLR2004

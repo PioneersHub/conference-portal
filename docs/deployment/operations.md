@@ -32,7 +32,8 @@ The script reads `POSTGRES_USER` and `POSTGRES_DB` from inside the container. It
 fails, the script removes the temporary file, deletes no older backups, and exits non-zero so cron
 alerts you.
 
-Only the account that runs the script can read the dumps.
+Only the account that runs the script can read the dumps. They leave out the rows of the session
+table, because each key in them is a working login: after a restore, everyone has to sign in again.
 
 Copy `BKP_DIR` to an off-host backup target regularly so a disk failure does not destroy your
 backups. The dumps are plain text with the data of attendees, so encrypt them before they leave the
@@ -106,12 +107,13 @@ the site's `compose.yaml`, with the new file next to it as `compose.new.yaml`.
     SQL
     ```
 
-3. Record the row count of every table and the position of every sequence, to compare later:
+3. Record the row count of every table and the position of every sequence, to compare later.
+    `django_session` is left out, because the dump does not contain the sessions:
 
     ```bash
     cat > counts.sql <<'SQL'
     SELECT format('SELECT %L, count(*) FROM %I.%I;', tablename, schemaname, tablename)
-    FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename COLLATE "C" \gexec
+    FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'django_session' ORDER BY tablename COLLATE "C" \gexec
     SELECT format('SELECT %L, last_value, is_called FROM %I.%I;', sequencename, schemaname, sequencename)
     FROM pg_sequences WHERE schemaname = 'public' ORDER BY sequencename COLLATE "C" \gexec
     SQL

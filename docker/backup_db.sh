@@ -30,8 +30,13 @@ tmp="${final}.partial"
 
 # POSTGRES_USER / POSTGRES_DB are resolved inside the container, hence the single quotes. No -t:
 # a TTY turns line endings into CRLF and mixes pg_dump's stderr into the dump file.
+#
+# The rows of the session table stay out: each key in them is a working login. A restore therefore
+# signs everyone out.
+# shellcheck disable=SC2016
 if ! docker exec "${POSTGRES_CONTAINER}" \
-    sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "${tmp}"; then
+    sh -c 'pg_dump --exclude-table-data=django_session -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+    > "${tmp}"; then
     rm -f "${tmp}"
     echo "pg_dump failed; no backup written." >&2
     exit 1
