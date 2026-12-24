@@ -2,6 +2,7 @@
 
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from allauth.account.admin import EmailAddressAdmin
 from allauth.account.models import EmailAddress
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
@@ -115,6 +116,11 @@ class EventAccessGrantInline(admin.TabularInline[EventAccessGrant, CustomUser]):
     def get_queryset(self, request: HttpRequest) -> QuerySet[EventAccessGrant]:
         """Fetch the event with the grant, which every row renders."""
         return super().get_queryset(request).select_related("event")
+
+
+# allauth names no permission for its action, and Django then offers it to everybody who may open
+# the list. A verified address signs in to its account.
+EmailAddressAdmin.make_verified.allowed_permissions = ["change"]  # type: ignore[attr-defined]
 
 
 class EmailAddressInline(admin.TabularInline[EmailAddress, CustomUser]):
@@ -511,6 +517,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         description=_("Mark this user's emails as verified"),
         description_plural=_("Mark selected users' emails as verified"),
         location=LIST_AND_FORM,
+        permissions=["change"],
     )
     def verify_email(self, request: HttpRequest, queryset: QuerySet[CustomUser]) -> None:
         """Mark selected user emails as verified in one UPDATE, falling back per row on conflict."""
@@ -547,7 +554,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         if not verified_count and not skipped_count:
             messages.info(request, _("No unverified email addresses found."))
 
-    @admin.action(description=_("Activate selected users"))
+    @admin.action(description=_("Activate selected users"), permissions=["change"])
     def activate_users(self, request: HttpRequest, queryset: QuerySet[CustomUser]) -> None:
         """Activate selected users."""
         count = queryset.filter(is_active=False).update(is_active=True)
@@ -559,7 +566,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         else:
             messages.info(request, _("All selected users were already active."))
 
-    @admin.action(description=_("Deactivate selected users"))
+    @admin.action(description=_("Deactivate selected users"), permissions=["change"])
     def deactivate_users(
         self,
         request: HttpRequest,

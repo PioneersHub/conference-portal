@@ -133,6 +133,7 @@ class PendingPretalxChangeAdmin(admin.ModelAdmin[PendingPretalxChange]):
         description=_("Apply this pending Pretalx change"),
         description_plural=_("Apply selected pending Pretalx changes"),
         location=LIST_AND_FORM,
+        permissions=["change"],
     )
     def apply_changes(
         self,
@@ -178,6 +179,7 @@ class PendingPretalxChangeAdmin(admin.ModelAdmin[PendingPretalxChange]):
         description=_("Dismiss this pending Pretalx change"),
         description_plural=_("Dismiss selected pending Pretalx changes"),
         location=LIST_AND_FORM,
+        permissions=["change"],
     )
     def dismiss_changes(
         self,

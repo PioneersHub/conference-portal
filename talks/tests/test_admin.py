@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 from django.contrib.admin.sites import AdminSite
+from django.contrib.auth.models import Permission
 from django.test import RequestFactory
 from django.urls import ResolverMatch, reverse
 from django.utils import timezone
@@ -32,7 +33,7 @@ from utils.test_perf import assert_no_n_plus_one
 
 if TYPE_CHECKING:
     from django.db.models import Model
-    from django.test.client import Client
+    from django.test import Client
 
 
 site = AdminSite()
@@ -903,3 +904,29 @@ class TestTalkImageLock:
 
         talk.refresh_from_db()
         assert talk.image_locked is locked
+
+
+@pytest.mark.django_db
+class TestActionsAskForTheChangePermission:
+    """Django offers an action without a permission to everybody who may open the list."""
+
+    @pytest.fixture
+    def question(self) -> Question:
+        """Return a question that waits for a moderator."""
+        return baker.make(Question, status=Question.Status.PENDING, user=baker.make(CustomUser))
+
+    @staticmethod
+    def _approve(client: Client, question: Question) -> None:
+        client.post(
+            reverse("admin:talks_question_changelist"),
+            {"action": "approve_questions", "_selected_action": [question.pk]},
+        )
+        question.refresh_from_db()
+
+    def test_who_may_only_look_cannot_approve(self, client: Client, question: Question) -> None:
+        """The view permission opens the list, and that is all it does."""
+        viewer = CustomUser.objects.create_user(email="viewer@example.com", is_staff=True)
+        viewer.user_permissions.add(Permission.objects.get(codename="view_question"))
+        client.force_login(viewer)
+        self._approve(client, question)
+        assert question.status == Question.Status.PENDING

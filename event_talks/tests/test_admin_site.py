@@ -1,10 +1,13 @@
-"""Tests for how people get into the admin site."""
+"""Tests for how people get into the admin site, and for what its actions ask of them."""
 
 import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from allauth.account.models import EmailAddress
+from django.contrib import admin
+from django.contrib.auth.models import Permission
 from django.urls import reverse
 
 from events.models import Event
@@ -81,3 +84,36 @@ class TestAdminLogin:
         response = client.post("/admin/login/?next=/admin/", LOGIN)
         assert response["Location"] == "/admin/"
         assert "_auth_user_id" in client.session
+
+
+@pytest.mark.parametrize("location", list(admin.ActionLocation))
+def test_every_action_names_a_permission(location: admin.ActionLocation) -> None:
+    """Django offers an action without one to everybody who may open the page, also allauth's."""
+    open_actions = [
+        f"{model._meta.label}.{action.name}"
+        for model, model_admin in admin.site._registry.items()
+        for action in model_admin._get_base_actions(location)  # type: ignore[attr-defined]
+        if not getattr(action.func, "allowed_permissions", None)
+    ]
+    assert open_actions == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("codename", "verified"), [("view", False), ("change", True)])
+def test_only_who_may_change_an_address_can_verify_it(
+    client: Client, codename: str, *, verified: bool
+) -> None:
+    """The action comes from allauth, which names no permission for it."""
+    person = CustomUser.objects.create_user("person@example.com", email_verified=False)
+    staff = CustomUser.objects.create_user("staff@example.com", is_staff=True)
+    staff.user_permissions.add(Permission.objects.get(codename=f"{codename}_emailaddress"))
+    client.force_login(staff)
+    address = EmailAddress.objects.get(user=person)
+
+    client.post(
+        reverse("admin:account_emailaddress_changelist"),
+        {"action": "make_verified", "_selected_action": [address.pk]},
+    )
+
+    address.refresh_from_db()
+    assert address.verified is verified

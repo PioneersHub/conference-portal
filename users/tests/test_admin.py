@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from allauth.account.models import EmailAddress
 from django.contrib.admin.sites import AdminSite
+from django.contrib.auth.models import Permission
 from django.test import RequestFactory
 from django.urls import reverse
 from model_bakery import baker
@@ -736,3 +737,31 @@ class TestCustomUserAdminViews:
         new_ea = EmailAddress.objects.get(user=user, email="new@example.com")
         assert new_ea.primary is True
         assert new_ea.verified is True
+
+
+@pytest.mark.django_db
+class TestHelpdeskAccount:
+    """Staff with rights on users, but on nothing else."""
+
+    CHANGELIST = "admin:users_customuser_changelist"
+
+    @pytest.fixture
+    def clerk(self) -> CustomUser:
+        """Return a staff account with every right on users and nothing else."""
+        clerk = CustomUser.objects.create_user(email="clerk@example.com", is_staff=True)
+        rights = Permission.objects.filter(content_type__app_label="users")
+        clerk.user_permissions.set(rights.filter(codename__endswith="_customuser"))
+        return clerk
+
+    def test_who_may_only_look_cannot_deactivate(
+        self, client: Client, clerk: CustomUser, superuser: CustomUser
+    ) -> None:
+        """The view permission opens the list, and that is all it does."""
+        clerk.user_permissions.set(Permission.objects.filter(codename="view_customuser"))
+        client.force_login(clerk)
+        target = CustomUser.objects.create_user(email="target@example.com")
+        client.post(
+            reverse(self.CHANGELIST),
+            {"action": "deactivate_users", "_selected_action": [target.pk, superuser.pk]},
+        )
+        assert CustomUser.objects.filter(is_active=False).count() == 0

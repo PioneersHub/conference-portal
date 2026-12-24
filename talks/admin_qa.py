@@ -150,6 +150,7 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
         description=_("Send this question back for review"),
         description_plural=_("Send selected questions back for review"),
         location=LIST_AND_FORM,
+        permissions=["change"],
     )
     def mark_as_pending(self, request: HttpRequest, queryset: QuerySet[Question]) -> None:
         """Move selected questions back into the moderation queue."""
@@ -164,6 +165,7 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
         description=_("Reject this question (hide from public)"),
         description_plural=_("Reject selected questions (hide from public)"),
         location=LIST_AND_FORM,
+        permissions=["change"],
     )
     def reject_questions(self, request: HttpRequest, queryset: QuerySet[Question]) -> None:
         """Mark selected questions as rejected, hiding them from public view."""
@@ -178,6 +180,7 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
         description=_("Mark this question as answered"),
         description_plural=_("Mark selected questions as answered"),
         location=LIST_AND_FORM,
+        permissions=["change"],
     )
     def mark_as_answered(self, request: HttpRequest, queryset: QuerySet[Question]) -> None:
         """Mark selected questions as answered, clearing any auto-flag like ``mark_as_answered``."""
@@ -193,6 +196,7 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
         description=_("Approve this question"),
         description_plural=_("Approve selected questions"),
         location=LIST_AND_FORM,
+        permissions=["change"],
     )
     def approve_questions(self, request: HttpRequest, queryset: QuerySet[Question]) -> None:
         """
